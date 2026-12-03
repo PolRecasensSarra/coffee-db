@@ -1,0 +1,25 @@
+{
+  "name": "coffee-db",
+  "private": true,
+  "description": "Remembrew Coffee DB",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm --filter @coffee-db/core-ts test",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-coffee-db --config firebase/firebase.json \"pnpm --filter @coffee-db/firebase test\"",
+    "build": "pnpm --filter @coffee-db/web build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "firebase-tools": "^15.37.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.env
+.env.*
+.dev.vars
+.wrangler/
+.DS_Store

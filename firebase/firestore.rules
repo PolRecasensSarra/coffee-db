@@ -1,0 +1,10 @@
+rules_version = '2';
+
+// Deny by default (Principle 3.3). Real rules arrive in block 5.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
