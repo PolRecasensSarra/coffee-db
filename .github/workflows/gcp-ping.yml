@@ -1,0 +1,54 @@
+name: GCP access check
+
+# Plan 2.5: Workload Identity Federation (no stored keys) into the read-only
+# service account. Prints only HTTP codes and a count, never user data: this
+# repo and its logs are public.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to check
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  auth-read:
+    name: read Auth (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ inputs.environment }}
+    steps:
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          create_credentials_file: false
+
+      - name: List at most one Auth user (count only)
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          code=$(curl -s -o response.json -w '%{http_code}' -H "Authorization: Bearer $ACCESS_TOKEN" \
+            "https://identitytoolkit.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/accounts:batchGet?maxResults=1")
+          echo "HTTP $code, users in page: $(jq '.users | length' response.json)"
+          rm -f response.json
+          test "$code" = 200
+
+      - name: The account cannot change users (read-only)
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $ACCESS_TOKEN" \
+            -H 'Content-Type: application/json' -d '{"localId":"does-not-exist","disableUser":true}' \
+            "https://identitytoolkit.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/accounts:update")
+          echo "HTTP $code"
+          test "$code" = 403

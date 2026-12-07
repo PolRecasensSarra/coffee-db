@@ -1,0 +1,63 @@
+// coffee-db-api: user and internal API (/v1/*) and the cron (plan Part 0-A).
+// Top level = local (`pnpm --filter @coffee-db/api dev`, local D1).
+// Deployed as coffee-db-api-dev and coffee-db-api-prod (`--env dev|prod`).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "coffee-db-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "vars": {
+    "ENV": "local",
+    "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
+    "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+    "FIREBASE_PROJECT_ID": "demo-remembrew",
+    "FIREBASE_PROJECT_NUMBER": "0",
+    "APP_CHECK_APPS": ""
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "coffee-db-local", "database_id": "local-catalog", "migrations_dir": "../../migrations/catalog" },
+    { "binding": "LIBRARY", "database_name": "library-local", "database_id": "local-library", "migrations_dir": "../../migrations/library" }
+  ],
+  "env": {
+    "dev": {
+      "triggers": { "crons": ["*/10 * * * *"] },
+      "vars": {
+        "ENV": "dev",
+        "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
+        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+        "GITHUB_APP_ID": "",
+        "GITHUB_APP_INSTALLATION_ID": "",
+        "CRON_DISPATCH_WORKFLOW": "",
+        "FIREBASE_PROJECT_ID": "remembrew-dev",
+        "FIREBASE_PROJECT_NUMBER": "0",
+        "APP_CHECK_APPS": ""
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/catalog" },
+        { "binding": "LIBRARY", "database_name": "library-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/library" }
+      ]
+    },
+    "prod": {
+      "observability": { "enabled": true, "head_sampling_rate": 0.2 },
+      "triggers": { "crons": ["*/10 * * * *"] },
+      "vars": {
+        "ENV": "prod",
+        "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
+        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+        "GITHUB_APP_ID": "",
+        "GITHUB_APP_INSTALLATION_ID": "",
+        "CRON_DISPATCH_WORKFLOW": "",
+        "FIREBASE_PROJECT_ID": "remembrew-prod",
+        "FIREBASE_PROJECT_NUMBER": "0",
+        "APP_CHECK_APPS": ""
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/catalog" },
+        { "binding": "LIBRARY", "database_name": "library-prod", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/library" }
+      ]
+    }
+  }
+}

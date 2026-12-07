@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "demo-remembrew",
+    "dev": "remembrew-dev",
+    "prod": "remembrew-prod"
+  }
+}

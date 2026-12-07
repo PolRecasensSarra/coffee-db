@@ -11,15 +11,19 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm --filter @coffee-db/core-ts test",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-coffee-db --config firebase/firebase.json \"pnpm --filter @coffee-db/firebase test\"",
-    "build": "pnpm --filter @coffee-db/web build"
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm --filter @coffee-db/content build",
+    "check:deploy": "pnpm -r --if-present check:deploy",
+    "emulators": "firebase emulators:start --only auth --project demo-remembrew --config firebase/firebase.json",
+    "wrangler": "wrangler",
+    "firebase": "firebase"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
     "firebase-tools": "^15.37.0",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "wrangler": "~4.171.0"
   }
 }

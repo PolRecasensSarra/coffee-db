@@ -1,0 +1,22 @@
+{
+  "name": "@coffee-db/admin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8789 --persist-to ../../.wrangler/state",
+    "check:deploy": "wrangler deploy --dry-run --env dev --outdir ../../dist/admin-dev && wrangler deploy --dry-run --env prod --outdir ../../dist/admin-prod",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@coffee-db/auth": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "~5.20261203.1",
+    "@types/node": "^26.6.11",
+    "jsonc-parser": "^3.3.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "wrangler": "~4.171.0"
+  }
+}
