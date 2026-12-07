@@ -42,13 +42,13 @@ jobs:
           rm -f response.json
           test "$code" = 200
 
-      - name: The account cannot change users (read-only)
+      # Asks IAM which Auth permissions the account holds: only reading.
+      - name: The account can only read users
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $ACCESS_TOKEN" \
-            -H 'Content-Type: application/json' -d '{"localId":"does-not-exist","disableUser":true}' \
-            "https://identitytoolkit.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/accounts:update")
-          echo "HTTP $code"
-          test "$code" = 403
+          body='{"permissions":["firebaseauth.users.get","firebaseauth.users.create","firebaseauth.users.update","firebaseauth.users.delete","resourcemanager.projects.setIamPolicy"]}'
+          granted=$(curl -sSf -X POST -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d "$body"             "https://cloudresourcemanager.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID:testIamPermissions" | jq -c '.permissions // []')
+          echo "granted: $granted"
+          test "$granted" = '["firebaseauth.users.get"]'
