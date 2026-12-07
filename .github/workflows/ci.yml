@@ -31,12 +31,6 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # The Firestore emulator needs Java.
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
       - run: pnpm install --frozen-lockfile
 
       - name: Audit
@@ -48,11 +42,13 @@ jobs:
       - name: Types
         run: pnpm typecheck
 
-      - name: core-ts tests
+      - name: Build content
+        run: pnpm build
+
+      # Unit tests, Workers + local D1 tests (workerd) and config checks.
+      - name: Tests
         run: pnpm test
 
-      - name: Firestore rules tests (emulator)
-        run: pnpm test:rules
-
-      - name: Build web
-        run: pnpm build
+      # Wrangler validates the three Workers for dev and prod (no upload).
+      - name: Deploy dry run
+        run: pnpm check:deploy

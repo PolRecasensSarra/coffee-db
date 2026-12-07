@@ -1,0 +1,62 @@
+name: Deploy prod
+
+# Only from a version tag and only after Pol approves (Environment `prod`):
+# `api-v*` migrates D1 and deploys the API and the panel; `web-v*` deploys
+# the content Worker. Migrations always run before the code.
+on:
+  push:
+    tags: ['api-v*', 'web-v*']
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prod
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Migrate D1 (catalog, library)
+        if: startsWith(github.ref, 'refs/tags/api-v')
+        working-directory: apps/api
+        run: |
+          pnpm exec wrangler d1 migrations apply DB --remote --env prod
+          pnpm exec wrangler d1 migrations apply LIBRARY --remote --env prod
+
+      - name: Deploy coffee-db-api
+        if: startsWith(github.ref, 'refs/tags/api-v')
+        working-directory: apps/api
+        run: pnpm exec wrangler deploy --env prod
+
+      - name: Deploy coffee-db-admin
+        if: startsWith(github.ref, 'refs/tags/api-v')
+        working-directory: apps/admin
+        run: pnpm exec wrangler deploy --env prod
+
+      - name: Deploy coffee-db-content
+        if: startsWith(github.ref, 'refs/tags/web-v')
+        working-directory: apps/content
+        run: |
+          pnpm build
+          pnpm exec wrangler deploy --env prod

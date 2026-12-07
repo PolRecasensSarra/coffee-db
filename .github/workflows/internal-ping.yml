@@ -1,0 +1,69 @@
+name: Smoke test
+
+# Block 2 "done when": the API answers /v1/internal/ping with 200 to this
+# workflow's OIDC token and 401 without it, and the content Worker serves
+# /data/ping.json only with App Check. Started by hand or by the cron
+# through the GitHub App (input `environment`).
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to check
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  api:
+    name: api ping (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET: ${{ inputs.environment }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - name: Without a token the API answers 401
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/v1/internal/ping")
+          echo "HTTP $code"
+          test "$code" = 401
+
+      - name: With this workflow's OIDC token it answers 200
+        run: |
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=coffee-db-api-$TARGET" | jq -r .value)
+          echo "::add-mask::$token"
+          curl -sSf -H "Authorization: Bearer $token" "$API_URL/v1/internal/ping"
+
+  content:
+    name: content App Check (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ inputs.environment }}
+    env:
+      CONTENT_URL: ${{ vars.CONTENT_URL }}
+      FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      FIREBASE_WEB_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
+      FIREBASE_WEB_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY }}
+      APP_CHECK_DEBUG_TOKEN: ${{ secrets.APP_CHECK_DEBUG_TOKEN }}
+    steps:
+      - name: Without App Check /data/ping.json answers 401
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$CONTENT_URL/data/ping.json")
+          echo "HTTP $code"
+          test "$code" = 401
+
+      - name: With an App Check token it is served
+        if: env.APP_CHECK_DEBUG_TOKEN != ''
+        run: |
+          body=$(jq -n --arg t "$APP_CHECK_DEBUG_TOKEN" '{debugToken: $t}')
+          token=$(curl -sSf -X POST -H 'Content-Type: application/json' -d "$body" \
+            "https://firebaseappcheck.googleapis.com/v1/projects/$FIREBASE_PROJECT_ID/apps/$FIREBASE_WEB_APP_ID:exchangeDebugToken?key=$FIREBASE_WEB_API_KEY" \
+            | jq -r .token)
+          echo "::add-mask::$token"
+          curl -sSf -H "X-Firebase-AppCheck: $token" "$CONTENT_URL/data/ping.json"

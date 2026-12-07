@@ -1,0 +1,40 @@
+// coffee-db-content: published files, /data/* behind App Check (plan Part 0-A).
+// Static files are served BEFORE the code: every path that must be checked
+// has to be listed in run_worker_first (test/config.test.ts).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "coffee-db-content",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/data/*"]
+  },
+  "vars": {
+    "ENV": "local",
+    "FIREBASE_PROJECT_NUMBER": "0",
+    "APP_CHECK_APPS": ""
+  },
+  "env": {
+    "dev": {
+      "vars": {
+        "ENV": "dev",
+        "FIREBASE_PROJECT_NUMBER": "888389064916",
+        "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:web:7739abec5e9e2722de0341"
+      }
+    },
+    "prod": {
+      "observability": { "enabled": true, "head_sampling_rate": 0.2 },
+      "vars": {
+        "ENV": "prod",
+        "FIREBASE_PROJECT_NUMBER": "887961926994",
+        "APP_CHECK_APPS": "1:887961926994:android:25e5c0c046067522ccce8b,1:887961926994:web:4c7239d13f98ae82ccce8b"
+      }
+    }
+  }
+}

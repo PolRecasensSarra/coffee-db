@@ -1,0 +1,43 @@
+// coffee-db-admin: admin panel and /v1/admin/* on its own origin (plan Part
+// 0-A, Principle 3.1). No Cloudflare Access (Zero Trust Free asks for a card):
+// the admin API checks the Firebase ID token and ADMIN_UIDS (blocks 3, 5).
+// Only the catalog DB, never LIBRARY. run_worker_first: true, so every
+// response gets the security headers.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "coffee-db-admin",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "ENV": "local"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "coffee-db-local", "database_id": "local-catalog" }
+  ],
+  "env": {
+    "dev": {
+      "vars": {
+        "ENV": "dev"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "1c952e97-7ca0-4d9f-adcd-639926194c2c" }
+      ]
+    },
+    "prod": {
+      "vars": {
+        "ENV": "prod"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "d0c1f221-13a6-41c1-b2e9-b2ea58fa9a2e" }
+      ]
+    }
+  }
+}

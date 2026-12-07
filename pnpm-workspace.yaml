@@ -1,11 +1,11 @@
 packages:
-  - web
-  - admin
-  - worker
-  - firebase
+  - apps/*
   - scripts
   - packages/*
 allowBuilds:
   '@firebase/util': false
   protobufjs: false
   re2: false
+  # Wrangler and the Workers test runner: platform binary checks.
+  esbuild: true
+  workerd: true

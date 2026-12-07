@@ -1,0 +1,63 @@
+// coffee-db-api: user and internal API (/v1/*) and the cron (plan Part 0-A).
+// Top level = local (`pnpm --filter @coffee-db/api dev`, local D1).
+// Deployed as coffee-db-api-dev and coffee-db-api-prod (`--env dev|prod`).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "coffee-db-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
+  "vars": {
+    "ENV": "local",
+    "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
+    "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+    "FIREBASE_PROJECT_ID": "demo-remembrew",
+    "FIREBASE_PROJECT_NUMBER": "0",
+    "APP_CHECK_APPS": ""
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "coffee-db-local", "database_id": "local-catalog", "migrations_dir": "../../migrations/catalog" },
+    { "binding": "LIBRARY", "database_name": "library-local", "database_id": "local-library", "migrations_dir": "../../migrations/library" }
+  ],
+  "env": {
+    "dev": {
+      "triggers": { "crons": ["*/10 * * * *"] },
+      "vars": {
+        "ENV": "dev",
+        "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
+        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+        "GITHUB_APP_ID": "6105329",
+        "GITHUB_APP_INSTALLATION_ID": "190201396",
+        "CRON_DISPATCH_WORKFLOW": "",
+        "FIREBASE_PROJECT_ID": "remembrew-dev",
+        "FIREBASE_PROJECT_NUMBER": "888389064916",
+        "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:web:7739abec5e9e2722de0341,1:888389064916:web:79ff3306b4cd718bde0341"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "1c952e97-7ca0-4d9f-adcd-639926194c2c", "migrations_dir": "../../migrations/catalog" },
+        { "binding": "LIBRARY", "database_name": "library-dev", "database_id": "2f94d7c0-b932-4dba-a815-e2fd8e25be64", "migrations_dir": "../../migrations/library" }
+      ]
+    },
+    "prod": {
+      "observability": { "enabled": true, "head_sampling_rate": 0.2 },
+      "triggers": { "crons": ["*/10 * * * *"] },
+      "vars": {
+        "ENV": "prod",
+        "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
+        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+        "GITHUB_APP_ID": "6105329",
+        "GITHUB_APP_INSTALLATION_ID": "190201396",
+        "CRON_DISPATCH_WORKFLOW": "",
+        "FIREBASE_PROJECT_ID": "remembrew-prod",
+        "FIREBASE_PROJECT_NUMBER": "887961926994",
+        "APP_CHECK_APPS": "1:887961926994:android:25e5c0c046067522ccce8b,1:887961926994:web:4c7239d13f98ae82ccce8b,1:887961926994:web:821c55d814720ec5ccce8b"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "d0c1f221-13a6-41c1-b2e9-b2ea58fa9a2e", "migrations_dir": "../../migrations/catalog" },
+        { "binding": "LIBRARY", "database_name": "library-prod", "database_id": "8b2f92e8-645c-4bc1-8f2a-c03fac29cdd0", "migrations_dir": "../../migrations/library" }
+      ]
+    }
+  }
+}
