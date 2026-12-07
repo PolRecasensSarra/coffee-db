@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { staticKeys } from './jwks.ts';
 import { isLocal } from './env.ts';
-import { accessJwksUrl, verifyAccess, verifyAppCheck, verifyGithubOidc } from './providers.ts';
+import { verifyAppCheck, verifyGithubOidc } from './providers.ts';
 import { createTestSigner, nowSeconds, type TestSigner } from './testing.ts';
 
 let signer: TestSigner;
@@ -76,34 +76,6 @@ describe('verifyGithubOidc', () => {
     ['no job_workflow_ref', { job_workflow_ref: undefined }],
   ])('rejects %s', async (_name, change) => {
     await expect(verifyGithubOidc(await signer.sign({ ...claims(), ...change }), config())).rejects.toThrow();
-  });
-});
-
-describe('verifyAccess', () => {
-  const config = () => ({ keys, teamDomain: 'remembrew.cloudflareaccess.com', audience: 'aud-tag' });
-  const claims = () => ({ ...times(), iss: 'https://remembrew.cloudflareaccess.com', aud: ['aud-tag'], email: 'x' });
-
-  it('accepts a token for the panel application', async () => {
-    await expect(verifyAccess(await signer.sign(claims()), config())).resolves.toBeTruthy();
-  });
-
-  it.each([
-    ['another application', { aud: ['other'] }],
-    ['another team', { iss: 'https://evil.cloudflareaccess.com' }],
-  ])('rejects %s', async (_name, change) => {
-    await expect(verifyAccess(await signer.sign({ ...claims(), ...change }), config())).rejects.toThrow();
-  });
-
-  it.each([
-    [{ teamDomain: 'evil.example.com' }],
-    [{ teamDomain: '' }],
-    [{ audience: '' }],
-  ])('refuses misconfiguration %#', async (change) => {
-    await expect(verifyAccess(await signer.sign(claims()), { ...config(), ...change })).rejects.toThrow('Misconfigured');
-  });
-
-  it('builds the certs URL', () => {
-    expect(accessJwksUrl('t.cloudflareaccess.com')).toBe('https://t.cloudflareaccess.com/cdn-cgi/access/certs');
   });
 });
 

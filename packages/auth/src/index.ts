@@ -14,11 +14,8 @@ export {
   APP_CHECK_JWKS_URL,
   GITHUB_OIDC_ISSUER,
   GITHUB_OIDC_JWKS_URL,
-  accessJwksUrl,
-  verifyAccess,
   verifyAppCheck,
   verifyGithubOidc,
-  type AccessConfig,
   type AppCheckConfig,
   type GithubOidcConfig,
 } from './providers.ts';

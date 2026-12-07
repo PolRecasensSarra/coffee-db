@@ -9,8 +9,8 @@ for Auth and App Check only; the API and the data live on Cloudflare
 |---|---|
 | `apps/api/` | Worker `coffee-db-api`: `/v1/*`, `/v1/internal/*` (GitHub OIDC) and the cron. D1: `DB`, `LIBRARY` |
 | `apps/content/` | Worker `coffee-db-content`: static files, `/data/*` behind App Check (later the Astro catalog web). No D1 |
-| `apps/admin/` | Worker `coffee-db-admin`: admin panel behind Cloudflare Access. D1: `DB` only |
-| `packages/auth/` | Token checks shared by the three Workers (App Check, GitHub OIDC, Access) |
+| `apps/admin/` | Worker `coffee-db-admin`: admin panel (own origin, strict CSP). D1: `DB` only |
+| `packages/auth/` | Token checks shared by the three Workers (App Check, GitHub OIDC) |
 | `packages/db/` | The only access to D1: parameterised statements, LIMITs, per-request row counter |
 | `packages/core-ts/` | Types, validation and normalization in TypeScript |
 | `packages/ui/`, `packages/data/` | Code shared by the webs |

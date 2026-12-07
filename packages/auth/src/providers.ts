@@ -66,30 +66,3 @@ export async function verifyGithubOidc(token: string, config: GithubOidcConfig):
   }
   return payload;
 }
-
-export interface AccessConfig {
-  keys: KeySource;
-  /** e.g. `remembrew.cloudflareaccess.com`. */
-  teamDomain: string;
-  /** The Access application's AUD tag. */
-  audience: string;
-  now?: number;
-}
-
-export function accessJwksUrl(teamDomain: string): string {
-  return `https://${teamDomain}/cdn-cgi/access/certs`;
-}
-
-/** `Cf-Access-Jwt-Assertion`, set by Cloudflare Access in front of the admin panel. */
-export async function verifyAccess(token: string, config: AccessConfig): Promise<JwtPayload> {
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(config.teamDomain)) {
-    throw new AuthError('Misconfigured team domain');
-  }
-  if (config.audience.length === 0) throw new AuthError('Misconfigured audience');
-  return verifyJwt(token, {
-    keys: config.keys,
-    issuer: `https://${config.teamDomain}`,
-    audience: config.audience,
-    ...(config.now === undefined ? {} : { now: config.now }),
-  });
-}

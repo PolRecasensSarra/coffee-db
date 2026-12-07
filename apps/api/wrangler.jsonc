@@ -36,8 +36,8 @@
         "APP_CHECK_APPS": ""
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/catalog" },
-        { "binding": "LIBRARY", "database_name": "library-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/library" }
+        { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "1c952e97-7ca0-4d9f-adcd-639926194c2c", "migrations_dir": "../../migrations/catalog" },
+        { "binding": "LIBRARY", "database_name": "library-dev", "database_id": "2f94d7c0-b932-4dba-a815-e2fd8e25be64", "migrations_dir": "../../migrations/library" }
       ]
     },
     "prod": {
@@ -55,8 +55,8 @@
         "APP_CHECK_APPS": ""
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/catalog" },
-        { "binding": "LIBRARY", "database_name": "library-prod", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../../migrations/library" }
+        { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "d0c1f221-13a6-41c1-b2e9-b2ea58fa9a2e", "migrations_dir": "../../migrations/catalog" },
+        { "binding": "LIBRARY", "database_name": "library-prod", "database_id": "8b2f92e8-645c-4bc1-8f2a-c03fac29cdd0", "migrations_dir": "../../migrations/library" }
       ]
     }
   }
