@@ -1,0 +1,76 @@
+# Setup (block 2)
+
+How the accounts and environments are wired. Nothing here is secret: secrets
+live only in GitHub Environment secrets and Cloudflare Worker secrets.
+
+## Environments
+
+| | dev | prod |
+|---|---|---|
+| Firebase project | `remembrew-dev` (number 888389064916) | `remembrew-prod` (number 887961926994) |
+| D1 catalog (EU) | `coffee-db-dev` | `coffee-db-prod` |
+| D1 library (EU) | `library-dev` | `library-prod` |
+| API | `https://coffee-db-api-dev.remembrew.workers.dev` | `https://coffee-db-api-prod.remembrew.workers.dev` |
+| Content | `https://coffee-db-content-dev.remembrew.workers.dev` | `https://coffee-db-content-prod.remembrew.workers.dev` |
+| Admin | `https://coffee-db-admin-dev.remembrew.workers.dev` | `https://coffee-db-admin-prod.remembrew.workers.dev` |
+| GitHub Environment | `dev` (branch `main`) | `prod` (`main`, tags `api-v*`, `web-v*`; required reviewer) |
+
+All on Firebase Spark and Cloudflare Workers Free, with no payment method.
+
+## Firebase (per project)
+
+- Auth: Google and Email/Password, one account per email, email enumeration
+  protection on, password policy minimum 10 characters, authorized domains
+  = the content and admin `*.workers.dev` hosts.
+- Apps: web "Coffee DB web", web "Coffee DB admin", Android
+  `com.polrecasens.remembrew` (`.dev` in dev) with the debug (dev only) and
+  upload key fingerprints. Play App Signing fingerprint: add when the app is
+  on Google Play.
+- App Check: the web apps use the reCAPTCHA Enterprise / Fraud Defense
+  provider (reCAPTCHA classic v3 no longer accepts new registrations); the
+  API is enabled without billing (free tier, no charges possible). Android
+  uses Play Integrity once on Google Play; debug tokens until then. App
+  Check is not enforced on Auth yet (blocks 9, 14).
+
+## Cloudflare
+
+- One Free account, 2FA, subdomain `remembrew.workers.dev`.
+- D1 created with `wrangler d1 create <name> --jurisdiction=eu`.
+- API token `github-actions-coffee-db`: Account · Workers Scripts · Edit and
+  Account · D1 · Edit, one-year expiry. Stored as `CLOUDFLARE_API_TOKEN` in
+  both GitHub Environments.
+- Not used (they ask for a payment method on Free): R2, Zero Trust / Access.
+- Rate limiting binding (`ratelimits`): works on Free.
+
+## GitHub
+
+- GitHub App "Remembrew Coffee DB cron" (App ID 6105329, installation
+  190201396 on `coffee-db` only), permission Actions: read & write. Its
+  private key is the Worker secret `GITHUB_APP_PRIVATE_KEY` of
+  `coffee-db-api` in each environment:
+  `Get-Content key.pem -Raw | pnpm wrangler secret put GITHUB_APP_PRIVATE_KEY --env dev`
+  (run in `apps/api`). Delete the downloaded `.pem` afterwards; a new key
+  can be generated at any time.
+- Environment variables: `API_URL`, `CONTENT_URL`, `FIREBASE_PROJECT_ID`,
+  `FIREBASE_WEB_APP_ID`, `FIREBASE_WEB_API_KEY`, `GCP_WORKLOAD_PROVIDER`,
+  `GCP_SA_EMAIL`. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+  `APP_CHECK_DEBUG_TOKEN` (dev only).
+
+## Google Cloud (per Firebase project)
+
+- Service account `github-actions@<project>.iam.gserviceaccount.com`, role
+  `roles/firebaseauth.viewer` only (read users; cannot change anything).
+- Workload Identity pool `github`, provider `coffee-db`: issuer
+  `https://token.actions.githubusercontent.com`, condition = owner id,
+  repository `PolRecasensSarra/coffee-db`, ref `refs/heads/main` and the
+  listed workflow files only. The pool may impersonate the service account
+  (`roles/iam.workloadIdentityUser`). No keys are stored anywhere.
+- Changing permissions (admin uid, disabling a user) is done by hand by Pol,
+  never by a workflow.
+
+## Checks
+
+- `Smoke test` (manual, or from the cron when `CRON_DISPATCH_WORKFLOW` is
+  set): API ping 200 with OIDC / 401 without; `/data/ping.json` 401 without
+  App Check / 200 with the debug token.
+- `GCP access check`: Workload Identity works and the account is read-only.

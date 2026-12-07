@@ -18,7 +18,7 @@ for Auth and App Check only; the API and the data live on Cloudflare
 | `firebase/` | Firebase Auth emulator only |
 | `schema/` | Enums and catalogs, plus test vectors shared with the app |
 | `scripts/` | Scripts run by GitHub Actions |
-| `docs/` | Documentation ([setup](docs/SETUP.md)) |
+| `docs/` | Documentation: [setup of accounts and environments](docs/SETUP.md) |
 
 ## Development
 
