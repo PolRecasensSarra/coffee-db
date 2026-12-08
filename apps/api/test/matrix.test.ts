@@ -7,7 +7,7 @@
 import { createSignedLinkToken } from '@coffee-db/auth';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ROUTES, routeKey, type RouteKey } from '../src/routes.ts';
-import { BANNED_UID, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, harness, sql, type Harness, type UserType } from './helpers.ts';
+import { BANNED_UID, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, coffeeForm, harness, submission, sql, type Harness, type UserType } from './helpers.ts';
 
 let h: Harness;
 
@@ -18,7 +18,7 @@ beforeAll(async () => {
 });
 
 interface Row {
-  request(): Promise<{ path: string; json?: unknown }>;
+  request(): Promise<{ path: string; json?: unknown; form?: FormData }>;
   /** Expected status for each user type. */
   expect: Record<UserType, number>;
   /** For routes whose positive case is not a user type (public, internal). */
@@ -46,6 +46,10 @@ const MATRIX: Record<RouteKey, Row> = {
   'PATCH /v1/me': { request: async () => ({ path: '/v1/me', json: { notifyByEmail: true } }), expect: signedIn(200) },
   'GET /v1/me/coffees': { request: async () => ({ path: '/v1/me/coffees' }), expect: signedIn(200) },
   'GET /v1/barcodes/:ean': { request: async () => ({ path: '/v1/barcodes/4006381333931' }), expect: signedIn(200) },
+  'POST /v1/coffees': {
+    request: async () => ({ path: '/v1/coffees', form: coffeeForm(submission()) }),
+    expect: signedIn(201, 403, 403),
+  },
   'POST /v1/reports': {
     request: async () => ({ path: '/v1/reports', json: { coffeeId: await coffeeFixture(), reason: 'spam' } }),
     expect: signedIn(201, 403, 403),
@@ -71,8 +75,8 @@ describe.each(ROUTES.map((route) => [routeKey(route), route] as const))('%s', (k
   const row = MATRIX[key as RouteKey];
 
   it.each([...USER_TYPES])('as %s', async (type) => {
-    const { path, json } = await row.request();
-    const res = await h.call(route.method, path, { as: type, ...(json === undefined ? {} : { json }) });
+    const { path, json, form } = await row.request();
+    const res = await h.call(route.method, path, { as: type, ...(json === undefined ? {} : { json }), ...(form === undefined ? {} : { form }) });
     expect(res.status).toBe(row.expect[type]);
   });
 

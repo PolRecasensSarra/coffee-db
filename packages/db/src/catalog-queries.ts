@@ -17,10 +17,10 @@ export const CATALOG_QUERIES = {
     'SELECT b.coffee_id, c.status FROM barcodes b JOIN coffees c ON c.id = b.coffee_id WHERE b.barcode = ? LIMIT 1',
   /** Exact duplicate by roaster + name among active coffees. */
   exactDuplicate:
-    "SELECT id, status FROM coffees WHERE dedupe_key = ? AND status IN ('pending', 'approved') LIMIT 1",
+    "SELECT id, name, status FROM coffees WHERE dedupe_key = ? AND status IN ('pending', 'approved') LIMIT 1",
   /** Similar candidates of the same roaster. */
   sameRoasterCandidates:
-    "SELECT id, name, name_key FROM coffees WHERE roaster_id = ? AND status IN ('pending', 'approved') LIMIT 200",
+    "SELECT id, name, name_key, status, (SELECT group_concat(o.country_code || ':' || coalesce(o.process, ''), ',') FROM coffee_origins o WHERE o.coffee_id = coffees.id) AS components FROM coffees WHERE roaster_id = ? AND status IN ('pending', 'approved') LIMIT 200",
   /** Roasters whose name starts like the one typed. */
   similarRoasters:
     'SELECT id, name, name_key, status FROM roasters WHERE name_key >= ? AND name_key < ? ORDER BY name_key LIMIT ?',
@@ -48,6 +48,17 @@ export const CATALOG_QUERIES = {
   /** Admin: audit log, newest first. */
   auditLog:
     'SELECT id, admin_uid, action, coffee_id, roaster_id, created_at FROM audit_log WHERE created_at < ? ORDER BY created_at DESC LIMIT ?',
+  /** A submission's id already taken? (idempotent retry or someone else's id). */
+  coffeeOwner: 'SELECT id, created_by, status, merged_into FROM coffees WHERE id = ? LIMIT 1',
+  /** The roaster a typed name resolves to (block 4.3): same name_key, approved first. */
+  roasterByNameKey:
+    "SELECT id, name, name_key, status, merged_into FROM roasters WHERE name_key = ? AND status <> 'merged' ORDER BY status = 'approved' DESC, created_at LIMIT 1",
+  /**
+   * Which of up to 10 barcodes are taken, with the coffee they point at.
+   * Unused slots are NULL (never matches).
+   */
+  barcodesTaken:
+    'SELECT b.barcode, b.coffee_id, c.name, c.status FROM barcodes b JOIN coffees c ON c.id = b.coffee_id WHERE b.barcode IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) LIMIT 10',
   /** Reads by primary key. */
   coffeeById: 'SELECT * FROM coffees WHERE id = ? LIMIT 1',
   roasterById: 'SELECT * FROM roasters WHERE id = ? LIMIT 1',

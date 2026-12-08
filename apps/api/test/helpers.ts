@@ -7,6 +7,7 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { staticKeys } from '@coffee-db/auth';
+import { newUuidV7 } from '@coffee-db/core-ts';
 import { createTestSigner, type TestSigner } from '@coffee-db/auth/testing';
 import { createApp, type ApiDeps, type Env } from '../src/app.ts';
 import { newLockdownCache } from '../src/lockdown.ts';
@@ -34,6 +35,14 @@ export interface LogLine {
   rowsWritten: number;
 }
 
+export interface CallInit {
+  as?: UserType;
+  headers?: Record<string, string>;
+  json?: unknown;
+  body?: BodyInit;
+  form?: FormData;
+}
+
 export interface Harness {
   deps: ApiDeps;
   env: Env;
@@ -45,7 +54,7 @@ export interface Harness {
   idToken(uid: string, change?: Record<string, unknown>): Promise<string>;
   github(change?: Record<string, unknown>): Promise<string>;
   headersFor(type: UserType): Promise<Record<string, string>>;
-  call(method: string, path: string, init?: { as?: UserType; headers?: Record<string, string>; json?: unknown; body?: BodyInit }): Promise<Response>;
+  call(method: string, path: string, init?: CallInit): Promise<Response>;
   lastLog(): LogLine;
 }
 
@@ -162,7 +171,7 @@ export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
     },
     async call(method, path, init = {}) {
       const headers: Record<string, string> = { ...(init.as ? await h.headersFor(init.as) : {}), ...(init.headers ?? {}) };
-      let body = init.body;
+      let body: BodyInit | undefined = init.body ?? init.form;
       if (init.json !== undefined) {
         body = JSON.stringify(init.json);
         headers['Content-Type'] ??= 'application/json';
@@ -222,4 +231,52 @@ export async function coffeeFixture(options: { author?: string | null; status?: 
 
 export async function banUser(uid: string): Promise<void> {
   await sql('INSERT INTO users (uid, created_at, banned) VALUES (?, ?, 1) ON CONFLICT (uid) DO UPDATE SET banned = 1', uid, START);
+}
+
+/** A WebP header of the given size (VP8L), padded to `bytes`. Real enough for the API, which only reads the header. */
+export function webp(width = 800, height = 600, bytes = 64): Uint8Array {
+  const payloadLength = Math.max(bytes - 20, 5);
+  const out = new Uint8Array(20 + payloadLength);
+  const text = (at: number, value: string) => [...value].forEach((ch, i) => (out[at + i] = ch.charCodeAt(0)));
+  const u32 = (at: number, value: number) => new DataView(out.buffer).setUint32(at, value, true);
+  text(0, 'RIFF');
+  u32(4, out.length - 8);
+  text(8, 'WEBP');
+  text(12, 'VP8L');
+  u32(16, payloadLength);
+  out[20] = 0x2f;
+  u32(21, ((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14));
+  return out;
+}
+
+let submissionClock = START - 1_000_000;
+
+/** A valid coffee submission with a fresh id; `change` overrides fields (undefined removes). */
+export function submission(change: Record<string, unknown> = {}): Record<string, unknown> {
+  submissionClock += 1;
+  const n = submissionClock;
+  const base: Record<string, unknown> = {
+    id: newUuidV7(n),
+    name: `Ethiopia Guji ${n}`,
+    roaster: { name: 'Matrix Roasters' },
+    composition: 'singleOrigin',
+    origins: [{ countryCode: 'ET', region: 'Guji', process: 'natural', varieties: ['Heirloom'] }],
+    packages: [{ weightG: 250, form: 'wholeBean' }],
+  };
+  for (const [key, value] of Object.entries(change)) {
+    if (value === undefined) delete base[key];
+    else base[key] = value;
+  }
+  return base;
+}
+
+/** The multipart body of POST /v1/coffees. */
+export function coffeeForm(coffee: unknown, photos: { front?: Uint8Array; back?: Uint8Array } = {}): FormData {
+  const form = new FormData();
+  form.set('coffee', JSON.stringify(coffee));
+  for (const side of ['front', 'back'] as const) {
+    const photo = photos[side];
+    if (photo !== undefined) form.set(side, new File([photo], `${side}.webp`, { type: 'image/webp' }));
+  }
+  return form;
 }

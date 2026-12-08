@@ -13,6 +13,7 @@ import { newLockdownCache, type LockdownCache } from './lockdown.ts';
 import { pipeline, type AppEnv, type Ctx } from './pipeline.ts';
 import { ROUTES, routeKey, type RouteKey } from './routes.ts';
 import { getBarcode } from './routes/barcodes.ts';
+import { postCoffee } from './routes/coffees.ts';
 import { ping } from './routes/internal.ts';
 import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
 import { postReport } from './routes/reports.ts';
@@ -86,6 +87,7 @@ const HANDLERS: Record<RouteKey, RouteHandler> = {
   'PATCH /v1/me': (c, deps) => patchMe(c, deps.now()),
   'GET /v1/me/coffees': (c) => listMyCoffees(c),
   'GET /v1/barcodes/:ean': (c) => getBarcode(c),
+  'POST /v1/coffees': (c, deps) => postCoffee(c, deps.now()),
   'POST /v1/reports': (c, deps) => postReport(c, deps.now()),
   'GET /v1/unsubscribe': (c, deps) => showUnsubscribe(c, deps),
   'POST /v1/unsubscribe': (c, deps) => doUnsubscribe(c, deps),

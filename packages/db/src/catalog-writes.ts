@@ -35,6 +35,64 @@ export const CATALOG_WRITES = {
   putSetting:
     'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ' +
     'ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+  /**
+   * Several counters up in one statement. Params: JSON object
+   * {"key": positive delta}, now. Negative deltas use bumpStat.
+   */
+  bumpStats:
+    'INSERT INTO stats (key, value, updated_at) SELECT j.key, j.value, ?2 FROM json_each(?1) j WHERE j.value > 0 ' +
+    'ON CONFLICT (key) DO UPDATE SET value = stats.value + excluded.value, updated_at = excluded.updated_at',
+  /** The cron publishes when this moved (block 7.1). Params: now as text, now. */
+  touchLastChange:
+    "INSERT INTO meta (key, value, updated_at) VALUES ('last_change_at', ?, ?) " +
+    'ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
+  /** Outbox (plan 4.5), in the same batch as its action. Params: id, type, coffee id, uid, now. */
+  insertEvent: 'INSERT INTO events (id, type, coffee_id, uid, created_at) VALUES (?, ?, ?, ?, ?)',
+  /** A roaster typed by a user, pending until the admin approves it. Params: id, name, name_key, now. */
+  insertPendingRoaster:
+    "INSERT INTO roasters (id, name, name_key, status, coffee_count, created_at, updated_at) VALUES (?1, ?2, ?3, 'pending', 1, ?4, ?4)",
+  /** Params: now, roaster id. */
+  countRoasterCoffee: 'UPDATE roasters SET coffee_count = coffee_count + 1, updated_at = ?1 WHERE id = ?2',
+  /**
+   * A submitted coffee (block 5.4). The control fields are set here, never
+   * by the client. Params, in order: id, name, roaster_id, description,
+   * product_url, has_front_photo, has_back_photo, edition, limited_edition,
+   * discontinued, composition, importer, roast_level, best_for, species,
+   * arabica_percent, is_decaf, decaf_method, is_specialty, sca_score,
+   * roaster_notes, certifications, created_by, created_via, now,
+   * possible_duplicates, name_key, dedupe_key.
+   */
+  insertSubmittedCoffee:
+    'INSERT INTO coffees (id, name, roaster_id, description, product_url, has_front_photo, has_back_photo, edition, ' +
+    'limited_edition, discontinued, composition, importer, roast_level, best_for, species, arabica_percent, is_decaf, ' +
+    'decaf_method, is_specialty, sca_score, roaster_notes, certifications, status, created_by, created_via, created_at, ' +
+    'updated_at, possible_duplicates, name_key, dedupe_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ' +
+    "?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, 'pending', ?23, ?24, ?25, ?25, ?26, ?27, ?28)",
+  /** All components in one statement. Params: coffee id, JSON array of origins (camelCase, as validated). */
+  insertOrigins:
+    'INSERT INTO coffee_origins (coffee_id, position, country_code, region, producer, washing_station, altitude_min, ' +
+    'altitude_max, varieties, harvest, process, process_detail, percent) SELECT ?1, j.key, ' +
+    "json_extract(j.value, '$.countryCode'), json_extract(j.value, '$.region'), json_extract(j.value, '$.producer'), " +
+    "json_extract(j.value, '$.washingStation'), json_extract(j.value, '$.altitudeMin'), " +
+    "json_extract(j.value, '$.altitudeMax'), coalesce(json_extract(j.value, '$.varieties'), '[]'), " +
+    "json_extract(j.value, '$.harvest'), json_extract(j.value, '$.process'), " +
+    "json_extract(j.value, '$.processDetail'), json_extract(j.value, '$.percent') FROM json_each(?2) j",
+  /** All formats in one statement. Params: coffee id, JSON array of packages. */
+  insertPackages:
+    'INSERT INTO coffee_packages (coffee_id, position, weight_g, form, barcode) SELECT ?1, j.key, ' +
+    "json_extract(j.value, '$.weightG'), json_extract(j.value, '$.form'), json_extract(j.value, '$.barcode') " +
+    'FROM json_each(?2) j',
+  /** Catalog barcodes (valid GTIN, not starting with 2). Params: coffee id, JSON array of codes. */
+  insertBarcodes: 'INSERT INTO barcodes (barcode, coffee_id) SELECT j.value, ?1 FROM json_each(?2) j',
+  /** Params: coffee id, side, bytes. */
+  insertPendingPhoto: 'INSERT INTO pending_photos (coffee_id, side, webp) VALUES (?, ?, ?)',
+  /**
+   * The user's counters for one more submission; the CHECKs of `users`
+   * (30 pending, 20 a day) stop it inside the same batch. Params: day key, now, uid.
+   */
+  countSubmission:
+    'UPDATE users SET pending_count = pending_count + 1, ' +
+    'day_count = CASE WHEN day_key = ?1 THEN day_count + 1 ELSE 1 END, day_key = ?1, last_submit_at = ?2 WHERE uid = ?3',
 } as const;
 
 export type CatalogWrite = keyof typeof CATALOG_WRITES;
