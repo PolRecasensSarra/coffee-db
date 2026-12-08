@@ -28,6 +28,12 @@ export interface Env {
   FIREBASE_PROJECT_ID: string;
   FIREBASE_PROJECT_NUMBER: string;
   APP_CHECK_APPS: string;
+  /**
+   * Secret (block 3): comma-separated admin uids, the same as in
+   * coffee-db-admin. Only for `GET /v1/me` → `isAdmin` (block 5); admin
+   * routes never exist in this Worker.
+   */
+  ADMIN_UIDS?: string | undefined;
 }
 
 export interface ApiDeps extends CronDeps {

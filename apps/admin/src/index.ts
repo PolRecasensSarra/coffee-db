@@ -1,3 +1,3 @@
-import { adminWorker } from './handler.ts';
+import { createWorker, defaultDeps } from './handler.ts';
 
-export default adminWorker;
+export default createWorker(defaultDeps());

@@ -68,6 +68,14 @@ All on Firebase Spark and Cloudflare Workers Free, with no payment method.
 - Changing permissions (admin uid, disabling a user) is done by hand by Pol,
   never by a workflow.
 
+## Admin (block 3)
+
+- Pol's Remembrew account (Google) in each project; its User UID is the
+  `ADMIN_UIDS` Worker secret of `coffee-db-admin` and `coffee-db-api`.
+- Second factor: `ADMIN_TOTP_SECRET` secret of `coffee-db-admin`, created
+  with `node scripts/admin-totp.mjs dev|prod` and kept in Pol's
+  authenticator app. Details in `apps/admin/README.md`.
+
 ## Checks
 
 - `Smoke test` (manual, or from the cron when `CRON_DISPATCH_WORKFLOW` is

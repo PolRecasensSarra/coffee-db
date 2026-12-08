@@ -55,4 +55,6 @@ jobs:
 
       - name: Deploy coffee-db-admin
         working-directory: apps/admin
-        run: pnpm exec wrangler deploy --env dev
+        run: |
+          pnpm build
+          pnpm exec wrangler deploy --env dev

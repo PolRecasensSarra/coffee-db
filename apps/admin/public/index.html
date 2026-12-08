@@ -5,9 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Remembrew Coffee DB admin</title>
+    <link rel="stylesheet" href="/panel.css" />
+    <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <h1>Remembrew Coffee DB admin</h1>
-    <p>Placeholder. The panel is built in block 12.</p>
+    <main>
+      <h1>Remembrew Coffee DB admin</h1>
+      <p id="env"></p>
+      <p id="message" role="status"></p>
+
+      <section id="signed-out" hidden>
+        <button id="sign-in" type="button">Continue with Google</button>
+      </section>
+
+      <section id="signed-in" hidden>
+        <dl>
+          <dt>Email</dt>
+          <dd id="email"></dd>
+          <dt>User UID</dt>
+          <dd><code id="uid"></code></dd>
+        </dl>
+
+        <form id="code-form" hidden>
+          <label for="code">6-digit code from your authenticator app</label>
+          <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
+          <button type="submit">Unlock</button>
+        </form>
+
+        <div id="admin" hidden>
+          <p id="admin-status"></p>
+          <button id="reauth" type="button">Sign in again with Google</button>
+        </div>
+
+        <button id="sign-out" type="button">Sign out</button>
+      </section>
+
+      <p class="note">The panel itself is built in block 12.</p>
+    </main>
   </body>
 </html>

@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "build": "pnpm --filter @coffee-db/content build",
+    "build": "pnpm --filter @coffee-db/content --filter @coffee-db/admin build",
     "check:deploy": "pnpm -r --if-present check:deploy",
     "emulators": "firebase emulators:start --only auth --project demo-remembrew --config firebase/firebase.json",
     "wrangler": "wrangler",
