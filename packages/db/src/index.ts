@@ -99,3 +99,5 @@ export function readMeta(db: Db, key: string): Promise<MetaRow | null> {
     params: [key],
   });
 }
+
+export { CATALOG_QUERIES, type CatalogQuery } from './catalog-queries.ts';

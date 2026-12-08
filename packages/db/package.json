@@ -10,6 +10,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "~1.10.3",
     "@cloudflare/workers-types": "~5.20261203.1",
+    "@coffee-db/core-ts": "workspace:*",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   }
