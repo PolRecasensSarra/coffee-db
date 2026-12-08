@@ -1,6 +1,40 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
+// Principle 3.1: user content is never injected as raw HTML.
+const NO_RAW_HTML = [
+  {
+    selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+    message: 'Raw HTML is forbidden (Principle 3.1).',
+  },
+  {
+    selector: "MemberExpression[property.name='innerHTML']",
+    message: 'Raw HTML is forbidden (Principle 3.1).',
+  },
+];
+
+// Principle 1 rule 15 and Principle 3.3: SQL only lives in packages/db.
+const SQL_START = '/^ *(SELECT|INSERT|UPDATE|DELETE|WITH|REPLACE|PRAGMA) /i';
+const NO_SQL_OUTSIDE_DB = [
+  { selector: `Literal[value=${SQL_START}]`, message: 'SQL belongs in packages/db (Principle 1, rule 15).' },
+  {
+    selector: `TemplateLiteral > TemplateElement[value.raw=${SQL_START}]`,
+    message: 'SQL belongs in packages/db (Principle 1, rule 15).',
+  },
+  {
+    selector: "CallExpression[callee.property.name='prepare']",
+    message: 'D1 is only reached through packages/db (Principle 1, rule 15).',
+  },
+];
+
+// ...and only as static text with `?` placeholders.
+const NO_SQL_WITH_VALUES = [
+  {
+    selector: "Property[key.name='sql'] > TemplateLiteral[expressions.length>0]",
+    message: 'Build SQL with ? placeholders, never with values in the text (Principle 3.3).',
+  },
+];
+
 export default tseslint.config(
   {
     ignores: ['**/node_modules/**', '**/dist/**', '**/.astro/**', '**/.wrangler/**', 'apps/admin/public/app.js'],
@@ -12,20 +46,14 @@ export default tseslint.config(
     files: ['scripts/**/*.mjs'],
     languageOptions: { globals: { process: 'readonly', console: 'readonly', URL: 'readonly' } },
   },
+  { rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML] } },
   {
-    rules: {
-      // Principle 3.1: user content is never injected as raw HTML.
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-          message: 'Raw HTML is forbidden (Principle 3.1).',
-        },
-        {
-          selector: "MemberExpression[property.name='innerHTML']",
-          message: 'Raw HTML is forbidden (Principle 3.1).',
-        },
-      ],
-    },
+    files: ['apps/*/src/**/*.ts', 'apps/*/worker/**/*.ts', 'apps/*/panel/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML, ...NO_SQL_OUTSIDE_DB] },
+  },
+  {
+    files: ['packages/db/src/**/*.ts'],
+    ignores: ['packages/db/src/testing.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML, ...NO_SQL_WITH_VALUES] },
   },
 );

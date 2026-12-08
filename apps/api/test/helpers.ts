@@ -1,0 +1,225 @@
+/**
+ * Test harness: real RSA signatures for App Check, ID tokens and GitHub
+ * OIDC, a real local D1 with the migrations, and the user types of block 5
+ * ("Hecho cuando"): anonymous, no App Check, unverified, user, author,
+ * banned, admin and a token from another environment.
+ */
+import { applyD1Migrations } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
+import { staticKeys } from '@coffee-db/auth';
+import { createTestSigner, type TestSigner } from '@coffee-db/auth/testing';
+import { createApp, type ApiDeps, type Env } from '../src/app.ts';
+import { newLockdownCache } from '../src/lockdown.ts';
+
+export const PROJECT_ID = 'remembrew-test';
+export const PROJECT_NUMBER = '123456';
+export const APP_ID = '1:123456:android:abc';
+export const ADMIN_UID = 'admin-uid';
+export const BANNED_UID = 'banned-uid';
+export const AUTHOR_UID = 'author-uid';
+export const USER_UID = 'user-uid';
+export const UNSUBSCRIBE_SECRET = 'unsubscribe-secret-for-tests-0123456789';
+export const REPO = 'PolRecasensSarra/coffee-db';
+export const START = 1_765_200_000_000;
+
+export type UserType = 'anonymous' | 'noAppCheck' | 'otherEnv' | 'unverified' | 'user' | 'author' | 'banned' | 'admin';
+export const USER_TYPES: readonly UserType[] = ['anonymous', 'noAppCheck', 'otherEnv', 'unverified', 'user', 'author', 'banned', 'admin'];
+
+export interface LogLine {
+  route: string;
+  status: number;
+  ms: number;
+  queries: number;
+  rowsRead: number;
+  rowsWritten: number;
+}
+
+export interface Harness {
+  deps: ApiDeps;
+  env: Env;
+  clock: { now: number };
+  limiter: { allow: boolean; keys: string[] };
+  logs: LogLine[];
+  signers: { appCheck: TestSigner; idToken: TestSigner; github: TestSigner };
+  appCheck(change?: Record<string, unknown>): Promise<string>;
+  idToken(uid: string, change?: Record<string, unknown>): Promise<string>;
+  github(change?: Record<string, unknown>): Promise<string>;
+  headersFor(type: UserType): Promise<Record<string, string>>;
+  call(method: string, path: string, init?: { as?: UserType; headers?: Record<string, string>; json?: unknown; body?: BodyInit }): Promise<Response>;
+  lastLog(): LogLine;
+}
+
+let migrated = false;
+
+export async function migrate(): Promise<void> {
+  if (migrated) return;
+  await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
+  await applyD1Migrations(env.LIBRARY, env.LIBRARY_MIGRATIONS);
+  migrated = true;
+}
+
+const UID_OF: Partial<Record<UserType, string>> = {
+  unverified: 'unverified-uid',
+  user: USER_UID,
+  author: AUTHOR_UID,
+  banned: BANNED_UID,
+  admin: ADMIN_UID,
+  otherEnv: USER_UID,
+  noAppCheck: USER_UID,
+};
+
+export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
+  await migrate();
+  const appCheckSigner = await createTestSigner('ac');
+  const idTokenSigner = await createTestSigner('id');
+  const githubSigner = await createTestSigner('gh');
+  const clock = { now: START };
+  const limiter = { allow: true, keys: [] as string[] };
+  const logs: LogLine[] = [];
+  const seconds = () => Math.floor(clock.now / 1000);
+
+  const deps: ApiDeps = {
+    githubKeys: staticKeys({ gh: githubSigner.publicKey }),
+    appCheckKeys: staticKeys({ ac: appCheckSigner.publicKey }),
+    idTokenKeys: staticKeys({ id: idTokenSigner.publicKey }),
+    now: () => clock.now,
+    log: (line) => logs.push(line as unknown as LogLine),
+    lockdown: newLockdownCache(),
+  };
+  const testEnv: Env = {
+    ...(env as unknown as Env),
+    ENV: 'dev',
+    FIREBASE_PROJECT_ID: PROJECT_ID,
+    FIREBASE_PROJECT_NUMBER: PROJECT_NUMBER,
+    APP_CHECK_APPS: `${APP_ID},1:123456:web:def`,
+    GITHUB_REPOSITORY: REPO,
+    GITHUB_OIDC_WORKFLOWS: 'internal-ping.yml',
+    ADMIN_UIDS: ADMIN_UID,
+    UNSUBSCRIBE_SECRET,
+    USER_LIMIT: {
+      limit: async ({ key }: { key: string }) => {
+        limiter.keys.push(key);
+        return { success: limiter.allow };
+      },
+    } as unknown as RateLimit,
+    ...overrides,
+  };
+  const app = createApp(deps);
+
+  const h: Harness = {
+    deps,
+    env: testEnv,
+    clock,
+    limiter,
+    logs,
+    signers: { appCheck: appCheckSigner, idToken: idTokenSigner, github: githubSigner },
+    appCheck: (change = {}) =>
+      appCheckSigner.sign({
+        iss: `https://firebaseappcheck.googleapis.com/${PROJECT_NUMBER}`,
+        aud: [`projects/${PROJECT_NUMBER}`, `projects/${PROJECT_ID}`],
+        sub: APP_ID,
+        iat: seconds(),
+        exp: seconds() + 3600,
+        ...change,
+      }),
+    idToken: (uid, change = {}) =>
+      idTokenSigner.sign({
+        iss: `https://securetoken.google.com/${PROJECT_ID}`,
+        aud: PROJECT_ID,
+        sub: uid,
+        iat: seconds(),
+        exp: seconds() + 3600,
+        auth_time: seconds() - 60,
+        email: `${uid}@example.com`,
+        email_verified: true,
+        firebase: { sign_in_provider: 'password' },
+        ...change,
+      }),
+    github: (change = {}) =>
+      githubSigner.sign({
+        iss: 'https://token.actions.githubusercontent.com',
+        aud: 'coffee-db-api-dev',
+        iat: seconds(),
+        exp: seconds() + 300,
+        repository: REPO,
+        ref: 'refs/heads/main',
+        job_workflow_ref: `${REPO}/.github/workflows/internal-ping.yml@refs/heads/main`,
+        ...change,
+      }),
+    async headersFor(type) {
+      if (type === 'anonymous') return {};
+      const uid = UID_OF[type] as string;
+      const headers: Record<string, string> = {};
+      if (type !== 'noAppCheck') headers['X-Firebase-AppCheck'] = await h.appCheck();
+      const change: Record<string, unknown> =
+        type === 'unverified'
+          ? { email_verified: false }
+          : type === 'otherEnv'
+            ? { iss: 'https://securetoken.google.com/remembrew-prod', aud: 'remembrew-prod' }
+            : {};
+      headers.Authorization = `Bearer ${await h.idToken(uid, change)}`;
+      return headers;
+    },
+    async call(method, path, init = {}) {
+      const headers: Record<string, string> = { ...(init.as ? await h.headersFor(init.as) : {}), ...(init.headers ?? {}) };
+      let body = init.body;
+      if (init.json !== undefined) {
+        body = JSON.stringify(init.json);
+        headers['Content-Type'] ??= 'application/json';
+      }
+      return app.request(`https://api.test${path}`, { method, headers, ...(body === undefined ? {} : { body }) }, testEnv);
+    },
+    lastLog() {
+      const line = logs.at(-1);
+      if (line === undefined) throw new Error('No log line');
+      return line;
+    },
+  };
+  return h;
+}
+
+/** Raw SQL for test fixtures only (the app goes through packages/db). */
+export async function sql(statement: string, ...params: unknown[]): Promise<void> {
+  await env.DB.prepare(statement).bind(...params).run();
+}
+
+export async function row<T>(statement: string, ...params: unknown[]): Promise<T | null> {
+  return env.DB.prepare(statement).bind(...params).first<T>();
+}
+
+let fixture = 0;
+
+/** A roaster + a coffee sent by `author`, with status and an optional barcode. */
+export async function coffeeFixture(options: { author?: string | null; status?: string; barcode?: string } = {}): Promise<string> {
+  fixture += 1;
+  const n = fixture.toString(16).padStart(12, '0');
+  const roaster = `0199aaaa-0000-7000-8000-${n}`;
+  const id = `0199bbbb-0000-7000-8000-${n}`;
+  const author = options.author === undefined ? AUTHOR_UID : options.author;
+  if (author !== null) await sql('INSERT OR IGNORE INTO users (uid, created_at) VALUES (?, ?)', author, START);
+  await sql(
+    "INSERT INTO roasters (id, name, name_key, status, created_at, updated_at) VALUES (?, 'Fixture roaster', ?, 'approved', ?, ?)",
+    roaster,
+    `fixture roaster ${n}`,
+    START,
+    START,
+  );
+  const status = options.status ?? 'approved';
+  await sql(
+    "INSERT INTO coffees (id, name, roaster_id, composition, status, created_by, created_via, created_at, updated_at, name_key, dedupe_key, merged_into) VALUES (?, 'Fixture', ?, 'singleOrigin', ?, ?, 'app', ?, ?, ?, ?, NULL)",
+    id,
+    roaster,
+    status === 'merged' ? 'approved' : status,
+    author,
+    START + fixture,
+    START + fixture,
+    `fixture ${n}`,
+    `${roaster}|fixture ${n}`,
+  );
+  if (options.barcode !== undefined) await sql('INSERT INTO barcodes (barcode, coffee_id) VALUES (?, ?)', options.barcode, id);
+  return id;
+}
+
+export async function banUser(uid: string): Promise<void> {
+  await sql('INSERT INTO users (uid, created_at, banned) VALUES (?, ?, 1) ON CONFLICT (uid) DO UPDATE SET banned = 1', uid, START);
+}

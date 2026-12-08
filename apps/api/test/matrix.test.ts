@@ -1,0 +1,96 @@
+/**
+ * Block 5 "Hecho cuando": every route, every user type, a positive and a
+ * negative answer. The table is typed by RouteKey, so a new route without a
+ * row here does not compile, and the last test fails if a row has no 2xx or
+ * no 4xx case.
+ */
+import { createSignedLinkToken } from '@coffee-db/auth';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { ROUTES, routeKey, type RouteKey } from '../src/routes.ts';
+import { BANNED_UID, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, harness, sql, type Harness, type UserType } from './helpers.ts';
+
+let h: Harness;
+
+beforeAll(async () => {
+  h = await harness();
+  await banUser(BANNED_UID);
+  await sql('INSERT OR IGNORE INTO users (uid, created_at) VALUES (?, ?)', USER_UID, START);
+});
+
+interface Row {
+  request(): Promise<{ path: string; json?: unknown }>;
+  /** Expected status for each user type. */
+  expect: Record<UserType, number>;
+  /** For routes whose positive case is not a user type (public, internal). */
+  positive?(): Promise<Response>;
+}
+
+const signedIn = (ok: number, unverified = ok, banned = ok): Record<UserType, number> => ({
+  anonymous: 401,
+  noAppCheck: 401,
+  otherEnv: 401,
+  unverified,
+  user: ok,
+  author: ok,
+  banned,
+  admin: ok,
+});
+
+const every = (status: number): Record<UserType, number> =>
+  Object.fromEntries(USER_TYPES.map((type) => [type, status])) as Record<UserType, number>;
+
+const unsubscribeToken = () => createSignedLinkToken(UNSUBSCRIBE_SECRET, 'unsubscribe', USER_UID, 'dev', Math.floor(START / 1000) + 3600);
+
+const MATRIX: Record<RouteKey, Row> = {
+  'GET /v1/me': { request: async () => ({ path: '/v1/me' }), expect: signedIn(200) },
+  'PATCH /v1/me': { request: async () => ({ path: '/v1/me', json: { notifyByEmail: true } }), expect: signedIn(200) },
+  'GET /v1/me/coffees': { request: async () => ({ path: '/v1/me/coffees' }), expect: signedIn(200) },
+  'GET /v1/barcodes/:ean': { request: async () => ({ path: '/v1/barcodes/4006381333931' }), expect: signedIn(200) },
+  'POST /v1/reports': {
+    request: async () => ({ path: '/v1/reports', json: { coffeeId: await coffeeFixture(), reason: 'spam' } }),
+    expect: signedIn(201, 403, 403),
+  },
+  'GET /v1/unsubscribe': {
+    request: async () => ({ path: '/v1/unsubscribe' }),
+    expect: every(400),
+    positive: async () => h.call('GET', `/v1/unsubscribe?token=${await unsubscribeToken()}`),
+  },
+  'POST /v1/unsubscribe': {
+    request: async () => ({ path: '/v1/unsubscribe?token=forged' }),
+    expect: every(400),
+    positive: async () => h.call('POST', `/v1/unsubscribe?token=${await unsubscribeToken()}`),
+  },
+  'GET /v1/internal/ping': {
+    request: async () => ({ path: '/v1/internal/ping' }),
+    expect: every(401),
+    positive: async () => h.call('GET', '/v1/internal/ping', { headers: { Authorization: `Bearer ${await h.github()}` } }),
+  },
+};
+
+describe.each(ROUTES.map((route) => [routeKey(route), route] as const))('%s', (key, route) => {
+  const row = MATRIX[key as RouteKey];
+
+  it.each([...USER_TYPES])('as %s', async (type) => {
+    const { path, json } = await row.request();
+    const res = await h.call(route.method, path, { as: type, ...(json === undefined ? {} : { json }) });
+    expect(res.status).toBe(row.expect[type]);
+  });
+
+  if (row.positive !== undefined) {
+    it('positive case', async () => {
+      const res = await row.positive!();
+      expect(res.status).toBeLessThan(300);
+    });
+  }
+});
+
+describe('coverage of the matrix', () => {
+  it('every route has at least one 2xx and one 4xx case', () => {
+    for (const route of ROUTES) {
+      const row = MATRIX[routeKey(route) as RouteKey];
+      const statuses = Object.values(row.expect);
+      expect(statuses.some((s) => s < 300) || row.positive !== undefined, routeKey(route)).toBe(true);
+      expect(statuses.some((s) => s >= 400 && s < 500), routeKey(route)).toBe(true);
+    }
+  });
+});

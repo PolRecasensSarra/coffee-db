@@ -1,6 +1,10 @@
 // coffee-db-api: user and internal API (/v1/*) and the cron (plan Part 0-A).
 // Top level = local (`pnpm --filter @coffee-db/api dev`, local D1).
 // Deployed as coffee-db-api-dev and coffee-db-api-prod (`--env dev|prod`).
+// Secrets, set with `wrangler secret put --env …`, never here: ADMIN_UIDS,
+// GITHUB_APP_PRIVATE_KEY, UNSUBSCRIBE_SECRET (scripts/new-secret.mjs).
+// USER_LIMIT: bursts per uid (per IP on public routes), block 5.8; the real
+// caps (30 pending, 20 a day) are CHECKs in D1.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "coffee-db-api",
@@ -17,6 +21,9 @@
     "FIREBASE_PROJECT_NUMBER": "0",
     "APP_CHECK_APPS": ""
   },
+  "ratelimits": [
+    { "name": "USER_LIMIT", "namespace_id": "4000", "simple": { "limit": 60, "period": 60 } }
+  ],
   "d1_databases": [
     { "binding": "DB", "database_name": "coffee-db-local", "database_id": "local-catalog", "migrations_dir": "../../migrations/catalog" },
     { "binding": "LIBRARY", "database_name": "library-local", "database_id": "local-library", "migrations_dir": "../../migrations/library" }
@@ -35,6 +42,9 @@
         "FIREBASE_PROJECT_NUMBER": "888389064916",
         "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:web:7739abec5e9e2722de0341,1:888389064916:web:79ff3306b4cd718bde0341"
       },
+      "ratelimits": [
+        { "name": "USER_LIMIT", "namespace_id": "4001", "simple": { "limit": 60, "period": 60 } }
+      ],
       "d1_databases": [
         { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "1c952e97-7ca0-4d9f-adcd-639926194c2c", "migrations_dir": "../../migrations/catalog" },
         { "binding": "LIBRARY", "database_name": "library-dev", "database_id": "2f94d7c0-b932-4dba-a815-e2fd8e25be64", "migrations_dir": "../../migrations/library" }
@@ -54,6 +64,9 @@
         "FIREBASE_PROJECT_NUMBER": "887961926994",
         "APP_CHECK_APPS": "1:887961926994:android:25e5c0c046067522ccce8b,1:887961926994:web:4c7239d13f98ae82ccce8b,1:887961926994:web:821c55d814720ec5ccce8b"
       },
+      "ratelimits": [
+        { "name": "USER_LIMIT", "namespace_id": "4002", "simple": { "limit": 60, "period": 60 } }
+      ],
       "d1_databases": [
         { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "d0c1f221-13a6-41c1-b2e9-b2ea58fa9a2e", "migrations_dir": "../../migrations/catalog" },
         { "binding": "LIBRARY", "database_name": "library-prod", "database_id": "8b2f92e8-645c-4bc1-8f2a-c03fac29cdd0", "migrations_dir": "../../migrations/library" }

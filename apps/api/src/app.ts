@@ -1,15 +1,22 @@
 import {
-  AuthError,
+  APP_CHECK_JWKS_URL,
+  FIREBASE_ID_TOKEN_JWKS_URL,
   GITHUB_OIDC_JWKS_URL,
-  bearerToken,
   createJwksSource,
-  parseList,
-  verifyGithubOidc,
   type KeySource,
 } from '@coffee-db/auth';
-import { createDb, readMeta } from '@coffee-db/db';
-import { Hono } from 'hono';
+import { QueryBudgetError, TransientDbError } from '@coffee-db/db';
+import { Hono, type Handler } from 'hono';
 import { runCron, type CronDeps } from './cron.ts';
+import { ApiError, errorBody } from './errors.ts';
+import { newLockdownCache, type LockdownCache } from './lockdown.ts';
+import { pipeline, type AppEnv, type Ctx } from './pipeline.ts';
+import { ROUTES, routeKey, type RouteKey } from './routes.ts';
+import { getBarcode } from './routes/barcodes.ts';
+import { ping } from './routes/internal.ts';
+import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
+import { postReport } from './routes/reports.ts';
+import { doUnsubscribe, showUnsubscribe } from './routes/unsubscribe.ts';
 
 export interface Env {
   ENV: string;
@@ -30,63 +37,98 @@ export interface Env {
   APP_CHECK_APPS: string;
   /**
    * Secret (block 3): comma-separated admin uids, the same as in
-   * coffee-db-admin. Only for `GET /v1/me` → `isAdmin` (block 5); admin
-   * routes never exist in this Worker.
+   * coffee-db-admin. Only for `GET /v1/me` → `isAdmin`; admin routes never
+   * exist in this Worker.
    */
   ADMIN_UIDS?: string | undefined;
+  /** Secret (block 8): HMAC key of the one-click unsubscribe links, ≥ 32 characters. */
+  UNSUBSCRIBE_SECRET?: string | undefined;
+  /** Bursts per uid (or per IP on public routes), block 5.8. */
+  USER_LIMIT: RateLimit;
 }
 
 export interface ApiDeps extends CronDeps {
   githubKeys: KeySource;
+  appCheckKeys: KeySource;
+  idTokenKeys: KeySource;
+  /** Milliseconds since the epoch. */
+  now(): number;
+  /** One line per request, without personal data (block 5.2, step 7). */
+  log(line: Record<string, unknown>): void;
+  lockdown: LockdownCache;
 }
 
 export function defaultDeps(): ApiDeps {
-  return { githubKeys: createJwksSource(GITHUB_OIDC_JWKS_URL) };
+  return {
+    githubKeys: createJwksSource(GITHUB_OIDC_JWKS_URL),
+    appCheckKeys: createJwksSource(APP_CHECK_JWKS_URL),
+    idTokenKeys: createJwksSource(FIREBASE_ID_TOKEN_JWKS_URL),
+    now: () => Date.now(),
+    log: (line) => console.log(JSON.stringify(line)),
+    lockdown: newLockdownCache(),
+  };
 }
 
-type Level = 'internal';
+export { ROUTES };
 
-/**
- * Deny by default (Principle 3.3): only the routes listed here exist, each
- * with its access level checked before anything else runs. Block 5 adds the
- * rest.
- */
-export const ROUTES: ReadonlyArray<{ method: 'GET'; path: string; level: Level }> = [
-  { method: 'GET', path: '/v1/internal/ping', level: 'internal' },
-];
+const SECURITY_HEADERS: Record<string, string> = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+};
+
+type RouteHandler = (c: Ctx, deps: ApiDeps) => Response | Promise<Response>;
+
+/** One handler per declared route; the type makes a missing one a compile error. */
+const HANDLERS: Record<RouteKey, RouteHandler> = {
+  'GET /v1/me': (c, deps) => getMe(c, deps.now()),
+  'PATCH /v1/me': (c, deps) => patchMe(c, deps.now()),
+  'GET /v1/me/coffees': (c) => listMyCoffees(c),
+  'GET /v1/barcodes/:ean': (c) => getBarcode(c),
+  'POST /v1/reports': (c, deps) => postReport(c, deps.now()),
+  'GET /v1/unsubscribe': (c, deps) => showUnsubscribe(c, deps),
+  'POST /v1/unsubscribe': (c, deps) => doUnsubscribe(c, deps),
+  'GET /v1/internal/ping': (c) => ping(c),
+};
+
+function toResponse(error: unknown, c: Ctx): Response {
+  if (error instanceof ApiError) return c.json(errorBody(error.code, error.message, error.extra), error.status);
+  if (error instanceof TransientDbError) return c.json(errorBody('internal', 'Try again in a moment.'), 503);
+  if (error instanceof QueryBudgetError) console.error('query budget exceeded');
+  return c.json(errorBody('internal', 'Something went wrong.'), 500);
+}
 
 export function createApp(deps: ApiDeps) {
-  const app = new Hono<{ Bindings: Env }>();
+  const app = new Hono<AppEnv>();
 
-  app.use('/v1/internal/*', async (c, next) => {
-    const token = bearerToken(c.req.raw);
-    if (token === null) return c.json({ error: 'unauthorized' }, 401);
-    try {
-      await verifyGithubOidc(token, {
-        keys: deps.githubKeys,
-        audience: `coffee-db-api-${c.env.ENV}`,
-        repository: c.env.GITHUB_REPOSITORY,
-        workflows: parseList(c.env.GITHUB_OIDC_WORKFLOWS),
-      });
-    } catch (error) {
-      if (error instanceof AuthError) return c.json({ error: 'unauthorized' }, 401);
-      throw error;
-    }
+  app.use('*', async (c, next) => {
     await next();
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+    }
+    const route = c.get('route');
+    if (route !== undefined) {
+      const usage = c.get('db').usage();
+      deps.log({
+        route: routeKey(route),
+        status: c.res.status,
+        ms: deps.now() - c.get('startedAt'),
+        queries: usage.queries,
+        rowsRead: usage.rowsRead,
+        rowsWritten: usage.rowsWritten,
+      });
+    }
   });
 
-  // Proves the whole circuit: OIDC token, Worker, both D1 bindings and the
-  // 0001 migrations. Two primary-key reads, 2 rows.
-  app.get('/v1/internal/ping', async (c) => {
-    const [catalog, library] = await Promise.all([
-      readMeta(createDb(c.env.DB), 'database'),
-      readMeta(createDb(c.env.LIBRARY), 'database'),
-    ]);
-    return c.json({ ok: true, env: c.env.ENV, catalog: catalog?.value ?? null, library: library?.value ?? null });
-  });
+  for (const route of ROUTES) {
+    const handler: Handler<AppEnv> = (c) => HANDLERS[routeKey(route) as RouteKey](c, deps);
+    app.on(route.method, route.path, pipeline(deps, route), handler);
+  }
 
-  app.notFound((c) => c.json({ error: 'not_found' }, 404));
-  app.onError((_error, c) => c.json({ error: 'internal' }, 500));
+  // Deny by default: anything not declared does not exist.
+  app.notFound((c) => c.json(errorBody('notFound', 'Not found.'), 404));
+  app.onError((error, c) => toResponse(error, c));
   return app;
 }
 
