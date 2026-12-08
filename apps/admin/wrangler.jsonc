@@ -1,8 +1,11 @@
 // coffee-db-admin: admin panel and /v1/admin/* on its own origin (plan Part
 // 0-A, Principle 3.1). No Cloudflare Access (Zero Trust Free asks for a card):
-// the admin API checks the Firebase ID token and ADMIN_UIDS (blocks 3, 5).
+// the admin API checks the Firebase ID token, ADMIN_UIDS and a 6-digit TOTP
+// second factor (block 3). Secrets, set with `wrangler secret put --env …`,
+// never here: ADMIN_UIDS, ADMIN_TOTP_SECRET (scripts/admin-totp.mjs).
 // Only the catalog DB, never LIBRARY. run_worker_first: true, so every
-// response gets the security headers.
+// response gets the security headers. The Firebase values are the public
+// web config of the "Coffee DB admin" app.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "coffee-db-admin",
@@ -17,24 +20,42 @@
     "run_worker_first": true
   },
   "vars": {
-    "ENV": "local"
+    "ENV": "local",
+    "FIREBASE_PROJECT_ID": "demo-remembrew",
+    "FIREBASE_API_KEY": "demo-key",
+    "FIREBASE_APP_ID": "1:0:web:0"
   },
+  "ratelimits": [
+    { "name": "TOTP_LIMIT", "namespace_id": "3000", "simple": { "limit": 5, "period": 60 } }
+  ],
   "d1_databases": [
     { "binding": "DB", "database_name": "coffee-db-local", "database_id": "local-catalog" }
   ],
   "env": {
     "dev": {
       "vars": {
-        "ENV": "dev"
+        "ENV": "dev",
+        "FIREBASE_PROJECT_ID": "remembrew-dev",
+        "FIREBASE_API_KEY": "AIzaSyCv4vSdrYwpzc9_vLnziYFjbwYEajkzVOE",
+        "FIREBASE_APP_ID": "1:888389064916:web:79ff3306b4cd718bde0341"
       },
+      "ratelimits": [
+        { "name": "TOTP_LIMIT", "namespace_id": "3001", "simple": { "limit": 5, "period": 60 } }
+      ],
       "d1_databases": [
         { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "1c952e97-7ca0-4d9f-adcd-639926194c2c" }
       ]
     },
     "prod": {
       "vars": {
-        "ENV": "prod"
+        "ENV": "prod",
+        "FIREBASE_PROJECT_ID": "remembrew-prod",
+        "FIREBASE_API_KEY": "AIzaSyCNJkaTVNJi4Lbu59MRgts0omXWfO838NA",
+        "FIREBASE_APP_ID": "1:887961926994:web:821c55d814720ec5ccce8b"
       },
+      "ratelimits": [
+        { "name": "TOTP_LIMIT", "namespace_id": "3002", "simple": { "limit": 5, "period": 60 } }
+      ],
       "d1_databases": [
         { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "d0c1f221-13a6-41c1-b2e9-b2ea58fa9a2e" }
       ]

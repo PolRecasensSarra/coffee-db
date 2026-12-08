@@ -52,7 +52,9 @@ jobs:
       - name: Deploy coffee-db-admin
         if: startsWith(github.ref, 'refs/tags/api-v')
         working-directory: apps/admin
-        run: pnpm exec wrangler deploy --env prod
+        run: |
+          pnpm build
+          pnpm exec wrangler deploy --env prod
 
       - name: Deploy coffee-db-content
         if: startsWith(github.ref, 'refs/tags/web-v')

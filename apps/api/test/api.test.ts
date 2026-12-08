@@ -94,6 +94,15 @@ describe('deny by default', () => {
     expect(res.status).toBe(404);
   });
 
+  // Block 3.5: admin routes only exist in coffee-db-admin.
+  it.each(['GET', 'POST', 'DELETE'])('has no admin route for %s, even with a bearer token', async (method) => {
+    for (const path of ['/v1/admin/session', '/v1/admin/whoami', '/v1/admin/coffees/x']) {
+      const res = await createApp(deps).request(path, { method, headers: { Authorization: `Bearer ${await signer.sign(claims())}` } }, env);
+      expect(res.status).toBe(404);
+    }
+    expect(ROUTES.some((route) => route.path.startsWith('/v1/admin'))).toBe(false);
+  });
+
   it('every route declares its level', () => {
     for (const route of ROUTES) expect(route.level).toBeTruthy();
   });

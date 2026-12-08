@@ -10,3 +10,6 @@ ui-debug.log*
 .dev.vars
 .wrangler/
 .DS_Store
+
+# Built by apps/admin (pnpm build)
+apps/admin/public/app.js

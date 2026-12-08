@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { AuthError, staticKeys } from '@coffee-db/auth';
 import { createTestSigner, nowSeconds, type TestSigner } from '@coffee-db/auth/testing';
 import { parse } from 'jsonc-parser';
@@ -100,6 +100,16 @@ describe('other paths', () => {
     const res = await handleContent(get('/'), env(), deps);
     expect(res.status).toBe(200);
     expect(served).toEqual(['/']);
+  });
+});
+
+describe('admin routes (block 3.5)', () => {
+  it('are not code here: /v1/* goes to the static files, which have no v1 folder (404)', async () => {
+    served.length = 0;
+    await handleContent(get('/v1/admin/whoami'), env(), deps);
+    expect(served).toEqual(['/v1/admin/whoami']);
+    expect(existsSync(`${import.meta.dirname}/../public/v1`)).toBe(false);
+    expect(existsSync(`${import.meta.dirname}/../src/pages/v1`)).toBe(false);
   });
 });
 
