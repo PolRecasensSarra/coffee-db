@@ -22,6 +22,7 @@ export const USER_UID = 'user-uid';
 export const UNSUBSCRIBE_SECRET = 'unsubscribe-secret-for-tests-0123456789';
 export const REPO = 'PolRecasensSarra/coffee-db';
 export const START = 1_765_200_000_000;
+export const FIREBASE_API_KEY = 'test-web-api-key';
 
 export type UserType = 'anonymous' | 'noAppCheck' | 'otherEnv' | 'unverified' | 'user' | 'author' | 'banned' | 'admin';
 export const USER_TYPES: readonly UserType[] = ['anonymous', 'noAppCheck', 'otherEnv', 'unverified', 'user', 'author', 'banned', 'admin'];
@@ -49,6 +50,8 @@ export interface Harness {
   clock: { now: number };
   limiter: { allow: boolean; keys: string[] };
   logs: LogLine[];
+  /** The fake Identity Toolkit: what it was sent and what it answers. */
+  auth: { calls: Array<{ url: string; key: string; idToken: string }>; status: number; body: string };
   signers: { appCheck: TestSigner; idToken: TestSigner; github: TestSigner };
   appCheck(change?: Record<string, unknown>): Promise<string>;
   idToken(uid: string, change?: Record<string, unknown>): Promise<string>;
@@ -85,6 +88,7 @@ export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
   const clock = { now: START };
   const limiter = { allow: true, keys: [] as string[] };
   const logs: LogLine[] = [];
+  const auth: Harness['auth'] = { calls: [], status: 200, body: '{}' };
   const seconds = () => Math.floor(clock.now / 1000);
 
   const deps: ApiDeps = {
@@ -94,6 +98,12 @@ export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
     now: () => clock.now,
     log: (line) => logs.push(line as unknown as LogLine),
     lockdown: newLockdownCache(),
+    fetch: async (input, init) => {
+      const headers = new Headers(init?.headers);
+      const sent = JSON.parse(String(init?.body ?? '{}')) as { idToken: string };
+      auth.calls.push({ url: String(input), key: headers.get('X-Goog-Api-Key') ?? '', idToken: sent.idToken });
+      return new Response(auth.body, { status: auth.status });
+    },
   };
   const testEnv: Env = {
     ...(env as unknown as Env),
@@ -105,6 +115,7 @@ export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
     GITHUB_OIDC_WORKFLOWS: 'internal-ping.yml',
     ADMIN_UIDS: ADMIN_UID,
     UNSUBSCRIBE_SECRET,
+    FIREBASE_API_KEY,
     USER_LIMIT: {
       limit: async ({ key }: { key: string }) => {
         limiter.keys.push(key);
@@ -121,6 +132,7 @@ export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
     clock,
     limiter,
     logs,
+    auth,
     signers: { appCheck: appCheckSigner, idToken: idTokenSigner, github: githubSigner },
     appCheck: (change = {}) =>
       appCheckSigner.sign({
@@ -185,6 +197,15 @@ export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
     },
   };
   return h;
+}
+
+/** Raw SQL on the library D1, for test fixtures only. */
+export async function librarySql(statement: string, ...params: unknown[]): Promise<void> {
+  await env.LIBRARY.prepare(statement).bind(...params).run();
+}
+
+export async function libraryRows<T>(statement: string, ...params: unknown[]): Promise<T[]> {
+  return (await env.LIBRARY.prepare(statement).bind(...params).all<T>()).results;
 }
 
 /** Raw SQL for test fixtures only (the app goes through packages/db). */

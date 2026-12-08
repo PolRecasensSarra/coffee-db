@@ -5,7 +5,7 @@
  * no 4xx case.
  */
 import { createSignedLinkToken } from '@coffee-db/auth';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ROUTES, routeKey, type RouteKey } from '../src/routes.ts';
 import { BANNED_UID, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, coffeeForm, harness, submission, sql, type Harness, type UserType } from './helpers.ts';
 
@@ -15,6 +15,11 @@ beforeAll(async () => {
   h = await harness();
   await banUser(BANNED_UID);
   await sql('INSERT OR IGNORE INTO users (uid, created_at) VALUES (?, ?)', USER_UID, START);
+});
+
+// DELETE /v1/me deletes the banned user too: ban them again for the next rows.
+afterEach(async () => {
+  await banUser(BANNED_UID);
 });
 
 interface Row {
@@ -44,6 +49,7 @@ const unsubscribeToken = () => createSignedLinkToken(UNSUBSCRIBE_SECRET, 'unsubs
 const MATRIX: Record<RouteKey, Row> = {
   'GET /v1/me': { request: async () => ({ path: '/v1/me' }), expect: signedIn(200) },
   'PATCH /v1/me': { request: async () => ({ path: '/v1/me', json: { notifyByEmail: true } }), expect: signedIn(200) },
+  'DELETE /v1/me': { request: async () => ({ path: '/v1/me' }), expect: signedIn(200) },
   'GET /v1/me/coffees': { request: async () => ({ path: '/v1/me/coffees' }), expect: signedIn(200) },
   'GET /v1/barcodes/:ean': { request: async () => ({ path: '/v1/barcodes/4006381333931' }), expect: signedIn(200) },
   'POST /v1/coffees': {
@@ -53,6 +59,10 @@ const MATRIX: Record<RouteKey, Row> = {
   'POST /v1/reports': {
     request: async () => ({ path: '/v1/reports', json: { coffeeId: await coffeeFixture(), reason: 'spam' } }),
     expect: signedIn(201, 403, 403),
+  },
+  'POST /v1/library/sync': {
+    request: async () => ({ path: '/v1/library/sync', json: { cursor: null, changes: [{ kind: 'coffee', id: 'matrix-1', data: { name: 'x' } }] } }),
+    expect: signedIn(200),
   },
   'GET /v1/unsubscribe': {
     request: async () => ({ path: '/v1/unsubscribe' }),

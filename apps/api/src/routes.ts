@@ -33,11 +33,16 @@ export interface RouteDef {
 export const ROUTES = [
   { method: 'GET', path: '/v1/me', level: 'user', write: false, maxQueries: 2, maxBody: 0 },
   { method: 'PATCH', path: '/v1/me', level: 'user', write: true, maxQueries: 2, maxBody: 1024 },
+  // Catalog 1 + library up to 8 chunks + the lockdown read.
+  { method: 'DELETE', path: '/v1/me', level: 'user', write: true, maxQueries: 10, maxBody: 0 },
   { method: 'GET', path: '/v1/me/coffees', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/barcodes/:ean', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
   // JSON (≤ 30 KB) + 2 WebP photos of ≤ 120 KB + multipart framing.
   { method: 'POST', path: '/v1/coffees', level: 'verifiedUser', write: true, maxQueries: 25, maxBody: 300_000 },
   { method: 'POST', path: '/v1/reports', level: 'verifiedUser', write: true, maxQueries: 5, maxBody: 2048 },
+  // Lockdown is checked inside, only when there is something to write.
+  // 500 items of up to 32 KB do not fit: the app also splits by size.
+  { method: 'POST', path: '/v1/library/sync', level: 'user', write: false, maxQueries: 3, maxBody: 1_000_000 },
   { method: 'GET', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 0, maxBody: 0 },
   { method: 'POST', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 1, maxBody: 1024 },
   { method: 'GET', path: '/v1/internal/ping', level: 'internal', write: false, maxQueries: 2, maxBody: 0 },

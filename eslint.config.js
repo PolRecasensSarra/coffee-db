@@ -14,7 +14,8 @@ const NO_RAW_HTML = [
 ];
 
 // Principle 1 rule 15 and Principle 3.3: SQL only lives in packages/db.
-const SQL_START = '/^ *(SELECT|INSERT|UPDATE|DELETE|WITH|REPLACE|PRAGMA) /i';
+// A keyword then a word, `*` or `(`: "DELETE /v1/me" is a route, not SQL.
+const SQL_START = '/^ *(SELECT|INSERT|UPDATE|DELETE|WITH|REPLACE|PRAGMA) +[a-z*(]/i';
 const NO_SQL_OUTSIDE_DB = [
   { selector: `Literal[value=${SQL_START}]`, message: 'SQL belongs in packages/db (Principle 1, rule 15).' },
   {

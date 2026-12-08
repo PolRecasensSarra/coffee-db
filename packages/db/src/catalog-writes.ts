@@ -25,6 +25,12 @@ export const CATALOG_WRITES = {
     'ELSE max(coalesce(accepted_terms_version, 0), ?4) END RETURNING *',
   /** One-click unsubscribe (block 8): never creates a user. */
   unsubscribe: 'UPDATE users SET notify_by_email = 0 WHERE uid = ?',
+  /**
+   * Deleting an account (block 5.5, decision 22): the foreign keys set
+   * `created_by` to NULL on their coffees and reports and drop their events,
+   * all in this one statement. Their coffees stay, with no author.
+   */
+  deleteUser: 'DELETE FROM users WHERE uid = ?',
   insertReport:
     'INSERT INTO reports (id, coffee_id, reason, text, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
   /** Counters (Principle 1, rule 8), in the same batch as the change. Params: key, delta, now. */

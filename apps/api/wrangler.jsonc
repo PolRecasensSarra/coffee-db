@@ -3,6 +3,8 @@
 // Deployed as coffee-db-api-dev and coffee-db-api-prod (`--env dev|prod`).
 // Secrets, set with `wrangler secret put --env …`, never here: ADMIN_UIDS,
 // GITHUB_APP_PRIVATE_KEY, UNSUBSCRIBE_SECRET (scripts/new-secret.mjs).
+// FIREBASE_API_KEY: the public web key (as in coffee-db-admin), to delete
+// the Auth account with the user's own token (DELETE /v1/me, block 5.5).
 // USER_LIMIT: bursts per uid (per IP on public routes), block 5.8; the real
 // caps (30 pending, 20 a day) are CHECKs in D1.
 {
@@ -19,6 +21,7 @@
     "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
     "FIREBASE_PROJECT_ID": "demo-remembrew",
     "FIREBASE_PROJECT_NUMBER": "0",
+    "FIREBASE_AUTH_EMULATOR_HOST": "127.0.0.1:9099",
     "APP_CHECK_APPS": ""
   },
   "ratelimits": [
@@ -40,6 +43,7 @@
         "CRON_DISPATCH_WORKFLOW": "",
         "FIREBASE_PROJECT_ID": "remembrew-dev",
         "FIREBASE_PROJECT_NUMBER": "888389064916",
+        "FIREBASE_API_KEY": "AIzaSyCv4vSdrYwpzc9_vLnziYFjbwYEajkzVOE",
         "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:web:7739abec5e9e2722de0341,1:888389064916:web:79ff3306b4cd718bde0341"
       },
       "ratelimits": [
@@ -62,6 +66,7 @@
         "CRON_DISPATCH_WORKFLOW": "",
         "FIREBASE_PROJECT_ID": "remembrew-prod",
         "FIREBASE_PROJECT_NUMBER": "887961926994",
+        "FIREBASE_API_KEY": "AIzaSyCNJkaTVNJi4Lbu59MRgts0omXWfO838NA",
         "APP_CHECK_APPS": "1:887961926994:android:25e5c0c046067522ccce8b,1:887961926994:web:4c7239d13f98ae82ccce8b,1:887961926994:web:821c55d814720ec5ccce8b"
       },
       "ratelimits": [

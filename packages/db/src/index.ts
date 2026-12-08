@@ -46,6 +46,8 @@ export interface Db {
   all<T>(query: Query): Promise<T[]>;
   /** One atomic batch for one action (Principle 1, rule 13). Returns the rows of each statement. */
   batch<T = Record<string, unknown>>(queries: readonly Query[], options?: BatchOptions): Promise<T[][]>;
+  /** One write outside a batch, for work done in chunks (e.g. deleting a library). Returns the rows changed. */
+  run(query: Query, options?: BatchOptions): Promise<number>;
   usage(): Usage;
 }
 
@@ -161,6 +163,12 @@ export function createDb(d1: D1Database, options: DbOptions = {}): Db {
       for (const result of results) track(result.meta);
       return results.map((result) => result.results);
     },
+    async run(query: Query, runOptions: BatchOptions = {}): Promise<number> {
+      count(1);
+      const result = await attempt(runOptions.idempotent === true, () => prepare(query).run());
+      track(result.meta);
+      return result.meta.changes ?? 0;
+    },
     usage(): Usage {
       return { ...used };
     },
@@ -183,4 +191,5 @@ export function readMeta(db: Db, key: string): Promise<MetaRow | null> {
 
 export { CATALOG_QUERIES, type CatalogQuery } from './catalog-queries.ts';
 export { CATALOG_WRITES, type CatalogWrite } from './catalog-writes.ts';
+export { LIBRARY_KINDS, LIBRARY_PAGE, LIBRARY_SQL, TOMBSTONE_MS, type LibraryKind } from './library.ts';
 export { STAT_KEYS, utcDayKey } from './stats.ts';

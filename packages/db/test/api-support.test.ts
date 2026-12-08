@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
   CATALOG_QUERIES,
   CATALOG_WRITES,
+  LIBRARY_SQL,
   QueryBudgetError,
   STAT_KEYS,
   TransientDbError,
@@ -21,6 +22,7 @@ import { seedCatalog, seedCoffeeId, seedEan, seedId } from '../src/testing.ts';
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
+  await applyD1Migrations(env.LIBRARY, env.LIBRARY_MIGRATIONS);
 });
 
 /** A D1 stand-in that fails the first `failures` calls with `message`. */
@@ -143,6 +145,15 @@ describe('CATALOG_WRITES', () => {
   });
 });
 
+describe('LIBRARY_SQL', () => {
+  it.each(Object.entries(LIBRARY_SQL))('%s never scans a table', async (_name, sql) => {
+    const params = Array.from({ length: countParams(sql) }, () => 'x');
+    const plan = await env.LIBRARY.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
+    const tables = plan.results.map((r) => r.detail).filter((d) => !/^SCAN (j|json_each) VIRTUAL TABLE|^SCAN s$|^SCAN CONSTANT ROW$/.test(d));
+    expect(tables.join('\n')).not.toMatch(/\bSCAN\b/);
+  });
+});
+
 /** Highest parameter number: `?NNN` counts as its number, each bare `?` as the next one. */
 function countParams(sql: string): number {
   let next = 0;
@@ -172,5 +183,39 @@ describe('seed for the budget tests', () => {
     expect(result).toEqual({ coffees: 30, roasters: 3, users: 2 });
     const row = await env.DB.prepare('SELECT status FROM coffees WHERE id = ?').bind(seedCoffeeId(10)).first();
     expect(row).toEqual({ status: 'pending' });
+  });
+});
+
+describe('library items table (block 21.2)', () => {
+  const insert = (kind: string, data: string | null, deletedAt: number | null) =>
+    env.LIBRARY.prepare('INSERT INTO items (uid, kind, id, data, updated_at, deleted_at) VALUES (?, ?, ?, ?, 1, ?)')
+      .bind('t-user', kind, crypto.randomUUID(), data, deletedAt)
+      .run();
+
+  it('takes an object, or a tombstone', async () => {
+    await insert('coffee', '{"a":1}', null);
+    await insert('recipe', null, 5);
+  });
+
+  it.each([
+    ['an unknown kind', 'secrets', '{}', null],
+    ['a list as data', 'coffee', '[1]', null],
+    ['broken JSON', 'coffee', '{', null],
+    ['data and deleted_at together', 'coffee', '{}', 5],
+    ['no data and no deleted_at', 'coffee', null, null],
+    ['data over 32 KB', 'coffee', JSON.stringify({ x: 'y'.repeat(33_000) }), null],
+  ])('refuses %s', async (_name, kind, data, deletedAt) => {
+    await expect(insert(kind as string, data as string | null, deletedAt as number | null)).rejects.toThrow(/CHECK/);
+  });
+
+  it('db.run deletes in chunks and says how many rows went', async () => {
+    const db = createDb(env.LIBRARY);
+    await env.LIBRARY.prepare(
+      "WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < 1500) INSERT INTO items (uid, kind, id, data, updated_at) SELECT 'chunked', 'coffee', 'c' || i, '{}', 1 FROM n",
+    ).run();
+    expect(await db.run({ sql: LIBRARY_SQL.deleteSome, params: ['chunked'] }, { idempotent: true })).toBe(1000);
+    expect(await db.run({ sql: LIBRARY_SQL.deleteSome, params: ['chunked'] })).toBe(500);
+    expect(await db.run({ sql: LIBRARY_SQL.deleteSome, params: ['chunked'] })).toBe(0);
+    expect(db.usage().queries).toBe(3);
   });
 });

@@ -23,6 +23,19 @@ request logs one line: route, status, duration, queries and rows (no uid).
 
 SQL only lives in `packages/db` (a lint rule fails otherwise).
 
+## Personal library and account deletion
+
+- `POST /v1/library/sync` (block 21.4): the phone sends its changed items
+  (≤ 500, ≤ 32 KB each, ≤ 1 MB in all) and its cursor, and gets back what
+  changed since (≤ 500 per page). Last write wins per item with the server's
+  time; a deletion is a tombstone kept 90 days. A cursor older than that
+  answers `resync: true` and the whole library again. Unknown fields are
+  kept as they come. Lockdown only stops writing, never downloading.
+- `DELETE /v1/me` (block 5.5): needs a sign-in of < 5 minutes. Deletes the
+  user row (their coffees and reports stay with no author), their library in
+  chunks (`202` = call again) and the Auth account with their own token
+  (`FIREBASE_API_KEY`, the public web key). Repeatable until it answers 200.
+
 Secrets (`wrangler secret put --env …`): `ADMIN_UIDS`,
 `GITHUB_APP_PRIVATE_KEY`, `UNSUBSCRIBE_SECRET`
 (`node scripts/unsubscribe-secret.mjs dev|prod`).
