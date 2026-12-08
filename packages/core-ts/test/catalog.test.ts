@@ -19,8 +19,9 @@ const unique = (list: readonly string[]) => new Set(list).size === list.length;
 
 describe('generated code', () => {
   it('is up to date with schema/catalog.json (run `pnpm --filter @coffee-db/core-ts generate`)', () => {
+    // Git may check the file out with CRLF on Windows; only the content counts.
     const current = readFileSync(new URL(`../${GENERATED_PATH}`, import.meta.url), 'utf8');
-    expect(current).toBe(renderCatalog(json));
+    expect(current.replaceAll('\r\n', '\n')).toBe(renderCatalog(json.replaceAll('\r\n', '\n')));
   });
 
   it('leaves out $comment keys at every level', () => {
