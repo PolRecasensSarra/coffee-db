@@ -1,0 +1,405 @@
+{
+  "$comment": "Coffee submissions (plan 4.4, Principle 3.3). Each invalid case is the `base` coffee with `patch` applied on top (a null value removes the key); `path` is where validation fails.",
+  "base": {
+    "id": "019afd2a-6f00-7000-8000-000000000001",
+    "name": "Burundi",
+    "roaster": {
+      "name": "Nomad Coffee"
+    },
+    "packages": [
+      {
+        "weightG": 250,
+        "form": "wholeBean",
+        "barcode": "8412345678905"
+      }
+    ],
+    "description": "Washed lot from Kayanza.",
+    "productUrl": "https://nomadcoffee.es/burundi",
+    "edition": "Lote 23",
+    "limitedEdition": true,
+    "composition": "singleOrigin",
+    "origins": [
+      {
+        "countryCode": "BI",
+        "region": "Kayanza",
+        "producer": "Long Miles",
+        "washingStation": "Bukeye",
+        "altitudeMin": 1700,
+        "altitudeMax": 1900,
+        "varieties": [
+          "Red Bourbon"
+        ],
+        "harvest": "2025/26",
+        "process": "washed",
+        "processDetail": "72 h dry fermentation",
+        "percent": 100
+      }
+    ],
+    "importer": "Falcon",
+    "roastLevel": "light",
+    "bestFor": [
+      "filter",
+      "espresso"
+    ],
+    "species": "arabica",
+    "arabicaPercent": 100,
+    "isSpecialty": true,
+    "scaScore": 86.5,
+    "roasterNotes": [
+      "Red fruits",
+      "Black tea",
+      "Panela"
+    ],
+    "certifications": [
+      "organic"
+    ]
+  },
+  "valid": [
+    {
+      "name": "full coffee",
+      "patch": {}
+    },
+    {
+      "name": "minimal coffee",
+      "coffee": {
+        "id": "019afd2a-6f00-7000-8000-000000000002",
+        "name": "Espresso Blend",
+        "roaster": {
+          "id": "019afd2a-6f00-7000-8000-0000000000aa"
+        },
+        "composition": "blend"
+      }
+    },
+    {
+      "name": "decaf with method",
+      "patch": {
+        "isDecaf": true,
+        "decafMethod": "sugarcane"
+      }
+    },
+    {
+      "name": "two-part blend under 100%",
+      "patch": {
+        "composition": "blend",
+        "origins": [
+          {
+            "countryCode": "BR",
+            "process": "natural",
+            "percent": 60
+          },
+          {
+            "countryCode": "CO",
+            "percent": 30
+          }
+        ]
+      }
+    },
+    {
+      "name": "shop barcode stays on the package",
+      "patch": {
+        "packages": [
+          {
+            "form": "ground",
+            "barcode": "2000000000008"
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "unknown field",
+      "patch": {
+        "status": "approved"
+      },
+      "path": ""
+    },
+    {
+      "name": "control field createdBy",
+      "patch": {
+        "createdBy": "someone"
+      },
+      "path": ""
+    },
+    {
+      "name": "missing name",
+      "patch": {
+        "name": null
+      },
+      "path": "name"
+    },
+    {
+      "name": "blank name",
+      "patch": {
+        "name": "   "
+      },
+      "path": "name"
+    },
+    {
+      "name": "name too long",
+      "patch": {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "path": "name"
+    },
+    {
+      "name": "id not v7",
+      "patch": {
+        "id": "019afd2a-6f00-4000-8000-000000000001"
+      },
+      "path": "id"
+    },
+    {
+      "name": "roaster with id and name",
+      "patch": {
+        "roaster": {
+          "id": "019afd2a-6f00-7000-8000-0000000000aa",
+          "name": "Nomad"
+        }
+      },
+      "path": "roaster"
+    },
+    {
+      "name": "unknown roast level",
+      "patch": {
+        "roastLevel": "blonde"
+      },
+      "path": "roastLevel"
+    },
+    {
+      "name": "unknown composition",
+      "patch": {
+        "composition": "mix"
+      },
+      "path": "composition"
+    },
+    {
+      "name": "unknown country",
+      "patch": {
+        "origins": [
+          {
+            "countryCode": "FR"
+          }
+        ]
+      },
+      "path": "origins.0.countryCode"
+    },
+    {
+      "name": "altitude min above max",
+      "patch": {
+        "origins": [
+          {
+            "countryCode": "BI",
+            "altitudeMin": 2000,
+            "altitudeMax": 1500
+          }
+        ]
+      },
+      "path": "origins.0.altitudeMin"
+    },
+    {
+      "name": "percent over 100 in total",
+      "patch": {
+        "origins": [
+          {
+            "countryCode": "BR",
+            "percent": 60
+          },
+          {
+            "countryCode": "CO",
+            "percent": 50
+          }
+        ]
+      },
+      "path": "origins"
+    },
+    {
+      "name": "percent 0",
+      "patch": {
+        "origins": [
+          {
+            "countryCode": "BR",
+            "percent": 0
+          }
+        ]
+      },
+      "path": "origins.0.percent"
+    },
+    {
+      "name": "11 origins",
+      "patch": {
+        "origins": [
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          },
+          {
+            "countryCode": "BR"
+          }
+        ]
+      },
+      "path": "origins"
+    },
+    {
+      "name": "http product URL",
+      "patch": {
+        "productUrl": "http://nomadcoffee.es/burundi"
+      },
+      "path": "productUrl"
+    },
+    {
+      "name": "javascript URL",
+      "patch": {
+        "productUrl": "javascript:alert(1)"
+      },
+      "path": "productUrl"
+    },
+    {
+      "name": "SCA score under 80",
+      "patch": {
+        "scaScore": 79.5
+      },
+      "path": "scaScore"
+    },
+    {
+      "name": "SCA score over 100",
+      "patch": {
+        "scaScore": 101
+      },
+      "path": "scaScore"
+    },
+    {
+      "name": "decaf method without decaf",
+      "patch": {
+        "decafMethod": "swissWater"
+      },
+      "path": "decafMethod"
+    },
+    {
+      "name": "repeated best-for",
+      "patch": {
+        "bestFor": [
+          "filter",
+          "filter"
+        ]
+      },
+      "path": "bestFor"
+    },
+    {
+      "name": "unknown certification",
+      "patch": {
+        "certifications": [
+          "kosher"
+        ]
+      },
+      "path": "certifications.0"
+    },
+    {
+      "name": "package weight 0",
+      "patch": {
+        "packages": [
+          {
+            "form": "wholeBean",
+            "weightG": 0
+          }
+        ]
+      },
+      "path": "packages.0.weightG"
+    },
+    {
+      "name": "package without form",
+      "patch": {
+        "packages": [
+          {
+            "weightG": 250
+          }
+        ]
+      },
+      "path": "packages.0.form"
+    },
+    {
+      "name": "barcode with letters",
+      "patch": {
+        "packages": [
+          {
+            "form": "wholeBean",
+            "barcode": "84123A5678905"
+          }
+        ]
+      },
+      "path": "packages.0.barcode"
+    },
+    {
+      "name": "31 roaster notes",
+      "patch": {
+        "roasterNotes": [
+          "Note 1",
+          "Note 2",
+          "Note 3",
+          "Note 4",
+          "Note 5",
+          "Note 6",
+          "Note 7",
+          "Note 8",
+          "Note 9",
+          "Note 10",
+          "Note 11",
+          "Note 12",
+          "Note 13",
+          "Note 14",
+          "Note 15",
+          "Note 16",
+          "Note 17",
+          "Note 18",
+          "Note 19",
+          "Note 20",
+          "Note 21",
+          "Note 22",
+          "Note 23",
+          "Note 24",
+          "Note 25",
+          "Note 26",
+          "Note 27",
+          "Note 28",
+          "Note 29",
+          "Note 30",
+          "Note 31"
+        ]
+      },
+      "path": "roasterNotes"
+    },
+    {
+      "name": "arabica percent 0",
+      "patch": {
+        "arabicaPercent": 0
+      },
+      "path": "arabicaPercent"
+    }
+  ]
+}

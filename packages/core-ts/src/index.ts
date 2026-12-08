@@ -1,5 +1,9 @@
 /**
- * Validation and normalization shared by the web, the admin panel and the
- * scripts. Filled in from block 4 (schema) and block 6 (duplicates).
+ * Types, validation and rules shared by the API, the webs and the scripts
+ * (plan 4.7), generated from schema/catalog.json. Normalization and
+ * similarity arrive in block 6.
  */
-export const SCHEMA_VERSION = 0;
+export * from './catalog.ts';
+export * from './coffee.ts';
+export * from './gtin.ts';
+export * from './ids.ts';

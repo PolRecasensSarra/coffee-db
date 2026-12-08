@@ -1,0 +1,14 @@
+{
+  "$comment": "Ids (plan Part 0-B): lower-case UUID v7. time = milliseconds since 1970 (UTC) in the first 48 bits.",
+  "cases": [
+    { "id": "019afd2a-6f00-7000-8000-000000000000", "valid": true, "time": 1765184007936 },
+    { "id": "01890a5d-ac96-774b-bcce-b302099a8057", "valid": true, "time": 1688096058518 },
+    { "id": "00000000-0000-7000-bfff-ffffffffffff", "valid": true, "time": 0 },
+    { "id": "019AFD2A-6F00-7000-8000-000000000000", "valid": false, "note": "upper case" },
+    { "id": "019afd2a-6f00-4000-8000-000000000000", "valid": false, "note": "version 4" },
+    { "id": "019afd2a-6f00-7000-c000-000000000000", "valid": false, "note": "wrong variant" },
+    { "id": "019afd2a6f0070008000000000000000", "valid": false, "note": "no dashes" },
+    { "id": "019afd2a-6f00-7000-8000-00000000000", "valid": false, "note": "too short" },
+    { "id": "", "valid": false, "note": "empty" }
+  ]
+}

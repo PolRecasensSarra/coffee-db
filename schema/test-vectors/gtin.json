@@ -1,0 +1,19 @@
+{
+  "$comment": "Barcodes (plan 4.5). valid = GTIN with a correct check digit; catalog = may go into `barcodes` (valid and not starting with 2). Shared with the app, which runs the same cases.",
+  "cases": [
+    { "code": "4006381333931", "valid": true, "catalog": true, "note": "EAN-13" },
+    { "code": "5449000000996", "valid": true, "catalog": true, "note": "EAN-13" },
+    { "code": "8412345678905", "valid": true, "catalog": true, "note": "EAN-13, Spain" },
+    { "code": "036000291452", "valid": true, "catalog": true, "note": "UPC-A" },
+    { "code": "96385074", "valid": true, "catalog": true, "note": "EAN-8" },
+    { "code": "2000000000008", "valid": true, "catalog": false, "note": "shop code (starts with 2)" },
+    { "code": "20000004", "valid": true, "catalog": false, "note": "EAN-8 shop code" },
+    { "code": "4006381333932", "valid": false, "catalog": false, "note": "wrong check digit" },
+    { "code": "2012345678900", "valid": false, "catalog": false, "note": "wrong check digit" },
+    { "code": "400638133393", "valid": false, "catalog": false, "note": "12 digits, wrong check digit" },
+    { "code": "40063813339310", "valid": false, "catalog": false, "note": "14 digits" },
+    { "code": "400638133393a", "valid": false, "catalog": false, "note": "not a digit" },
+    { "code": "1234567", "valid": false, "catalog": false, "note": "7 digits" },
+    { "code": "", "valid": false, "catalog": false, "note": "empty" }
+  ]
+}
