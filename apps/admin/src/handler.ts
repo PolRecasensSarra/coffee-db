@@ -27,8 +27,38 @@ import {
   type IdToken,
   type KeySource,
 } from '@coffee-db/auth';
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { QueryBudgetError, TransientDbError, createDb } from '@coffee-db/db';
+import { Hono, type Context, type Handler, type MiddlewareHandler } from 'hono';
 import { every } from 'hono/combine';
+import { AdminError, type AdminAppEnv, type AdminCtx } from './http.ts';
+import { ROUTES, routeKey, type AdminLevel, type AdminRoute, type AdminRouteKey } from './routes.ts';
+import {
+  approveBatch,
+  changeOne,
+  createCoffee,
+  editCoffee,
+  getCoffee,
+  getPhoto,
+  getQueue,
+  listCoffees,
+  mergeCoffee,
+  putPhoto,
+} from './routes/coffees.ts';
+import {
+  editRoaster,
+  getHealth,
+  getRoaster,
+  getStats,
+  getUser,
+  listAudit,
+  listReports,
+  listRoasters,
+  mergeRoaster,
+  requestPublish,
+  resolveReport,
+  setBanned,
+  setLockdown,
+} from './routes/others.ts';
 
 export interface AdminEnv {
   ENV: string;
@@ -48,30 +78,24 @@ export interface AdminEnv {
 
 export interface AdminDeps {
   idTokenKeys: KeySource;
-  /** Seconds since the epoch. */
+  /** Seconds since the epoch (tokens). */
   now(): number;
+  /** Milliseconds since the epoch (D1 rows). */
+  nowMs(): number;
+  /** One line per request, without personal data. */
+  log(line: Record<string, unknown>): void;
 }
 
 export function defaultDeps(): AdminDeps {
   return {
     idTokenKeys: createJwksSource(FIREBASE_ID_TOKEN_JWKS_URL),
     now: () => Math.floor(Date.now() / 1000),
+    nowMs: () => Date.now(),
+    log: (line) => console.log(JSON.stringify(line)),
   };
 }
 
-/**
- * Access levels of the admin API (Principle 3.3: every route declares one).
- * - `adminToken`: steps 1–3 only; used to earn the second factor.
- * - `admin`: steps 1–4 (`requireAdmin`).
- * - `adminRecent`: steps 1–5, for destructive actions (block 5 adds them).
- */
-export type AdminLevel = 'adminToken' | 'admin' | 'adminRecent';
-
-export const ROUTES: ReadonlyArray<{ method: 'GET' | 'POST' | 'DELETE'; path: string; level: AdminLevel }> = [
-  { method: 'POST', path: '/v1/admin/session', level: 'adminToken' },
-  { method: 'DELETE', path: '/v1/admin/session', level: 'adminToken' },
-  { method: 'GET', path: '/v1/admin/whoami', level: 'admin' },
-];
+export { ROUTES, type AdminLevel };
 
 const API_HEADERS: Record<string, string> = {
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
@@ -99,15 +123,15 @@ export function panelCsp(projectId: string): string {
   ].join('; ');
 }
 
-type AppEnv = { Bindings: AdminEnv; Variables: { token: IdToken } };
-type Status = 400 | 401 | 403 | 404 | 405 | 429 | 500 | 503;
+type AppEnv = AdminAppEnv;
+type Status = 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 428 | 429 | 500 | 503;
 
 function sessionCookie(value: string, maxAge: number): string {
   return `${ADMIN_SESSION_COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`;
 }
 
-function fail(c: Context<AppEnv>, status: Status, error: string) {
-  return c.json({ error }, status);
+function fail(c: Context<AppEnv>, status: Status, error: string, extra: Record<string, unknown> = {}) {
+  return c.json({ error, ...extra }, status);
 }
 
 /** Steps 1–3 (see the top of the file). */
@@ -166,10 +190,97 @@ export function guard(deps: AdminDeps, level: AdminLevel): MiddlewareHandler<App
   return every(...chain);
 }
 
-function levelOf(method: string, path: string): AdminLevel {
-  const route = ROUTES.find((r) => r.method === method && r.path === path);
-  if (route === undefined) throw new Error(`Route ${method} ${path} declares no level`);
-  return route.level;
+type RouteHandler = (c: AdminCtx, deps: AdminDeps) => Response | Promise<Response>;
+
+/** Earn the second factor: a 6-digit code from the authenticator app. */
+async function startSession(c: AdminCtx, deps: AdminDeps) {
+  const token = c.get('token');
+  const { success } = await c.env.TOTP_LIMIT.limit({ key: `totp:${token.uid}` });
+  if (!success) return fail(c, 429, 'too_many_attempts');
+  const text = await c.req.text();
+  if (text.length > 200) return fail(c, 400, 'bad_request');
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return fail(c, 400, 'bad_request');
+  }
+  if (typeof body !== 'object' || body === null || Array.isArray(body) || Object.keys(body).join() !== 'code') {
+    return fail(c, 400, 'bad_request');
+  }
+  const code = (body as { code: unknown }).code;
+  if (typeof code !== 'string') return fail(c, 400, 'bad_request');
+  const now = deps.now();
+  let session: string;
+  try {
+    if (!(await verifyTotp(c.env.ADMIN_TOTP_SECRET, code, now))) return fail(c, 401, 'wrong_code');
+    session = await createAdminSession(c.env.ADMIN_TOTP_SECRET, token.uid, c.env.ENV, now);
+  } catch (error) {
+    if (error instanceof AuthError) return fail(c, 503, 'not_configured');
+    throw error;
+  }
+  c.header('Set-Cookie', sessionCookie(session, ADMIN_SESSION_MAX_AGE));
+  return c.json({ ok: true, expiresIn: ADMIN_SESSION_MAX_AGE });
+}
+
+/** One handler per declared route; a missing one does not compile. */
+const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
+  'POST /v1/admin/session': startSession,
+  'DELETE /v1/admin/session': (c) => {
+    c.header('Set-Cookie', sessionCookie('', 0));
+    return c.json({ ok: true });
+  },
+  'GET /v1/admin/whoami': (c, deps) => {
+    const token = c.get('token');
+    return c.json({ uid: token.uid, admin: true, recentLogin: isRecentLogin(token.authTime, deps.now()) });
+  },
+  'GET /v1/admin/queue': getQueue,
+  'GET /v1/admin/coffees': (c) => listCoffees(c),
+  'POST /v1/admin/coffees': createCoffee,
+  'POST /v1/admin/coffees/approve-batch': approveBatch,
+  'GET /v1/admin/coffees/:id': (c) => getCoffee(c),
+  'PUT /v1/admin/coffees/:id': editCoffee,
+  'POST /v1/admin/coffees/:id/approve': changeOne('approve'),
+  'POST /v1/admin/coffees/:id/reject': changeOne('reject'),
+  'POST /v1/admin/coffees/:id/delete': changeOne('delete'),
+  'POST /v1/admin/coffees/:id/restore': changeOne('restore'),
+  'POST /v1/admin/coffees/:id/merge': mergeCoffee,
+  'GET /v1/admin/coffees/:id/photos/:side': (c) => getPhoto(c),
+  'PUT /v1/admin/coffees/:id/photos/:side': putPhoto,
+  'GET /v1/admin/roasters': (c) => listRoasters(c),
+  'GET /v1/admin/roasters/:id': (c) => getRoaster(c),
+  'PUT /v1/admin/roasters/:id': editRoaster,
+  'POST /v1/admin/roasters/:id/merge': mergeRoaster,
+  'GET /v1/admin/users/:uid': (c) => getUser(c),
+  'POST /v1/admin/users/:uid/ban': setBanned(true),
+  'POST /v1/admin/users/:uid/unban': setBanned(false),
+  'GET /v1/admin/reports': (c) => listReports(c),
+  'POST /v1/admin/reports/:id/resolve': resolveReport,
+  'GET /v1/admin/stats': getStats,
+  'GET /v1/admin/health': getHealth,
+  'GET /v1/admin/audit': (c) => listAudit(c),
+  'POST /v1/admin/lockdown': setLockdown,
+  'POST /v1/admin/publish': requestPublish,
+};
+
+/** Runs before the guards: the route and a D1 handle with its query maximum. */
+function prepare(deps: AdminDeps, route: AdminRoute): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    c.set('route', route);
+    c.set('startedAt', deps.nowMs());
+    c.set('db', createDb(c.env.DB, { maxQueries: route.maxQueries }));
+    await next();
+  };
+}
+
+/** After the guards: a body where none is expected is refused, not ignored. */
+function noBody(route: AdminRoute): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    if (route.maxBody === 0 && c.req.method !== 'GET' && Number(c.req.header('Content-Length') ?? '0') > 0) {
+      return fail(c, 413, 'too_large');
+    }
+    await next();
+  };
 }
 
 /** `extend` lets tests mount extra routes (e.g. a fake destructive one) with the real guards. */
@@ -181,48 +292,24 @@ export function createApp(deps: AdminDeps, extend?: (app: Hono<AppEnv>) => void)
     for (const [name, value] of Object.entries(API_HEADERS)) {
       if (!c.res.headers.has(name)) c.res.headers.set(name, value);
     }
+    const route = c.get('route');
+    if (route !== undefined) {
+      const usage = c.get('db').usage();
+      deps.log({
+        route: routeKey(route),
+        status: c.res.status,
+        ms: deps.nowMs() - c.get('startedAt'),
+        queries: usage.queries,
+        rowsRead: usage.rowsRead,
+        rowsWritten: usage.rowsWritten,
+      });
+    }
   });
 
-  // Earn the second factor: a 6-digit code from the authenticator app.
-  app.post('/v1/admin/session', guard(deps, levelOf('POST', '/v1/admin/session')), async (c) => {
-    const token = c.get('token');
-    const { success } = await c.env.TOTP_LIMIT.limit({ key: `totp:${token.uid}` });
-    if (!success) return fail(c, 429, 'too_many_attempts');
-    const text = await c.req.text();
-    if (text.length > 200) return fail(c, 400, 'bad_request');
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return fail(c, 400, 'bad_request');
-    }
-    if (typeof body !== 'object' || body === null || Array.isArray(body) || Object.keys(body).join() !== 'code') {
-      return fail(c, 400, 'bad_request');
-    }
-    const code = (body as { code: unknown }).code;
-    if (typeof code !== 'string') return fail(c, 400, 'bad_request');
-    const now = deps.now();
-    let session: string;
-    try {
-      if (!(await verifyTotp(c.env.ADMIN_TOTP_SECRET, code, now))) return fail(c, 401, 'wrong_code');
-      session = await createAdminSession(c.env.ADMIN_TOTP_SECRET, token.uid, c.env.ENV, now);
-    } catch (error) {
-      if (error instanceof AuthError) return fail(c, 503, 'not_configured');
-      throw error;
-    }
-    c.header('Set-Cookie', sessionCookie(session, ADMIN_SESSION_MAX_AGE));
-    return c.json({ ok: true, expiresIn: ADMIN_SESSION_MAX_AGE });
-  });
-
-  app.delete('/v1/admin/session', guard(deps, levelOf('DELETE', '/v1/admin/session')), (c) => {
-    c.header('Set-Cookie', sessionCookie('', 0));
-    return c.json({ ok: true });
-  });
-
-  app.get('/v1/admin/whoami', guard(deps, levelOf('GET', '/v1/admin/whoami')), (c) => {
-    const token = c.get('token');
-    return c.json({ uid: token.uid, admin: true, recentLogin: isRecentLogin(token.authTime, deps.now()) });
-  });
+  for (const route of ROUTES) {
+    const handler: Handler<AppEnv> = (c) => HANDLERS[routeKey(route) as AdminRouteKey](c, deps);
+    app.on(route.method, route.path, prepare(deps, route), guard(deps, route.level), noBody(route), handler);
+  }
 
   extend?.(app);
 
@@ -249,7 +336,12 @@ export function createApp(deps: AdminDeps, extend?: (app: Hono<AppEnv>) => void)
     return response;
   });
 
-  app.onError((_error, c) => fail(c, 500, 'internal'));
+  app.onError((error, c) => {
+    if (error instanceof AdminError) return fail(c, error.status, error.code, error.extra);
+    if (error instanceof TransientDbError) return fail(c, 503, 'try_again');
+    if (error instanceof QueryBudgetError) console.error('query budget exceeded');
+    return fail(c, 500, 'internal');
+  });
   return app;
 }
 

@@ -16,7 +16,7 @@ const served: string[] = [];
 
 beforeAll(async () => {
   signer = await createTestSigner('k');
-  deps = { idTokenKeys: staticKeys({ k: signer.publicKey }), now: () => NOW };
+  deps = { idTokenKeys: staticKeys({ k: signer.publicKey }), now: () => NOW, nowMs: () => NOW * 1000, log: () => undefined };
 });
 
 function makeEnv(change: Partial<AdminEnv> = {}, limited = false): AdminEnv {
@@ -185,7 +185,7 @@ describe('second factor (6-digit code, replaces Cloudflare Access)', () => {
   it('refuses the cookie once 12 h have passed', async () => {
     const later = NOW + 12 * 3600;
     const res = await call('/v1/admin/whoami', {
-      app: createApp({ idTokenKeys: deps.idTokenKeys, now: () => later }),
+      app: createApp({ ...deps, now: () => later }),
       token: await idToken({ iat: later - 10, exp: later + 3600, auth_time: later - 60 }),
       cookie: await cookie(),
     });
@@ -239,7 +239,7 @@ describe('routes', () => {
     }
   });
 
-  it.each([['/v1/admin/queue'], ['/v1/internal/ping'], ['/v1/me'], ['/v1/admin/whoami/extra']])('%s does not exist (404, no file served)', async (path) => {
+  it.each([['/v1/admin/nothing'], ['/v1/internal/ping'], ['/v1/me'], ['/v1/admin/whoami/extra']])('%s does not exist (404, no file served)', async (path) => {
     served.length = 0;
     const res = await call(path, { cookie: await cookie() });
     expect(res.status).toBe(404);
@@ -273,7 +273,7 @@ describe('routes', () => {
   });
 
   it('answers 500 without details on unexpected errors', async () => {
-    const worker = createWorker({ idTokenKeys: { getKey: () => Promise.reject(new Error('secret detail')) }, now: () => NOW });
+    const worker = createWorker({ ...deps, idTokenKeys: { getKey: () => Promise.reject(new Error('secret detail')) } });
     const request = new Request('https://admin.test/v1/admin/whoami', { headers: { Authorization: `Bearer ${await idToken()}` } });
     const res = await worker.fetch!(request as Request<unknown, IncomingRequestCfProperties>, makeEnv(), {} as ExecutionContext);
     expect(res.status).toBe(500);

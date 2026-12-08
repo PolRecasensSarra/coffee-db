@@ -126,3 +126,43 @@ export const SIMILAR_NAME_THRESHOLD = 0.6;
 export function componentsKey(origins: readonly { countryCode: string; process?: string | null | undefined }[]): string {
   return [...new Set(origins.map((o) => `${o.countryCode}:${o.process ?? ''}`))].sort().join(',');
 }
+
+export interface SimilarCandidate {
+  id: string;
+  name_key: string;
+  /** `country:process` pairs joined by commas, in any order (SQL group_concat). */
+  components: string | null;
+}
+
+export interface Similar {
+  id: string;
+  reason: 'name' | 'components';
+  dismissed: boolean;
+}
+
+/**
+ * Block 6.2: which candidates of the same roaster look like this coffee, by
+ * name (trigram similarity ≥ SIMILAR_NAME_THRESHOLD) or by the same set of
+ * components. The API stores them on submit; the admin panel recomputes them.
+ */
+export function findSimilar(
+  nameKey: string,
+  components: string,
+  candidates: readonly SimilarCandidate[],
+  dismissed: ReadonlySet<string>,
+  max: number,
+): Similar[] {
+  const found: Similar[] = [];
+  for (const candidate of candidates) {
+    const theirs = (candidate.components ?? '').split(',').filter((part) => part.length > 0).sort().join(',');
+    const reason =
+      trigramSimilarity(nameKey, candidate.name_key) >= SIMILAR_NAME_THRESHOLD
+        ? 'name'
+        : components !== '' && components === theirs
+          ? 'components'
+          : null;
+    if (reason !== null) found.push({ id: candidate.id, reason, dismissed: dismissed.has(candidate.id) });
+    if (found.length >= max) break;
+  }
+  return found;
+}

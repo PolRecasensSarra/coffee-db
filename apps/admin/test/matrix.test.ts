@@ -1,0 +1,214 @@
+/**
+ * Block 5 "Hecho cuando", admin side: every route × every kind of caller.
+ * The table is typed by AdminRouteKey, so a new route without a row does
+ * not compile; each row has a positive case and a negative one as admin.
+ */
+import { totpCode } from '@coffee-db/auth';
+import { newUuidV7 } from '@coffee-db/core-ts';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { ROUTES, routeKey, type AdminRouteKey } from '../src/routes.ts';
+import { CALLERS, SECRET, coffeeBody, coffeeFixture, harness, roasterFixture, sql, webp, type CallInit, type Caller, type Harness } from './helpers.ts';
+
+let h: Harness;
+
+beforeAll(async () => {
+  h = await harness();
+});
+
+interface Req extends CallInit {
+  path: string;
+}
+
+interface Row {
+  /** A request that succeeds as admin (fresh fixtures each time). */
+  ok(): Promise<Req>;
+  okStatus?: number;
+  /** A request an admin gets a 4xx for. */
+  bad(): Promise<Req>;
+  badStatus: number;
+}
+
+const UNKNOWN = '0199ffff-0000-7000-8000-00000000f00d';
+
+async function report(): Promise<string> {
+  const coffee = await coffeeFixture({ status: 'approved' });
+  const id = newUuidV7(Date.now());
+  await sql("INSERT INTO reports (id, coffee_id, reason, created_by, created_at) VALUES (?, ?, 'spam', NULL, ?)", id, coffee.id, 1);
+  return id;
+}
+
+const MATRIX: Record<AdminRouteKey, Row> = {
+  'POST /v1/admin/session': {
+    ok: async () => ({ path: '/v1/admin/session', json: { code: await totpCode(SECRET, Math.floor(h.clock.now / 1000)) } }),
+    bad: async () => ({ path: '/v1/admin/session', json: { code: 'nope', more: 1 } }),
+    badStatus: 400,
+  },
+  'DELETE /v1/admin/session': { ok: async () => ({ path: '/v1/admin/session' }), bad: async () => ({ path: '/v1/admin/session', body: 'x', headers: { 'Content-Length': '1' } }), badStatus: 413 },
+  'GET /v1/admin/whoami': { ok: async () => ({ path: '/v1/admin/whoami' }), bad: async () => ({ path: '/v1/admin/whoami/extra' }), badStatus: 404 },
+  'GET /v1/admin/queue': { ok: async () => ({ path: '/v1/admin/queue' }), bad: async () => ({ path: '/v1/admin/queue?cursor=x' }), badStatus: 400 },
+  'GET /v1/admin/coffees': { ok: async () => ({ path: '/v1/admin/coffees?status=pending' }), bad: async () => ({ path: '/v1/admin/coffees' }), badStatus: 400 },
+  'POST /v1/admin/coffees': { ok: async () => ({ path: '/v1/admin/coffees', json: coffeeBody() }), okStatus: 201, bad: async () => ({ path: '/v1/admin/coffees', json: {} }), badStatus: 400 },
+  'POST /v1/admin/coffees/approve-batch': {
+    ok: async () => ({ path: '/v1/admin/coffees/approve-batch', json: { ids: [(await coffeeFixture()).id] } }),
+    bad: async () => ({ path: '/v1/admin/coffees/approve-batch', json: { ids: [UNKNOWN] } }),
+    badStatus: 409,
+  },
+  'GET /v1/admin/coffees/:id': { ok: async () => ({ path: `/v1/admin/coffees/${(await coffeeFixture()).id}` }), bad: async () => ({ path: `/v1/admin/coffees/${UNKNOWN}` }), badStatus: 404 },
+  'PUT /v1/admin/coffees/:id': {
+    ok: async () => {
+      const c = await coffeeFixture({ status: 'approved' });
+      return { path: `/v1/admin/coffees/${c.id}`, json: coffeeBody({ id: c.id, roaster: { id: c.roaster } }), ifMatch: c.updatedAt };
+    },
+    bad: async () => {
+      const c = await coffeeFixture({ status: 'approved' });
+      return { path: `/v1/admin/coffees/${c.id}`, json: coffeeBody({ id: c.id, roaster: { id: c.roaster } }) };
+    },
+    badStatus: 428,
+  },
+  'POST /v1/admin/coffees/:id/approve': {
+    ok: async () => {
+      const c = await coffeeFixture();
+      return { path: `/v1/admin/coffees/${c.id}/approve`, ifMatch: c.updatedAt };
+    },
+    bad: async () => ({ path: `/v1/admin/coffees/${UNKNOWN}/approve`, ifMatch: 1 }),
+    badStatus: 404,
+  },
+  'POST /v1/admin/coffees/:id/reject': {
+    ok: async () => {
+      const c = await coffeeFixture();
+      return { path: `/v1/admin/coffees/${c.id}/reject`, ifMatch: c.updatedAt };
+    },
+    bad: async () => {
+      const c = await coffeeFixture();
+      return { path: `/v1/admin/coffees/${c.id}/reject`, ifMatch: c.updatedAt - 5 };
+    },
+    badStatus: 409,
+  },
+  'POST /v1/admin/coffees/:id/delete': {
+    ok: async () => {
+      const c = await coffeeFixture({ status: 'approved' });
+      return { path: `/v1/admin/coffees/${c.id}/delete`, ifMatch: c.updatedAt };
+    },
+    bad: async () => {
+      const c = await coffeeFixture({ status: 'deleted' });
+      return { path: `/v1/admin/coffees/${c.id}/delete`, ifMatch: c.updatedAt };
+    },
+    badStatus: 409,
+  },
+  'POST /v1/admin/coffees/:id/restore': {
+    ok: async () => {
+      const c = await coffeeFixture({ status: 'deleted' });
+      return { path: `/v1/admin/coffees/${c.id}/restore`, ifMatch: c.updatedAt };
+    },
+    bad: async () => {
+      const c = await coffeeFixture({ status: 'approved' });
+      return { path: `/v1/admin/coffees/${c.id}/restore`, ifMatch: c.updatedAt };
+    },
+    badStatus: 409,
+  },
+  'POST /v1/admin/coffees/:id/merge': {
+    ok: async () => {
+      const [a, b] = [await coffeeFixture({ status: 'approved' }), await coffeeFixture({ status: 'approved' })];
+      return { path: `/v1/admin/coffees/${a.id}/merge`, ifMatch: a.updatedAt, json: { into: b.id, intoUpdatedAt: b.updatedAt } };
+    },
+    bad: async () => {
+      const a = await coffeeFixture({ status: 'approved' });
+      return { path: `/v1/admin/coffees/${a.id}/merge`, ifMatch: a.updatedAt, json: { into: a.id, intoUpdatedAt: a.updatedAt } };
+    },
+    badStatus: 400,
+  },
+  'GET /v1/admin/coffees/:id/photos/:side': {
+    ok: async () => {
+      const c = await coffeeFixture();
+      await sql("INSERT INTO pending_photos (coffee_id, side, webp) VALUES (?, 'front', ?)", c.id, webp());
+      return { path: `/v1/admin/coffees/${c.id}/photos/front` };
+    },
+    bad: async () => ({ path: `/v1/admin/coffees/${UNKNOWN}/photos/front` }),
+    badStatus: 404,
+  },
+  'PUT /v1/admin/coffees/:id/photos/:side': {
+    ok: async () => {
+      const c = await coffeeFixture();
+      return { path: `/v1/admin/coffees/${c.id}/photos/back`, body: webp(), headers: { 'Content-Type': 'image/webp' }, ifMatch: c.updatedAt };
+    },
+    bad: async () => {
+      const c = await coffeeFixture();
+      return { path: `/v1/admin/coffees/${c.id}/photos/back`, body: webp(), headers: { 'Content-Type': 'image/webp' } };
+    },
+    badStatus: 428,
+  },
+  'GET /v1/admin/roasters': { ok: async () => ({ path: '/v1/admin/roasters?q=Fixture' }), bad: async () => ({ path: '/v1/admin/roasters' }), badStatus: 400 },
+  'GET /v1/admin/roasters/:id': { ok: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}` }), bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}` }), badStatus: 404 },
+  'PUT /v1/admin/roasters/:id': {
+    ok: async () => {
+      const id = await roasterFixture();
+      const at = (await (await h.call('GET', `/v1/admin/roasters/${id}`)).json()) as { updatedAt: number };
+      return { path: `/v1/admin/roasters/${id}`, json: { name: 'Renamed Roasters' }, ifMatch: at.updatedAt };
+    },
+    bad: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}`, json: { name: 'x', extra: true }, ifMatch: 1 }),
+    badStatus: 400,
+  },
+  'POST /v1/admin/roasters/:id/merge': {
+    ok: async () => {
+      const [a, b] = [await roasterFixture(), await roasterFixture()];
+      const at = (await (await h.call('GET', `/v1/admin/roasters/${a}`)).json()) as { updatedAt: number };
+      return { path: `/v1/admin/roasters/${a}/merge`, json: { into: b }, ifMatch: at.updatedAt };
+    },
+    bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}/merge`, json: { into: await roasterFixture() }, ifMatch: 1 }),
+    badStatus: 404,
+  },
+  'GET /v1/admin/users/:uid': {
+    ok: async () => {
+      await coffeeFixture({ author: 'matrix-user' });
+      return { path: '/v1/admin/users/matrix-user' };
+    },
+    bad: async () => ({ path: '/v1/admin/users/nobody-at-all' }),
+    badStatus: 404,
+  },
+  'POST /v1/admin/users/:uid/ban': { ok: async () => ({ path: '/v1/admin/users/matrix-ban/ban' }), bad: async () => ({ path: '/v1/admin/users/bad%20uid/ban' }), badStatus: 404 },
+  'POST /v1/admin/users/:uid/unban': { ok: async () => ({ path: '/v1/admin/users/matrix-ban/unban' }), bad: async () => ({ path: '/v1/admin/users/bad%20uid/unban' }), badStatus: 404 },
+  'GET /v1/admin/reports': { ok: async () => ({ path: '/v1/admin/reports' }), bad: async () => ({ path: '/v1/admin/reports?cursor=x' }), badStatus: 400 },
+  'POST /v1/admin/reports/:id/resolve': {
+    ok: async () => ({ path: `/v1/admin/reports/${await report()}/resolve` }),
+    bad: async () => ({ path: `/v1/admin/reports/${UNKNOWN}/resolve` }),
+    badStatus: 404,
+  },
+  'GET /v1/admin/stats': { ok: async () => ({ path: '/v1/admin/stats' }), bad: async () => ({ path: '/v1/admin/stats', body: 'x', headers: { 'Content-Length': '1' } }), badStatus: 404 },
+  'GET /v1/admin/health': { ok: async () => ({ path: '/v1/admin/health' }), bad: async () => ({ path: '/v1/admin/healthz' }), badStatus: 404 },
+  'GET /v1/admin/audit': { ok: async () => ({ path: '/v1/admin/audit' }), bad: async () => ({ path: '/v1/admin/audit?cursor=1' }), badStatus: 400 },
+  'POST /v1/admin/lockdown': { ok: async () => ({ path: '/v1/admin/lockdown', json: { enabled: false } }), bad: async () => ({ path: '/v1/admin/lockdown', json: { enabled: 'yes' } }), badStatus: 400 },
+  'POST /v1/admin/publish': { ok: async () => ({ path: '/v1/admin/publish' }), bad: async () => ({ path: '/v1/admin/publish', body: 'x', headers: { 'Content-Length': '1' } }), badStatus: 413 },
+};
+
+function expected(level: string, caller: Caller, okStatus: number): number {
+  if (caller === 'anonymous') return 401;
+  if (caller === 'notAdmin' || caller === 'unverified') return 403;
+  if (level === 'adminToken') return okStatus;
+  if (caller === 'noSecondFactor') return 401;
+  if (caller === 'staleLogin' && level === 'adminRecent') return 401;
+  return okStatus;
+}
+
+describe.each(ROUTES.map((route) => [routeKey(route), route] as const))('%s', (key, route) => {
+  const matrixRow = MATRIX[key as AdminRouteKey];
+
+  it.each([...CALLERS])('as %s', async (caller) => {
+    const { path, ...init } = await matrixRow.ok();
+    const res = await h.call(route.method, path, { ...init, as: caller });
+    expect(res.status, await res.clone().text()).toBe(expected(route.level, caller, matrixRow.okStatus ?? 200));
+  });
+
+  it(`as admin, a bad request is a ${matrixRow.badStatus}`, async () => {
+    const { path, ...init } = await matrixRow.bad();
+    const method = key === 'GET /v1/admin/stats' ? 'POST' : route.method;
+    expect((await h.call(method, path, init)).status).toBe(matrixRow.badStatus);
+  });
+});
+
+describe('the log line', () => {
+  it('names the route, never the uid', async () => {
+    await h.call('GET', '/v1/admin/stats');
+    expect(h.lastLog()).toMatchObject({ route: 'GET /v1/admin/stats', status: 200 });
+    expect(JSON.stringify(h.lastLog())).not.toContain('admin-uid');
+  });
+});

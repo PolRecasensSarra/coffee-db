@@ -20,6 +20,26 @@ Every `/v1/admin/*` call passes, in order and with no D1 query:
 No Cloudflare Access: the Zero Trust Free plan asks for a payment method
 (checked 2026-12-07). The TOTP code does the same job for free.
 
+## The admin API (block 5.6)
+
+`src/routes.ts` declares every route with its level, its maximum of D1
+queries and of body bytes; anything else is a 404. Coffees: queue, search,
+the card with its similar coffees recomputed, create (approved), edit,
+approve / reject / delete / restore, approve a batch of 50, merge field by
+field (block 6.4) and photos. Roasters (search, edit, merge), users (ban,
+unban), reports (resolve), stats, health, audit, lockdown and "Publish now".
+
+- Every write is one `batch()` that ends with its `audit_log` row, its
+  event (outbox) and the counters it moves.
+- Editing a coffee or a roaster needs `If-Match: <updated_at>`: `428`
+  without it, `409` if someone changed it first. The check runs inside the
+  batch (`assertChanges`), so a lost race writes nothing.
+- Errors keep the block 3 shape: `{ "error": "<code>", … }`.
+- Tests run in workerd with a real local D1 (`pnpm --filter
+  @coffee-db/admin test`): a route × caller matrix, the behaviour of each
+  route and budgets with 10,000 sample coffees. Block 3's guard tests run in
+  Node (`vitest.node.config.ts`).
+
 ## Secrets (per environment, never in the repo)
 
 | Secret | Set with |
