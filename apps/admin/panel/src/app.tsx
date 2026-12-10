@@ -9,6 +9,7 @@ import { describeError } from './messages.ts';
 import { PanelContext, type Panel } from './panel.ts';
 import { href, useRoute } from './router.ts';
 import { Queue } from './screens/Queue.tsx';
+import { Review } from './screens/Review.tsx';
 import { Card, CodeForm, NotAdmin, ReauthDialog, SignIn } from './session.tsx';
 
 type State = { is: 'loading' } | { is: 'signedOut' } | { is: 'notAdmin' } | { is: 'code' } | { is: 'ready' } | { is: 'error'; message: string };
@@ -34,7 +35,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   const [reauth, setReauth] = useState(false);
   const [notice, setNotice] = useState<string>();
   const queue = useRef<QueuePage | null>(null);
-  const [page] = useRoute();
+  const [page, id] = useRoute();
 
   const failed = useCallback((error: unknown): State => {
     const code = error instanceof AdminApiError ? error.code : undefined;
@@ -137,7 +138,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
       </header>
       <main className="mx-auto flex max-w-6xl flex-col gap-3 p-4">
         {notice === undefined ? null : <Notice>{notice}</Notice>}
-        <Screen page={page} />
+        <Screen page={page} id={id} />
       </main>
       <ReauthDialog
         open={reauth}
@@ -153,7 +154,9 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   );
 }
 
-function Screen({ page }: { page: string }) {
+function Screen({ page, id }: { page: string; id: string | undefined }) {
   if (page === 'queue') return <Queue />;
+  // A new coffee is a new screen: nothing of the one before stays.
+  if (page === 'coffee' && id !== undefined) return <Review key={id} id={id} />;
   return <Notice>This screen is not built yet.</Notice>;
 }

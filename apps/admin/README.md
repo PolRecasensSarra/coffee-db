@@ -61,6 +61,8 @@ calls go through `packages/data`; shared components live in `packages/ui`.
   again before destructive actions. The top bar shows the environment (`prod`
   in red).
 - Queue: pending coffees with their possible duplicates; approve up to 50.
+- Review: the editable card and photos, similar coffees compared field by
+  field, approve / reject / delete / restore / merge, with shortcuts (`?`).
 
 One request per action and no polling. Run it locally with `pnpm --filter
 @coffee-db/admin dev` (port 8789); its screens are tested in jsdom with a

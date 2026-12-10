@@ -1,0 +1,369 @@
+import type { CoffeeDetail, SimilarCoffee } from '@coffee-db/data';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { bothPackages, mergeRequest } from '../src/merge.ts';
+import { apiError, fakeClient, item, queuePage, start, type FakeClient } from './fakes.tsx';
+
+const uuid = (n: number) => `0199aaaa-0000-7000-8000-00000000000${n}`;
+const A = uuid(1);
+const B = uuid(2);
+const C = uuid(3);
+const ROASTER = uuid(9);
+
+function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra: Partial<CoffeeDetail> = {}): CoffeeDetail {
+  return {
+    coffee: {
+      id,
+      name: `Coffee ${id.slice(-1)}`,
+      roasterId: ROASTER,
+      description: null,
+      productUrl: null,
+      hasFrontPhoto: false,
+      hasBackPhoto: false,
+      edition: null,
+      limitedEdition: false,
+      discontinued: false,
+      composition: 'singleOrigin',
+      importer: null,
+      roastLevel: null,
+      bestFor: [],
+      species: null,
+      arabicaPercent: null,
+      isDecaf: false,
+      decafMethod: null,
+      isSpecialty: false,
+      scaScore: null,
+      roasterNotes: [],
+      certifications: [],
+      status: 'pending',
+      createdBy: 'author-1',
+      createdVia: 'app',
+      createdAt: 1_765_000_000_000,
+      updatedAt: 100,
+      reviewedBy: null,
+      reviewedAt: null,
+      mergedInto: null,
+      ...change,
+    },
+    origins: [],
+    packages: [{ position: 0, weightG: 250, form: 'wholeBean', barcode: null }],
+    barcodes: [],
+    roaster: {
+      id: ROASTER,
+      name: 'Nomad',
+      countryCode: null,
+      website: null,
+      status: 'approved',
+      mergedInto: null,
+      coffeeCount: 2,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    similar: [],
+    ...extra,
+  };
+}
+
+const similar = (id: string, change: Partial<SimilarCoffee> = {}): SimilarCoffee => ({
+  id,
+  reason: 'name',
+  dismissed: false,
+  name: `Coffee ${id.slice(-1)}`,
+  status: 'approved',
+  ...change,
+});
+
+function open(cards: Record<string, CoffeeDetail>, client: FakeClient = fakeClient()) {
+  client.getCoffee.mockImplementation((id) => Promise.resolve(cards[id] as CoffeeDetail));
+  window.location.hash = `#/coffee/${A}`;
+  return start({ client });
+}
+
+const button = (name: string) => screen.getByRole('button', { name });
+const ready = () => screen.findByRole('button', { name: 'Save' });
+const confirm = (name: string) => userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }));
+const key = (letter: string, target: Element = document.body) => fireEvent.keyDown(target, { key: letter });
+
+beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => 'blob:photo');
+  URL.revokeObjectURL = vi.fn();
+});
+
+describe('review', () => {
+  it('opens with one request for the card, showing author and barcodes', async () => {
+    const { calls } = open({ [A]: detail(A, { productUrl: 'javascript:alert(1)' }, { barcodes: ['4006381333931'] }) });
+    await ready();
+    expect(calls()).toEqual(['whoami', 'getCoffee']);
+    expect(screen.getByRole('link', { name: 'author-1' }).getAttribute('href')).toBe('#/users/author-1');
+    expect(screen.getByText('4006381333931')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'javascript:alert(1)' })).toBeNull();
+    expect(screen.getByText('No front photo')).toBeTruthy();
+  });
+
+  it('shows photos from blob: URLs and frees them; a failed one does not block', async () => {
+    const client = fakeClient();
+    client.getPhoto.mockImplementation((_id, side) =>
+      side === 'front' ? Promise.resolve(new Blob(['x'])) : Promise.reject(apiError('not_found', 404)),
+    );
+    const { unmount } = open({ [A]: detail(A, { hasFrontPhoto: true, hasBackPhoto: true }) }, client);
+    expect((await screen.findByRole('img', { name: 'front of the bag' })).getAttribute('src')).toBe('blob:photo');
+    expect(await screen.findByText('Photo unavailable')).toBeTruthy();
+    expect((button('Approve') as HTMLButtonElement).disabled).toBe(false);
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:photo');
+  });
+
+  it.each([
+    ['Approve', 'approve'],
+    ['Reject', 'reject'],
+  ] as const)('%s sends the version on screen and moves on in the queue', async (label, method) => {
+    const client = fakeClient();
+    client.queue.mockResolvedValue(queuePage([item(1, { id: A, name: 'First' }), item(2, { id: B })]));
+    client.getCoffee.mockImplementation((id) => Promise.resolve(detail(id)));
+    start({ client });
+    await userEvent.click(await screen.findByRole('link', { name: 'First' }));
+    await ready();
+    await userEvent.click(button(label));
+    if (method === 'reject') await confirm('Reject');
+    await screen.findByRole('heading', { name: 'Coffee 2' });
+    expect(client[method]).toHaveBeenCalledWith(A, 100);
+    expect(client.queue).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to the queue after the last one, and J / K move through it', async () => {
+    const client = fakeClient();
+    client.queue.mockResolvedValue(queuePage([item(1, { id: A, name: 'First' }), item(2, { id: B })]));
+    client.getCoffee.mockImplementation((id) => Promise.resolve(detail(id)));
+    start({ client });
+    await userEvent.click(await screen.findByRole('link', { name: 'First' }));
+    await ready();
+    key('j');
+    await screen.findByRole('heading', { name: 'Coffee 2' });
+    await ready();
+    key('k');
+    await screen.findByRole('heading', { name: 'Coffee 1' });
+    await ready();
+    key('a');
+    await screen.findByRole('heading', { name: 'Coffee 2' });
+    await ready();
+    key('a');
+    await screen.findByRole('heading', { name: 'Queue' });
+  });
+
+  it('saves with If-Match, and Save & approve uses the version the save returned', async () => {
+    const client = fakeClient();
+    client.updateCoffee.mockResolvedValue({ id: A, status: 'pending', updatedAt: 200 });
+    open({ [A]: detail(A) }, client);
+    await ready();
+    const user = userEvent.setup();
+    await user.click(button('Save'));
+    await screen.findByText('Saved.');
+    expect(client.updateCoffee).toHaveBeenCalledWith(A, expect.objectContaining({ id: A, name: 'Coffee 1', roaster: { id: ROASTER } }), 100);
+    expect(client.approve).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Edition'), 'Lot 2');
+    expect((button('Approve') as HTMLButtonElement).disabled).toBe(true);
+    await user.click(button('Save & approve'));
+    await screen.findByText('Saved and approved.');
+    expect(client.updateCoffee).toHaveBeenLastCalledWith(A, expect.objectContaining({ edition: 'Lot 2' }), 100);
+    expect(client.approve).toHaveBeenCalledWith(A, 200);
+  });
+
+  it('shows why the approval after a save failed', async () => {
+    const client = fakeClient();
+    client.updateCoffee.mockResolvedValue({ id: A, status: 'pending', updatedAt: 200 });
+    client.approve.mockRejectedValue(apiError('try_again', 503));
+    open({ [A]: detail(A) }, client);
+    await ready();
+    key('e');
+    await screen.findByText(/database is busy/);
+    expect(client.getCoffee).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads on a conflict and does not retry', async () => {
+    const client = fakeClient();
+    client.approve.mockRejectedValue(apiError('conflict', 409, { updatedAt: 101 }));
+    open({ [A]: detail(A) }, client);
+    await ready();
+    await userEvent.click(button('Approve'));
+    await screen.findByText('This changed meanwhile. Reloaded.');
+    await waitFor(() => expect(client.getCoffee).toHaveBeenCalledTimes(2));
+    expect(client.approve).toHaveBeenCalledTimes(1);
+  });
+
+  it('links to the coffee that holds a repeated barcode, and marks refused fields', async () => {
+    const client = fakeClient();
+    client.updateCoffee.mockRejectedValueOnce(apiError('duplicate', 409, { existing: { id: B, name: 'Twin' }, barcode: '12345678' }));
+    client.updateCoffee.mockRejectedValueOnce(apiError('bad_request', 400, { fields: ['name'] }));
+    client.updateCoffee.mockRejectedValueOnce(apiError('duplicate', 409));
+    open({ [A]: detail(A) }, client);
+    await ready();
+    await userEvent.click(button('Save'));
+    expect((await screen.findByRole('link', { name: 'Twin' })).getAttribute('href')).toBe(`#/coffee/${B}`);
+    await userEvent.click(button('Save'));
+    await waitFor(() => expect(screen.getByLabelText('Name').getAttribute('aria-invalid')).toBe('true'));
+    await userEvent.click(button('Save'));
+    await screen.findByText('It clashes with another one that already exists.');
+  });
+
+  it('deletes after confirming; a stale sign-in opens the sign-in dialog', async () => {
+    const client = fakeClient();
+    client.remove.mockRejectedValueOnce(apiError('recent_login_required', 401));
+    client.remove.mockResolvedValueOnce({ ids: [A], status: 'deleted', updatedAt: 2 });
+    open({ [A]: detail(A) }, client);
+    await ready();
+    await userEvent.click(button('Delete'));
+    await confirm('Delete');
+    await screen.findByText('Sign in again, then repeat the action.');
+    await confirm('Continue with Google');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await userEvent.click(button('Delete'));
+    await confirm('Delete');
+    await screen.findByText('Deleted.');
+    expect(client.remove).toHaveBeenLastCalledWith(A, 100);
+  });
+
+  it.each([
+    [[] as string[], 'Restored.'],
+    [['4006381333931'], 'Restored. These barcodes now belong to another coffee: 4006381333931'],
+  ])('restores and reports the barcodes it could not take back', async (barcodesTaken, text) => {
+    const client = fakeClient();
+    client.restore.mockResolvedValue({ ids: [A], status: 'approved', updatedAt: 2, barcodesTaken });
+    open({ [A]: detail(A, { status: 'rejected' }) }, client);
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    await userEvent.click(button('Restore'));
+    await screen.findByText(text);
+    expect(client.restore).toHaveBeenCalledWith(A, 100);
+  });
+
+  it('offers nothing but reading for a merged coffee', async () => {
+    open({ [A]: detail(A, { status: 'merged', mergedInto: B }) });
+    await screen.findByRole('heading', { name: 'Coffee 1' });
+    expect(screen.getByRole('link', { name: B }).getAttribute('href')).toBe(`#/coffee/${B}`);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
+  it('does not run shortcuts while typing or with a dialog open, and lists them with ?', async () => {
+    const client = fakeClient();
+    open({ [A]: detail(A) }, client);
+    await ready();
+    key('a', screen.getByLabelText('Name'));
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    key('?');
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Save & approve');
+    key('a');
+    expect(client.approve).not.toHaveBeenCalled();
+    await confirm('Close');
+    key('r');
+    expect(screen.getByRole('dialog').textContent).toContain('Reject this coffee?');
+  });
+
+  it('compares with a similar coffee and merges choosing field by field', async () => {
+    const client = fakeClient();
+    client.mergeCoffee.mockResolvedValue({ id: A, status: 'merged', mergedInto: B, updatedAt: 3 });
+    open(
+      {
+        [A]: detail(A, { name: 'Kenya AA', edition: 'Lot 7' }, {
+          similar: [similar(B, { dismissed: true })],
+          packages: [{ position: 0, weightG: 1000, form: 'wholeBean', barcode: '4006381333931' }],
+        }),
+        [B]: detail(B, { status: 'approved', updatedAt: 500 }),
+      },
+      client,
+    );
+    await ready();
+    key('m');
+    await screen.findByText('Choose a coffee to compare with first.');
+    await userEvent.click(button('Compare'));
+    const table = await screen.findByRole('table');
+    expect(within(table).getByRole('row', { name: /Edition/ }).getAttribute('data-differs')).toBe('true');
+    expect(within(table).getByRole('row', { name: /Roaster Nomad/ }).getAttribute('data-differs')).toBe('false');
+    await userEvent.click(button('Merge with…'));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('radio', { name: 'This one: Kenya AA' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Merge' }));
+    await screen.findByText('Merged.');
+    expect(client.mergeCoffee).toHaveBeenCalledWith(A, 100, {
+      into: B,
+      intoUpdatedAt: 500,
+      coffee: expect.objectContaining({
+        id: B,
+        name: 'Kenya AA',
+        packages: [
+          { weightG: 250, form: 'wholeBean' },
+          { weightG: 1000, form: 'wholeBean', barcode: '4006381333931' },
+        ],
+      }),
+    });
+  });
+
+  it('can compare with any coffee by id', async () => {
+    const client = fakeClient();
+    open({ [A]: detail(A), [C]: detail(C) }, client);
+    await ready();
+    const field = screen.getByLabelText('Compare with the coffee id');
+    await userEvent.type(field, 'nope');
+    await userEvent.click(button('Compare id'));
+    await screen.findByText('That is not the id of another coffee.');
+    await userEvent.clear(field);
+    await userEvent.type(field, C);
+    await userEvent.click(button('Compare id'));
+    await screen.findByRole('table');
+  });
+
+  it('shows why a card did not load', async () => {
+    const client = fakeClient();
+    client.getCoffee.mockRejectedValue(apiError('not_found', 404));
+    window.location.hash = `#/coffee/${A}`;
+    start({ client });
+    expect((await screen.findByRole('alert')).textContent).toBe('Not found.');
+  });
+
+  it('shows hostile content as text only (XSS)', async () => {
+    const text = '"><img src=x onerror=alert(1)><script>alert(1)</script>';
+    const { container } = open(
+      {
+        [A]: detail(A, { name: text, description: text, productUrl: 'javascript:alert(1)', createdBy: text }, {
+          similar: [similar(B, { name: text })],
+          barcodes: [text],
+        }),
+        [B]: detail(B, { name: text, description: text }),
+      },
+    );
+    await ready();
+    await userEvent.click(button('Compare'));
+    await screen.findByRole('table');
+    expect(container.querySelectorAll('img, script, a[href^="javascript"]')).toHaveLength(0);
+    expect(container.textContent).toContain(text);
+  });
+});
+
+describe('merge request', () => {
+  it('sends no coffee when the one that stays does not change', () => {
+    const source = detail(A, { name: 'Same' });
+    const target = detail(B, { name: 'Same', updatedAt: 9 });
+    expect(mergeRequest(source, target, {})).toEqual({ into: B, intoUpdatedAt: 9 });
+  });
+
+  it('takes the roaster of this one when chosen', () => {
+    const source = detail(A, {}, { roaster: { ...(detail(A).roaster as NonNullable<CoffeeDetail['roaster']>), id: C, name: 'Other roaster' } });
+    expect(mergeRequest(source, detail(B), { roasterName: 'this' })).toMatchObject({ coffee: { id: B, roaster: { id: C } } });
+  });
+
+  it('refuses a mix the schema refuses', () => {
+    const source = detail(A, { productUrl: 'http://example.com' });
+    expect(mergeRequest(source, detail(B), { productUrl: 'this' })).toEqual({ invalid: ['productUrl'] });
+  });
+
+  it('keeps each format and barcode once', () => {
+    const pack = (weightG: string, barcode = '') => ({ weightG, form: 'wholeBean', barcode });
+    expect(bothPackages([pack('250'), pack('500', '1')], [pack('250'), pack('999', '1'), pack('1000', '2')])).toEqual([
+      pack('250'),
+      pack('500', '1'),
+      pack('1000', '2'),
+    ]);
+  });
+});
