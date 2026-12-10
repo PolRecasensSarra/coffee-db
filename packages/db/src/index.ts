@@ -192,5 +192,6 @@ export function readMeta(db: Db, key: string): Promise<MetaRow | null> {
 export { CATALOG_QUERIES, type CatalogQuery } from './catalog-queries.ts';
 export { CATALOG_WRITES, type CatalogWrite } from './catalog-writes.ts';
 export { ADMIN_QUERIES, ADMIN_WRITES, isAbortedByAssert } from './admin.ts';
+export { EXPORT_TABLES, INTERNAL_QUERIES, INTERNAL_WRITES, LIBRARY_DELETE_MANY, type ExportTable } from './internal.ts';
 export { LIBRARY_KINDS, LIBRARY_PAGE, LIBRARY_SQL, TOMBSTONE_MS, type LibraryKind } from './library.ts';
 export { STAT_KEYS, utcDayKey } from './stats.ts';

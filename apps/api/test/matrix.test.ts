@@ -7,7 +7,7 @@
 import { createSignedLinkToken } from '@coffee-db/auth';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ROUTES, routeKey, type RouteKey } from '../src/routes.ts';
-import { BANNED_UID, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, coffeeForm, harness, submission, sql, type Harness, type UserType } from './helpers.ts';
+import { BANNED_UID, workflowClaims, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, coffeeForm, harness, submission, sql, type Harness, type UserType } from './helpers.ts';
 
 let h: Harness;
 
@@ -46,6 +46,16 @@ const every = (status: number): Record<UserType, number> =>
 
 const unsubscribeToken = () => createSignedLinkToken(UNSUBSCRIBE_SECRET, 'unsubscribe', USER_UID, 'dev', Math.floor(START / 1000) + 3600);
 
+/** An internal route: every user type is refused; its own workflow gets in. */
+function internal(method: string, path: string, workflow: string, json?: unknown): Row {
+  return {
+    request: async () => ({ path, ...(json === undefined ? {} : { json }) }),
+    expect: every(401),
+    positive: async () =>
+      h.call(method, path, { headers: { Authorization: `Bearer ${await h.github(workflowClaims(workflow))}` }, ...(json === undefined ? {} : { json }) }),
+  };
+}
+
 const MATRIX: Record<RouteKey, Row> = {
   'GET /v1/me': { request: async () => ({ path: '/v1/me' }), expect: signedIn(200) },
   'PATCH /v1/me': { request: async () => ({ path: '/v1/me', json: { notifyByEmail: true } }), expect: signedIn(200) },
@@ -74,6 +84,20 @@ const MATRIX: Record<RouteKey, Row> = {
     expect: every(400),
     positive: async () => h.call('POST', `/v1/unsubscribe?token=${await unsubscribeToken()}`),
   },
+  'GET /v1/internal/changes': internal('GET', '/v1/internal/changes?kind=coffees', 'publish.yml'),
+  'GET /v1/internal/photos': internal('GET', '/v1/internal/photos?ids=0199ffff-0000-7000-8000-000000000001', 'publish.yml'),
+  'POST /v1/internal/publish/complete': internal('POST', '/v1/internal/publish/complete', 'publish.yml', {
+    version: 1,
+    startedAt: 0,
+    cursor: { coffees: '', roasters: '' },
+    slugs: [],
+    photos: [],
+  }),
+  'GET /v1/internal/events': internal('GET', '/v1/internal/events', 'publish.yml'),
+  'POST /v1/internal/events/ack': internal('POST', '/v1/internal/events/ack', 'publish.yml', { ids: ['0199ffff-0000-7000-8000-000000000001'] }),
+  'GET /v1/internal/export': internal('GET', '/v1/internal/export?db=catalog&table=meta', 'daily.yml'),
+  'POST /v1/internal/accounts/reconcile': internal('POST', '/v1/internal/accounts/reconcile', 'daily.yml', { uids: ['nobody-here'] }),
+  'POST /v1/internal/lockdown': internal('POST', '/v1/internal/lockdown', 'lockdown.yml', { enabled: false }),
   'GET /v1/internal/ping': {
     request: async () => ({ path: '/v1/internal/ping' }),
     expect: every(401),

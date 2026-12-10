@@ -28,6 +28,11 @@ export interface RouteDef {
   maxQueries: number;
   /** Bytes; 0 = no body accepted. */
   maxBody: number;
+  /**
+   * `internal` only: the workflows that may call it (block 5.7), among the
+   * ones GITHUB_OIDC_WORKFLOWS allows in this environment. Missing = any of those.
+   */
+  workflows?: readonly string[];
 }
 
 export const ROUTES = [
@@ -46,6 +51,15 @@ export const ROUTES = [
   { method: 'GET', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 0, maxBody: 0 },
   { method: 'POST', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 1, maxBody: 1024 },
   { method: 'GET', path: '/v1/internal/ping', level: 'internal', write: false, maxQueries: 2, maxBody: 0 },
+  // Block 5.7: one workflow each (they arrive in block 7).
+  { method: 'GET', path: '/v1/internal/changes', level: 'internal', write: false, maxQueries: 4, maxBody: 0, workflows: ['publish.yml'] },
+  { method: 'GET', path: '/v1/internal/photos', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml'] },
+  { method: 'POST', path: '/v1/internal/publish/complete', level: 'internal', write: false, maxQueries: 7, maxBody: 200_000, workflows: ['publish.yml'] },
+  { method: 'GET', path: '/v1/internal/events', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml'] },
+  { method: 'POST', path: '/v1/internal/events/ack', level: 'internal', write: false, maxQueries: 1, maxBody: 40_000, workflows: ['publish.yml'] },
+  { method: 'GET', path: '/v1/internal/export', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['daily.yml'] },
+  { method: 'POST', path: '/v1/internal/accounts/reconcile', level: 'internal', write: false, maxQueries: 10, maxBody: 8_000, workflows: ['daily.yml'] },
+  { method: 'POST', path: '/v1/internal/lockdown', level: 'internal', write: false, maxQueries: 2, maxBody: 200, workflows: ['lockdown.yml'] },
 ] as const satisfies readonly RouteDef[];
 
 type Declared = (typeof ROUTES)[number];
