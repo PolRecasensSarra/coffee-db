@@ -23,6 +23,20 @@ describe('roasters', () => {
     expect(((await res.json()) as { items: { id: string }[] }).items.map((r) => r.id)).toContain(id);
   });
 
+  it('keeps finding a roaster while a generic word of its name is half typed', async () => {
+    const id = await roasterFixture({ name: 'Syra Coffee' });
+    const other = await roasterFixture({ name: 'Syra Cultivo' });
+    const search = async (q: string) => {
+      const res = await h.call('GET', `/v1/admin/roasters?q=${encodeURIComponent(q)}`);
+      return ((await res.json()) as { items: { id: string }[] }).items.map((r) => r.id);
+    };
+    for (const q of ['Syra', 'Syra C', 'Syra Co', 'Syra Cof', 'Syra Coffe', 'Syra Coffee']) {
+      expect(await search(q), q).toContain(id);
+    }
+    expect(await search('Syra Cof')).not.toContain(other);
+    expect(await search('Syra Cu')).toEqual([other]);
+  });
+
   it('edits with If-Match and audits', async () => {
     const id = await roasterFixture();
     const res = await h.call('PUT', `/v1/admin/roasters/${id}`, { json: { name: 'Right Side Coffee', countryCode: 'ES', website: 'https://example.com' }, ifMatch: await roasterAt(id) });
