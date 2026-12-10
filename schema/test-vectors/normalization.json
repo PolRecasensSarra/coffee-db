@@ -9,7 +9,17 @@
     { "in": "Torrefacció Àngel", "out": "torrefaccio angel" },
     { "in": "コーヒー 豆", "out": "コーヒー 豆" },
     { "in": "☕ Morning", "out": "☕ morning" },
-    { "in": "!!!", "out": "" }
+    { "in": "!!!", "out": "" },
+    { "in": "Café Ñandú", "out": "cafe nandu" },
+    { "in": "Œuvre Łódź Đà Lạt", "out": "oeuvre lodz da lat" },
+    { "in": "İstanbul", "out": "istanbul" },
+    { "in": "café_au-lait/2", "out": "cafe au lait 2" },
+    { "in": "Кения АА", "out": "кения аа" },
+    { "in": "ΚΑΦΕΣ ΟΔΟΣ", "out": "καφες οδος" },
+    { "in": "グアテマラ", "out": "クアテマラ" },
+    { "in": "커피 로스터스", "out": "커피 로스터스" },
+    { "in": "１２３ Ｋｅｎｙａ", "out": "１２３ ｋｅｎｙａ" },
+    { "in": "ẞ", "out": "ss" }
   ],
   "roaster": [
     { "in": "Nomad Coffee Roasters", "out": "nomad" },
@@ -32,13 +42,60 @@
     { "name": "Etiopía 2", "roaster": "Nomad", "out": "etiopia 2" },
     { "name": "Nomad", "roaster": "Nomad", "out": "nomad" },
     { "name": "☕☕", "roaster": "Nomad", "out": "☕☕" },
-    { "name": "Espresso Blend", "roaster": "", "out": "espresso blend" }
+    { "name": "Espresso Blend", "roaster": "", "out": "espresso blend" },
+    { "name": "Coffee from Rwanda 1,5 kg", "roaster": "Kigali", "out": "rwanda" },
+    { "name": "Ethiopia Guji (whole beans) 2.5 LB", "roaster": "Nomad", "out": "ethiopia guji" },
+    { "name": "Lot 1.2", "roaster": "Nomad", "out": "lot 1 2" },
+    { "name": "Etiopía 2 250g", "roaster": "Nomad", "out": "etiopia 2" }
   ],
   "similarity": [
     { "a": "ethiopia guji", "b": "ethiopia guji", "similar": true },
     { "a": "ethiopia guji", "b": "ethiopia guji natural", "similar": true },
     { "a": "etiopia 1", "b": "etiopia 2", "similar": true },
     { "a": "kenya kiambu", "b": "colombia huila", "similar": false },
-    { "a": "burundi", "b": "brazil", "similar": false }
+    { "a": "burundi", "b": "brazil", "similar": false },
+    { "a": "kenya aa", "b": "kenia aa", "similar": false },
+    { "a": "☕☕ morning", "b": "☕☕ mornin", "similar": true },
+    { "a": "커피 원두", "b": "커피 원두 블렌드", "similar": true }
+  ],
+  "components": [
+    { "in": [{ "countryCode": "ET", "process": "washed" }, { "countryCode": "BR", "process": "natural" }], "out": "BR:natural,ET:washed" },
+    { "in": [{ "countryCode": "BR", "process": "natural" }, { "countryCode": "ET", "process": "washed" }, { "countryCode": "BR", "process": "natural" }], "out": "BR:natural,ET:washed" },
+    { "in": [{ "countryCode": "ET" }], "out": "ET:" },
+    { "in": [{ "countryCode": "ET", "process": null }], "out": "ET:" },
+    { "in": [], "out": "" }
+  ],
+  "findSimilar": [
+    {
+      "nameKey": "guji natural lot 8",
+      "components": "BR:natural,CO:washed",
+      "candidates": [
+        { "id": "a", "name_key": "guji natural lot 7", "components": "ET:natural" },
+        { "id": "b", "name_key": "something else", "components": "CO:washed,BR:natural" },
+        { "id": "c", "name_key": "another name", "components": "ET:natural" }
+      ],
+      "dismissed": ["b"],
+      "max": 10,
+      "out": [{ "id": "a", "reason": "name", "dismissed": false }, { "id": "b", "reason": "components", "dismissed": true }]
+    },
+    {
+      "nameKey": "zzz",
+      "components": "",
+      "candidates": [{ "id": "x", "name_key": "qqq", "components": null }],
+      "dismissed": [],
+      "max": 10,
+      "out": []
+    },
+    {
+      "nameKey": "guji natural lot 8",
+      "components": "ET:natural",
+      "candidates": [
+        { "id": "a", "name_key": "guji natural lot 7", "components": "ET:natural" },
+        { "id": "c", "name_key": "another name", "components": "ET:natural" }
+      ],
+      "dismissed": [],
+      "max": 1,
+      "out": [{ "id": "a", "reason": "name", "dismissed": false }]
+    }
   ]
 }

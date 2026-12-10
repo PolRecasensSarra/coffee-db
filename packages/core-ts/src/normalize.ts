@@ -60,8 +60,14 @@ export function roasterNameKey(name: string): string {
   return withoutWords(normalizeText(name), (word) => ROASTER_GENERIC_WORDS.has(word));
 }
 
+/**
+ * "1,5 kg" / "2.5 lb": joins the decimal before normalizing, which would turn
+ * the comma into a space and leave "1" behind. Only next to a unit, so
+ * "Lot 1.2" keeps its two numbers.
+ */
+const DECIMAL_WEIGHT = /(\d)[.,](\d+)(?= ?(?:g|gr|grs|gramos|grams|kg|kilo|kilos|oz|lb|lbs)(?![\p{L}\p{N}]))/giu;
 /** Weights printed on the bag: 250g, 1 kg, 12 oz, 2lb, 500 gr. */
-const WEIGHT = /(?:^| )\d+(?:[.,]\d+)? ?(?:g|gr|grs|gramos|grams|kg|kilo|kilos|oz|lb|lbs)(?= |$)/g;
+const WEIGHT = /(?:^| )\d+ ?(?:g|gr|grs|gramos|grams|kg|kilo|kilos|oz|lb|lbs)(?= |$)/g;
 /** Forms (plan 6.1), longest first. */
 const FORMS = [
   'whole beans',
@@ -78,7 +84,7 @@ const FORMS = [
 const LEADING = /^(?:cafe|coffee)(?: de| del| from)? /;
 
 export function coffeeNameKey(name: string, roasterName = ''): string {
-  const full = normalizeText(name);
+  const full = normalizeText(name.replace(DECIMAL_WEIGHT, '$1$2'));
   let key = ` ${full} `;
   const roaster = normalizeText(roasterName);
   const roasterKey = roasterNameKey(roasterName);
