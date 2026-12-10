@@ -5,11 +5,11 @@
  * a query without an index would blow these numbers up.
  */
 import { createSignedLinkToken } from '@coffee-db/auth';
-import { seedCatalog, seedCoffeeId, seedEan, seedUid } from '@coffee-db/db/testing';
+import { seedCatalog, seedCoffeeId, seedEan, seedRoasterId, seedUid } from '@coffee-db/db/testing';
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ROUTES, routeKey } from '../src/routes.ts';
-import { START, UNSUBSCRIBE_SECRET, harness, type Harness, type LogLine } from './helpers.ts';
+import { START, UNSUBSCRIBE_SECRET, coffeeForm, harness, submission, webp, type Harness, type LogLine } from './helpers.ts';
 
 let h: Harness;
 
@@ -66,6 +66,17 @@ describe('budgets with 10,000 coffees', () => {
     const page = (await res.json()) as { cursor: string };
     const line = await measure('GET', `/v1/me/coffees?since=${page.cursor}`, { headers });
     expect(line.rowsRead).toBeLessThanOrEqual(51);
+  });
+
+  it('"Enviar un café (con fotos)": 1 request, ≤ 250 rows read, by roaster id and by typed name', async () => {
+    for (const roaster of [{ id: seedRoasterId(5) }, { name: 'Roaster 6' }]) {
+      const form = coffeeForm(submission({ roaster, packages: [{ form: 'wholeBean', barcode: '5901234123457' }] }), { front: webp(), back: webp() });
+      const line = await measure('POST', '/v1/coffees', { as: 'admin', form });
+      expect(line.rowsRead).toBeLessThanOrEqual(250);
+      expect(line.rowsWritten).toBeLessThanOrEqual(40);
+      withinRouteMaximum(line);
+      await env.DB.prepare("DELETE FROM barcodes WHERE barcode = '5901234123457'").run();
+    }
   });
 
   it('report a coffee: 1 request, a handful of rows', async () => {

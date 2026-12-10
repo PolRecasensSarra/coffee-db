@@ -35,6 +35,8 @@ export const ROUTES = [
   { method: 'PATCH', path: '/v1/me', level: 'user', write: true, maxQueries: 2, maxBody: 1024 },
   { method: 'GET', path: '/v1/me/coffees', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/barcodes/:ean', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
+  // JSON (≤ 30 KB) + 2 WebP photos of ≤ 120 KB + multipart framing.
+  { method: 'POST', path: '/v1/coffees', level: 'verifiedUser', write: true, maxQueries: 25, maxBody: 300_000 },
   { method: 'POST', path: '/v1/reports', level: 'verifiedUser', write: true, maxQueries: 5, maxBody: 2048 },
   { method: 'GET', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 0, maxBody: 0 },
   { method: 'POST', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 1, maxBody: 1024 },

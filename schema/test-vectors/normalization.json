@@ -1,0 +1,44 @@
+{
+  "$comment": "Duplicate keys (plan 6.1). core-ts and the app must give exactly these results.",
+  "text": [
+    { "in": "Café de Burundi", "out": "cafe de burundi" },
+    { "in": "  NOMAD   Coffee  ", "out": "nomad coffee" },
+    { "in": "Ethiopia – Guji (Natural)!", "out": "ethiopia guji natural" },
+    { "in": "Straße", "out": "strasse" },
+    { "in": "Kaffe Ølstad", "out": "kaffe olstad" },
+    { "in": "Torrefacció Àngel", "out": "torrefaccio angel" },
+    { "in": "コーヒー 豆", "out": "コーヒー 豆" },
+    { "in": "☕ Morning", "out": "☕ morning" },
+    { "in": "!!!", "out": "" }
+  ],
+  "roaster": [
+    { "in": "Nomad Coffee Roasters", "out": "nomad" },
+    { "in": "NOMAD COFFEE", "out": "nomad" },
+    { "in": "Nomad", "out": "nomad" },
+    { "in": "Café Tostadores Right Side", "out": "right side" },
+    { "in": "Torrefactors Cafès El Magnífico", "out": "el magnifico" },
+    { "in": "Square Mile Coffee Roasters", "out": "square mile" },
+    { "in": "Coffee Co", "out": "coffee co" },
+    { "in": "Hola Coffee", "out": "hola" }
+  ],
+  "coffee": [
+    { "name": "Burundi", "roaster": "Nomad Coffee", "out": "burundi" },
+    { "name": "Café de Burundi en grano 250g", "roaster": "Nomad Coffee", "out": "burundi" },
+    { "name": "Nomad Ethiopia Guji", "roaster": "Nomad Coffee", "out": "ethiopia guji" },
+    { "name": "Nomad Coffee Ethiopia Guji 1kg", "roaster": "Nomad Coffee", "out": "ethiopia guji" },
+    { "name": "Kenya Kiambu Whole Bean 12 oz", "roaster": "Square Mile", "out": "kenya kiambu" },
+    { "name": "Colombia molido 500 g", "roaster": "Right Side", "out": "colombia" },
+    { "name": "Etiopía 1", "roaster": "Nomad", "out": "etiopia 1" },
+    { "name": "Etiopía 2", "roaster": "Nomad", "out": "etiopia 2" },
+    { "name": "Nomad", "roaster": "Nomad", "out": "nomad" },
+    { "name": "☕☕", "roaster": "Nomad", "out": "☕☕" },
+    { "name": "Espresso Blend", "roaster": "", "out": "espresso blend" }
+  ],
+  "similarity": [
+    { "a": "ethiopia guji", "b": "ethiopia guji", "similar": true },
+    { "a": "ethiopia guji", "b": "ethiopia guji natural", "similar": true },
+    { "a": "etiopia 1", "b": "etiopia 2", "similar": true },
+    { "a": "kenya kiambu", "b": "colombia huila", "similar": false },
+    { "a": "burundi", "b": "brazil", "similar": false }
+  ]
+}

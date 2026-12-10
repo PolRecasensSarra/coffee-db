@@ -52,6 +52,7 @@ describe('coffee submission (schema/test-vectors/coffee.json)', () => {
       isSpecialty: false,
       roasterNotes: [],
       certifications: [],
+      dismissedDuplicates: [],
     });
   });
 });

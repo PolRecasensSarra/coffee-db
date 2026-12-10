@@ -88,6 +88,8 @@ export const coffeeSubmissionSchema = z
     scaScore: z.number().min(80).max(100).optional(),
     roasterNotes: uniqueList(text(L.listItem), L.roasterNotes),
     certifications: uniqueList(enumOf('certification'), L.certifications),
+    // Plan 6.3: similar coffees the user saw and said "No, it's another coffee".
+    dismissedDuplicates: uniqueList(uuidV7Schema, 20),
   })
   .superRefine((coffee, ctx) => {
     const percent = coffee.origins.reduce((sum, o) => sum + (o.percent ?? 0), 0);

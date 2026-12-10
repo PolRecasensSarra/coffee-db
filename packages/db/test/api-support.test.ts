@@ -117,9 +117,11 @@ describe('constraintOf', () => {
 
 describe('CATALOG_WRITES', () => {
   it.each(Object.entries(CATALOG_WRITES))('%s never scans a table', async (_name, sql) => {
-    const params = Array.from({ length: Math.max((sql.match(/\?(?!\d)/g) ?? []).length, 4) }, () => 'x');
-    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params.slice(0, countParams(sql))).all<{ detail: string }>();
-    expect(plan.results.map((r) => r.detail).join('\n')).not.toMatch(/\bSCAN\b/);
+    const params = Array.from({ length: countParams(sql) }, () => 'x');
+    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
+    // json_each is the list passed as a parameter, not a table.
+    const tables = plan.results.map((r) => r.detail).filter((d) => !/^SCAN j VIRTUAL TABLE/.test(d));
+    expect(tables.join('\n')).not.toMatch(/\bSCAN\b/);
   });
 
   it('bumpStat adds and never goes below zero', async () => {

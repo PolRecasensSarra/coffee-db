@@ -19,7 +19,14 @@ import type { RouteDef } from './routes.ts';
 
 export type AppEnv = {
   Bindings: Env;
-  Variables: { token: IdToken | null; db: Db; route: RouteDef; startedAt: number };
+  Variables: {
+    token: IdToken | null;
+    /** The Firebase app (App Check `sub`) the request came from; null locally. */
+    appId: string | null;
+    db: Db;
+    route: RouteDef;
+    startedAt: number;
+  };
 };
 
 export type Ctx = Context<AppEnv>;
@@ -37,12 +44,13 @@ async function checkAppCheck(c: Ctx, deps: ApiDeps): Promise<void> {
   const token = c.req.header('X-Firebase-AppCheck');
   if (token === undefined || token === '') throw unauthorized();
   try {
-    await verifyAppCheck(token, {
+    const payload = await verifyAppCheck(token, {
       keys: deps.appCheckKeys,
       projectNumber: c.env.FIREBASE_PROJECT_NUMBER,
       allowedApps: parseList(c.env.APP_CHECK_APPS),
       now: Math.floor(deps.now() / 1000),
     });
+    c.set('appId', typeof payload.sub === 'string' ? payload.sub : null);
   } catch (error) {
     if (error instanceof AuthError) throw unauthorized();
     throw error;
@@ -103,6 +111,7 @@ export function pipeline(deps: ApiDeps, route: RouteDef): MiddlewareHandler<AppE
     c.set('route', route);
     c.set('startedAt', deps.now());
     c.set('token', null);
+    c.set('appId', null);
     c.set('db', createDb(c.env.DB, { maxQueries: route.maxQueries }));
 
     if (route.level === 'internal') {

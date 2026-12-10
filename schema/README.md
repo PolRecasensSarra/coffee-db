@@ -7,7 +7,7 @@ Single source of truth of the catalog (plan block 4.1).
   varieties, flavor wheel), the fixed states the DB also checks, and the size
   limits shared by Zod and the DB `CHECK`s.
 - `test-vectors/`: cases that `core-ts` and the app both run (barcodes, ids,
-  coffee submissions).
+  coffee submissions, duplicate keys and similarity of block 6).
 
 ## Changing it
 
