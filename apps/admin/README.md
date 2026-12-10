@@ -64,6 +64,13 @@ calls go through `packages/data`; shared components live in `packages/ui`.
 - Review: the editable card and photos, similar coffees compared field by
   field, approve / reject / delete / restore / merge, with shortcuts (`?`).
 
+- Catalog (search by name and state, new coffee, replace a photo), Roasters
+  (edit, merge), Users (by uid, ban and unban), Reports, System (stats,
+  health, "Publish now", lockdown) and Audit.
+
+Emails are not stored: to close an account, disable it in the Firebase
+console.
+
 One request per action and no polling. Run it locally with `pnpm --filter
 @coffee-db/admin dev` (port 8789); its screens are tested in jsdom with a
 fake API (`vitest.panel.config.ts`).

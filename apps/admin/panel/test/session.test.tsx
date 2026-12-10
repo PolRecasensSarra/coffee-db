@@ -78,8 +78,8 @@ describe('session', () => {
     start({ projectId: 'remembrew-prod' });
     expect(await screen.findByText('prod')).toBeTruthy();
     expect(screen.getByRole('banner').className).toContain('bg-red-700');
-    window.location.hash = '#/audit';
-    await screen.findByText('This screen is not built yet.');
+    window.location.hash = '#/nothing';
+    await screen.findByText('There is no such screen.');
     expect(environment('demo-remembrew')).toBe('local');
   });
 

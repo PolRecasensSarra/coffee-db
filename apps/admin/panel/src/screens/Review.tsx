@@ -3,15 +3,17 @@
  * with, and every action on it. Each action is one request (two for "Save &
  * approve"), always with the version on screen as If-Match.
  */
-import { AdminApiError, type CoffeeDetail, type MergeRequest } from '@coffee-db/data';
+import { AdminApiError, type CoffeeDetail, type MergeRequest, type PhotoSide } from '@coffee-db/data';
 import type { CoffeeSubmission } from '@coffee-db/core-ts';
 import { Badge, Button, CoffeeForm, ConfirmDialog, Dialog, Notice, SafeLink, StatusBadge, TextField } from '@coffee-db/ui';
 import { useRef, useState } from 'react';
+import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
 import { useShortcuts } from '../keys.ts';
 import { defaultsOf } from '../merge.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Photo } from '../photo.tsx';
 import { go, href } from '../router.ts';
+import { PhotoUpload, photoProblem } from '../upload.tsx';
 import { CompareTable, MergeDialog } from './Compare.tsx';
 
 const FORM = 'coffee-form';
@@ -26,18 +28,6 @@ const SHORTCUTS = [
   ['?', 'This list'],
 ] as const;
 
-interface Duplicate {
-  id: string;
-  name: string;
-  barcode: string | undefined;
-}
-
-function duplicateOf(error: unknown): Duplicate | undefined {
-  if (!(error instanceof AdminApiError) || error.code !== 'duplicate') return undefined;
-  const existing = error.extra.existing as { id: string; name: string } | undefined;
-  return existing === undefined ? undefined : { id: existing.id, name: existing.name, barcode: error.extra.barcode as string | undefined };
-}
-
 export function Review({ id }: { id: string }) {
   const { client, handle, queue } = usePanel();
   const card = useLoad(() => client.getCoffee(id), id);
@@ -50,6 +40,7 @@ export function Review({ id }: { id: string }) {
   const [duplicate, setDuplicate] = useState<Duplicate>();
   const [refused, setRefused] = useState<string[]>([]);
   const approveAfterSave = useRef(false);
+  const [photos, setPhotos] = useState(0);
   useShortcuts();
 
   const detail = card.data;
@@ -143,6 +134,20 @@ export function Review({ id }: { id: string }) {
       done('Merged.');
     });
 
+  const replacePhoto = (side: PhotoSide, file: File) => {
+    const problem = photoProblem(file);
+    if (problem !== undefined) {
+      setMessage(problem);
+      return;
+    }
+    run(async () => {
+      await client.putPhoto(id, side, file, at);
+      setPhotos((n) => n + 1);
+      setMessage('Photo replaced.');
+      card.reload();
+    });
+  };
+
   const startMerge = () => {
     if (other !== undefined) setDialog('merge');
     else setMessage('Choose a coffee to compare with first.');
@@ -220,15 +225,7 @@ export function Review({ id }: { id: string }) {
       {dirty && status === 'pending' ? <p className="text-xs text-stone-600">There are unsaved changes: use Save &amp; approve.</p> : null}
       {message === undefined ? null : <Notice>{message}</Notice>}
       {card.error === undefined ? null : <Notice kind="error">{card.error}</Notice>}
-      {duplicate === undefined ? null : (
-        <Notice kind="error">
-          {duplicate.barcode === undefined ? 'This coffee already exists: ' : `The barcode ${duplicate.barcode} belongs to `}
-          <a className="underline" href={href('coffee', duplicate.id)}>
-            {duplicate.name}
-          </a>
-          . Open it, remove the code there or merge them, and try again.
-        </Notice>
-      )}
+      {duplicate === undefined ? null : <DuplicateNotice duplicate={duplicate} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="flex flex-col gap-3">
@@ -271,9 +268,15 @@ export function Review({ id }: { id: string }) {
             )}
           </dl>
           <div className="flex gap-2">
-            <Photo id={id} side="front" present={coffee.hasFrontPhoto} />
-            <Photo id={id} side="back" present={coffee.hasBackPhoto} />
+            <Photo id={id} side="front" present={coffee.hasFrontPhoto} version={photos} />
+            <Photo id={id} side="back" present={coffee.hasBackPhoto} version={photos} />
           </div>
+          {status === 'approved' ? (
+            <div className="flex flex-wrap gap-3">
+              <PhotoUpload side="front" disabled={busy} onPick={(file) => replacePhoto('front', file)} />
+              <PhotoUpload side="back" disabled={busy} onPick={(file) => replacePhoto('back', file)} />
+            </div>
+          ) : null}
           <CoffeeForm
             key={`${id}:${at}`}
             formId={FORM}
