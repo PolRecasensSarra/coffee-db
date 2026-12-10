@@ -7,7 +7,7 @@ import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { ADMIN_SESSION_COOKIE, createAdminSession, staticKeys } from '@coffee-db/auth';
 import { createTestSigner, type TestSigner } from '@coffee-db/auth/testing';
-import { newUuidV7 } from '@coffee-db/core-ts';
+import { newUuidV7, roasterNameKey } from '@coffee-db/core-ts';
 import { createApp, type AdminDeps, type AdminEnv } from '../src/handler.ts';
 
 export const PROJECT = 'remembrew-test';
@@ -137,7 +137,7 @@ export async function roasterFixture(options: { status?: 'pending' | 'approved';
     'INSERT INTO roasters (id, name, name_key, status, coffee_count, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
     id,
     name,
-    name.toLowerCase(),
+    roasterNameKey(name),
     options.status ?? 'approved',
     at,
     at,

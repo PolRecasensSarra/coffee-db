@@ -1,5 +1,5 @@
 /** Roasters, users, reports and the panel's system routes (block 5.6). */
-import { roasterNameKey, uuidV7Schema } from '@coffee-db/core-ts';
+import { normalizeText, ROASTER_GENERIC_WORDS, roasterNameKey, uuidV7Schema } from '@coffee-db/core-ts';
 import { ADMIN_QUERIES, ADMIN_WRITES, CATALOG_QUERIES, CATALOG_WRITES, STAT_KEYS, utcDayKey } from '@coffee-db/db';
 import { z } from 'zod';
 import type { AdminDeps } from '../handler.ts';
@@ -19,16 +19,33 @@ interface RoasterRow extends Record<string, unknown> {
 
 const roasterSearch = z.strictObject({ q: z.string().min(1).max(120), limit: z.coerce.number().int().min(1).max(50).optional() });
 
+/**
+ * The stored name_key drops generic words ("coffee"), so one that is still half
+ * typed ("Syra Cof") would match nothing. Returns the text without it, if any.
+ */
+function withoutHalfTyped(typed: string): string | null {
+  const words = typed.split(' ');
+  const last = words.pop() as string;
+  const generic = [...ROASTER_GENERIC_WORDS];
+  if (!generic.some((word) => word.startsWith(last)) || words.every((word) => ROASTER_GENERIC_WORDS.has(word))) return null;
+  return words.join(' ');
+}
+
 /** GET /v1/admin/roasters?q=: roasters whose name starts like this. */
 export async function listRoasters(c: AdminCtx) {
   const query = readQuery(c, roasterSearch);
-  const prefix = roasterNameKey(query.q);
+  const typed = normalizeText(query.q);
+  const shorter = withoutHalfTyped(typed);
+  const prefix = roasterNameKey(shorter ?? query.q);
   if (prefix === '') throw badRequest(['q']);
-  const rows = await c.get('db').all<Record<string, unknown>>({
+  const limit = query.limit ?? 20;
+  const rows = await c.get('db').all<{ name: string; name_key: string }>({
     sql: CATALOG_QUERIES.similarRoasters,
-    params: [prefix, `${prefix}￿`, query.limit ?? 20],
+    // A shortened prefix matches more than was typed: read extra, then filter.
+    params: [prefix, `${prefix}￿`, shorter === null ? limit : 50],
   });
-  return c.json({ items: rows.map((r) => view(r)) });
+  const found = shorter === null ? rows : rows.filter((r) => r.name_key === prefix || normalizeText(r.name).startsWith(typed));
+  return c.json({ items: found.slice(0, limit).map((r) => view(r)) });
 }
 
 /** GET /v1/admin/roasters/{id}. */
