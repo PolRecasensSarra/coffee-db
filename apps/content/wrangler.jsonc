@@ -1,4 +1,4 @@
-// coffee-db-content: published files, /data/* behind App Check (plan Part 0-A).
+// coffee-db-content: published files, /data/* and /img/* behind App Check (plan Part 0-A).
 // Static files are served BEFORE the code: every path that must be checked
 // has to be listed in run_worker_first (test/config.test.ts).
 {
@@ -13,7 +13,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/data/*"]
+    "run_worker_first": ["/data/*", "/img/*"]
   },
   "vars": {
     "ENV": "local",

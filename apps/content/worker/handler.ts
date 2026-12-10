@@ -3,15 +3,15 @@ import { AuthError, isLocal, parseList, verifyAppCheck, type KeySource } from '@
 /**
  * coffee-db-content (plan Part 0-A). Static files are served before any code,
  * so only the paths listed in `run_worker_first` reach this handler: today
- * `/data/*`, the app's data, which needs a valid App Check token. No D1
- * binding: it only checks signatures. The web session cookie arrives in
- * block 9.
+ * `/data/*` and `/img/*`, the app's data and photos (block 7), which need a
+ * valid App Check token. No D1 binding: it only checks signatures. The web
+ * session cookie arrives in block 9.
  */
 
 export interface ContentEnv {
   ENV: string;
   FIREBASE_PROJECT_NUMBER: string;
-  /** Firebase app ids allowed to download `/data/*`, comma-separated. */
+  /** Firebase app ids allowed to download `/data/*` and `/img/*`, comma-separated. */
   APP_CHECK_APPS: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
 }
@@ -27,9 +27,21 @@ function deny(status: number, error: string): Response {
   });
 }
 
+const FOREVER = 'private, max-age=31536000, immutable';
+/** Files whose name changes when their content does. */
+const VERSIONED = /^\/(img\/|data\/(coffees-\d+|roasters-\d+|patches\/\d+-\d+)\.json\.gz$)/;
+
+/** Behind App Check: browsers may keep it, shared caches never. */
+function cacheOf(pathname: string, status: number): string {
+  // A file that is missing today may exist in a minute.
+  if (status >= 400) return 'no-store';
+  if (pathname === '/data/version.json') return 'private, no-cache';
+  return VERSIONED.test(pathname) ? FOREVER : 'private, max-age=300';
+}
+
 export async function handleContent(request: Request, env: ContentEnv, deps: ContentDeps): Promise<Response> {
   const { pathname } = new URL(request.url);
-  if (!pathname.startsWith('/data/')) return env.ASSETS.fetch(request);
+  if (!pathname.startsWith('/data/') && !pathname.startsWith('/img/')) return env.ASSETS.fetch(request);
 
   if (request.method !== 'GET' && request.method !== 'HEAD') return deny(405, 'method_not_allowed');
   if (!isLocal(env.ENV)) {
@@ -48,8 +60,7 @@ export async function handleContent(request: Request, env: ContentEnv, deps: Con
   }
   const asset = await env.ASSETS.fetch(request);
   const response = new Response(asset.body, asset);
-  // Behind App Check: browsers may keep it, shared caches never.
-  response.headers.set('Cache-Control', 'private, max-age=300');
+  response.headers.set('Cache-Control', cacheOf(pathname, asset.status));
   return response;
 }
 

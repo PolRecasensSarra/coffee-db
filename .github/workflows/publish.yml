@@ -1,0 +1,86 @@
+name: Publish
+
+# Writes the catalog and the photos the app downloads and deploys the content
+# Worker (block 7). Started by the API's cron when something changed, or by
+# hand ("Publish now" and takedowns). `rebuild` starts again from the whole
+# database. docs/DATA.md has the format, docs/RUNBOOK.md the procedures.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to publish
+        type: choice
+        options: [dev, prod]
+        default: dev
+      mode:
+        description: publish the changes, or rebuild everything
+        type: choice
+        options: [publish, rebuild]
+        default: publish
+
+concurrency:
+  group: content-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: publish ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # prod-jobs has no reviewer: a publication cannot wait for an approval.
+    environment: ${{ inputs.environment == 'prod' && 'prod-jobs' || 'dev' }}
+    env:
+      TARGET: ${{ inputs.environment }}
+      MODE: ${{ inputs.mode }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The only checkout that keeps its key: this job pushes there.
+      - name: Get the published files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: PolRecasensSarra/coffee-db-assets
+          path: assets
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          fetch-depth: 1
+          persist-credentials: true
+
+      # Each turn: write, commit, deploy and only then tell the API. A turn
+      # that fails halfway is simply done again by the next run.
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node scripts/assets-checkout.ts --dir assets --env "$TARGET" --create
+          for turn in $(seq 1 10); do
+            node scripts/publish.ts --env "$TARGET" --mode "$MODE" --assets assets
+            node scripts/assets-commit.ts --dir assets
+            if node scripts/publish-flag.ts deploy; then
+              node scripts/copy-content.ts --assets assets
+              pnpm --filter @coffee-db/content build
+              (cd apps/content && pnpm exec wrangler deploy --env "$TARGET")
+            fi
+            node scripts/publish-complete.ts --env "$TARGET"
+            node scripts/publish-flag.ts more || break
+          done
+
+      - name: Report the failure
+        if: failure() || cancelled()
+        run: node scripts/job-failed.ts --env "$TARGET" --job "$MODE"

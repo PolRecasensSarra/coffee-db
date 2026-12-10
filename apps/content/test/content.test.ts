@@ -94,6 +94,36 @@ describe('/data/* (App Check)', () => {
   });
 });
 
+describe('published files (block 7)', () => {
+  const paths = ['/data/version.json', '/data/coffees-1.json.gz', '/data/roasters-1.json.gz', '/data/patches/1-2.json.gz', '/img/a-0123456789/front.webp'];
+
+  it.each(paths)('never serves %s without a token', async (path) => {
+    served.length = 0;
+    const res = await handleContent(get(path), env(), deps);
+    expect(res.status).toBe(401);
+    expect(served).toEqual([]);
+  });
+
+  it.each([
+    [paths[0], 'private, no-cache'],
+    [paths[1], 'private, max-age=31536000, immutable'],
+    [paths[2], 'private, max-age=31536000, immutable'],
+    [paths[3], 'private, max-age=31536000, immutable'],
+    [paths[4], 'private, max-age=31536000, immutable'],
+    ['/data/ping.json', 'private, max-age=300'],
+  ])('serves %s with a token as %s', async (path, cache) => {
+    const res = await handleContent(get(path as string, { 'X-Firebase-AppCheck': await token() }), env(), deps);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe(cache);
+  });
+
+  it('does not keep a missing file', async () => {
+    const missing = { ...env(), ASSETS: { fetch: () => Promise.resolve(new Response('no', { status: 404 })) } };
+    const res = await handleContent(get('/data/coffees-9.json.gz', { 'X-Firebase-AppCheck': await token() }), missing, deps);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+  });
+});
+
 describe('other paths', () => {
   it('fall through to the static files', async () => {
     served.length = 0;
@@ -135,7 +165,7 @@ describe('wrangler.jsonc', () => {
   };
 
   it('runs the code before the files for every protected path (Part 0-A)', () => {
-    expect(config.assets.run_worker_first).toContain('/data/*');
+    expect(config.assets.run_worker_first).toEqual(['/data/*', '/img/*']);
   });
 
   it('has no D1 binding in any environment', () => {

@@ -8,4 +8,5 @@ export * from './coffee.ts';
 export * from './gtin.ts';
 export * from './ids.ts';
 export * from './normalize.ts';
+export * from './published.ts';
 export * from './webp.ts';

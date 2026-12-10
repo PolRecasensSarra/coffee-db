@@ -1,0 +1,236 @@
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { coffeesFileSchema, patchFileSchema, roastersFileSchema, versionFileSchema, type PublishedCoffee as Published } from '@coffee-db/core-ts';
+import sharp from 'sharp';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { complete } from '../lib/complete.ts';
+import { listFiles, sha256 } from '../lib/files.ts';
+import { publish, slugOf, type Mode, type PublishOptions } from '../lib/publish.ts';
+import { FakeApi, ROASTER, coffee, folder, id, readGz, readVersion, webp } from './fake.ts';
+
+let api: FakeApi;
+let assets: string;
+let clock: number;
+
+beforeEach(() => {
+  api = new FakeApi();
+  assets = folder();
+  clock = 10_000_000;
+});
+
+const run = (mode: Mode = 'publish', more: Partial<PublishOptions> = {}) =>
+  publish({ api, assets, mode, now: () => clock, log: () => {}, ...more });
+
+/** A run that was deployed and confirmed. */
+async function publishAll(mode: Mode = 'publish', more: Partial<PublishOptions> = {}) {
+  const result = await run(mode, more);
+  await complete(api, result);
+  clock += 60_000;
+  return result;
+}
+
+const snapshot = () => Object.fromEntries(listFiles(assets).map((file) => [file, sha256(readFileSync(join(assets, file)))]));
+
+describe('publish', () => {
+  it('writes the first version from everything there is', async () => {
+    api.put(coffee(1), coffee(2, { status: 'pending' }), coffee(3, { status: 'rejected' }));
+    const result = await publishAll();
+    expect(result).toMatchObject({ version: 1, changed: true, deploy: true, more: false, alerts: [], files: 4 });
+
+    const version = readVersion(assets);
+    expect(versionFileSchema.parse(version)).toMatchObject({ version: 1, schemaVersion: 6, patches: [] });
+    expect(sha256(readFileSync(join(assets, 'data', version.full.file)))).toBe(version.full.sha256);
+    const full = coffeesFileSchema.parse(readGz(assets, version.full.file));
+    expect(full.coffees.map((c) => [c.id, c.verified, c.description])).toEqual([
+      [id(1), true, 'Nice'],
+      [id(2), false, undefined],
+    ]);
+    expect(full.coffees[0]?.slug).toBe(`nomada-coffee-coffee-1-${id(1).slice(-8)}`);
+    expect(JSON.stringify(full)).not.toContain('author');
+    expect(roastersFileSchema.parse(readGz(assets, version.roasters.file)).roasters).toHaveLength(1);
+    expect(result.slugs.map((s) => s.id)).toEqual([id(1), id(2)]);
+  });
+
+  it('re-encodes the photos of a verified coffee, without EXIF, the back kept private', async () => {
+    api.put(coffee(1, { has_front_photo: 1, has_back_photo: 1 }), coffee(2, { status: 'pending', has_front_photo: 1 }));
+    api.photos = [
+      { id: id(1), side: 'front', webp: await webp() },
+      { id: id(1), side: 'back', webp: await webp(500, 500) },
+      { id: id(2), side: 'front', webp: await webp() },
+    ];
+    const result = await publishAll();
+    expect(result.photos).toEqual([
+      { id: id(1), side: 'front' },
+      { id: id(1), side: 'back' },
+    ]);
+    const [first, second] = readGz(assets, readVersion(assets).full.file).coffees as [Published, Published];
+    expect(second.photo).toBeUndefined();
+    const main = readFileSync(join(assets, first.photo!.front));
+    const meta = await sharp(main).metadata();
+    expect([meta.width, meta.height, meta.exif]).toEqual([1200, 600, undefined]);
+    expect((await sharp(readFileSync(join(assets, first.photo!.thumb))).metadata()).width).toBe(300);
+    expect(first.photo!.front).toContain(`${id(1)}-${sha256(main).slice(0, 10)}`);
+    expect(listFiles(join(assets, 'private', 'back'))).toHaveLength(1);
+    // The pending one keeps its photo in D1 until approved.
+    expect(api.photos.map((p) => p.id)).toEqual([id(2)]);
+
+    // The photo stays when the coffee changes later; it goes when it is not published.
+    api.put(coffee(1, { name: 'New name', has_front_photo: 1, has_back_photo: 1, updated_at: clock - 100_000 }));
+    await publishAll();
+    expect(readGz(assets, readVersion(assets).full.file).coffees[0]?.photo).toEqual(first.photo);
+    api.put(coffee(1, { status: 'deleted', updated_at: clock - 100_000 }));
+    await publishAll();
+    expect(listFiles(join(assets, 'img'))).toEqual([]);
+    expect(listFiles(join(assets, 'private', 'back'))).toEqual([]);
+  });
+
+  it('leaves out a photo that is not a real WebP', async () => {
+    api.put(coffee(1, { has_front_photo: 1, has_back_photo: 1 }));
+    const broken = Buffer.from(await webp(), 'base64');
+    broken.fill(0, 30);
+    api.photos = [
+      { id: id(1), side: 'front', webp: Buffer.from('not a picture at all, just words').toString('base64') },
+      { id: id(1), side: 'back', webp: broken.toString('base64') },
+    ];
+    const result = await publishAll();
+    expect(result.photos).toEqual([]);
+    expect(listFiles(join(assets, 'img'))).toEqual([]);
+  });
+
+  it('writes patches with removals and merges', async () => {
+    api.put(coffee(1), coffee(2), coffee(3));
+    await publishAll();
+    api.put(
+      coffee(1, { name: 'Renamed', updated_at: clock - 100_000 }),
+      coffee(2, { status: 'rejected', updated_at: clock - 90_000 }),
+      coffee(3, { status: 'merged', merged_into: id(1), updated_at: clock - 80_000 }),
+    );
+    api.roasters.set(ROASTER, { id: ROASTER, name: 'Nómada Coffee', status: 'merged', updated_at: clock - 70_000 });
+    await publishAll();
+    const version = readVersion(assets);
+    expect(version.patches).toEqual([{ from: 1, to: 2, file: 'patches/1-2.json.gz' }]);
+    const patch = patchFileSchema.parse(readGz(assets, 'patches/1-2.json.gz'));
+    expect(patch.upserts.map((c) => c.name)).toEqual(['Renamed']);
+    expect(patch.removals).toEqual([id(2)]);
+    expect(patch.merges).toEqual([{ id: id(3), into: id(1) }]);
+    expect(patch.roasters.removals).toEqual([ROASTER]);
+    expect(listFiles(join(assets, 'data')).filter((f) => f.startsWith('coffees-'))).toEqual(['coffees-2.json.gz']);
+  });
+
+  it('moves the cursor without a new version when nothing published changes', async () => {
+    api.put(coffee(1), coffee(2, { status: 'rejected' }));
+    await publishAll();
+    api.put(coffee(2, { status: 'rejected', name: 'Edited', updated_at: clock - 100_000 }));
+    const before = api.state.publishCursor.coffees;
+    const result = await publishAll();
+    expect(result).toMatchObject({ version: 1, changed: false, deploy: false });
+    expect(api.state.publishCursor.coffees).not.toBe(before);
+  });
+
+  it('does not read what is newer than a minute before it started', async () => {
+    api.put(coffee(1), coffee(2, { updated_at: clock - 30_000 }));
+    const result = await publishAll();
+    expect(result.until).toBe(result.startedAt - 60_000);
+    expect(result.counts.coffees).toBe(1);
+    expect((await publishAll()).counts.coffees).toBe(2);
+  });
+
+  it('gives the same bytes when the same run is repeated, and deploys until confirmed', async () => {
+    api.put(coffee(1, { has_front_photo: 1 }));
+    api.photos = [{ id: id(1), side: 'front', webp: await webp() }];
+    const first = await run();
+    const bytes = snapshot();
+    clock += 60_000;
+    const again = await run();
+    expect(snapshot()).toEqual(bytes);
+    expect(again).toMatchObject({ version: first.version, changed: false, deploy: true });
+  });
+
+  it('does batches of coffees, each its own version', async () => {
+    api.put(coffee(1), coffee(2), coffee(3));
+    const first = await publishAll('publish', { batch: 2 });
+    // A first publication reads it all, so there is never a half catalog.
+    expect(first).toMatchObject({ more: false, version: 1 });
+    api.put(coffee(4, { updated_at: clock - 100_000 }), coffee(5, { updated_at: clock - 90_000 }), coffee(6, { updated_at: clock - 80_000 }));
+    const part = await publishAll('publish', { batch: 2 });
+    expect(part).toMatchObject({ more: true, version: 2, until: api.coffees.get(id(5))?.updated_at });
+    expect(await publishAll('publish', { batch: 2 })).toMatchObject({ more: false, version: 3 });
+    expect(readGz(assets, readVersion(assets).full.file).coffees).toHaveLength(6);
+  });
+
+  it('keeps a repeated code or name out and says so', async () => {
+    api.put(coffee(1, { barcodes: ['111'] }), coffee(2, { barcodes: ['111'] }), coffee(3, { dedupe_key: `${ROASTER}|coffee 1` }));
+    const result = await publishAll();
+    expect(result.alerts).toEqual(['publish_conflict']);
+    expect(result.counts).toMatchObject({ coffees: 1, conflicts: 2 });
+    // The older one gives the code up: the newer gets in.
+    api.put(coffee(1, { barcodes: [], updated_at: clock - 100_000 }));
+    await publishAll();
+    expect(readGz(assets, readVersion(assets).full.file).coffees.map((c) => c.id)).toEqual([id(1), id(2)]);
+  });
+
+  it('drops patches older than 30 days', async () => {
+    api.put(coffee(1));
+    await publishAll();
+    api.put(coffee(2, { updated_at: clock - 100_000 }));
+    await publishAll();
+    clock += 31 * 24 * 3600 * 1000;
+    api.put(coffee(3, { updated_at: clock - 100_000 }));
+    await publishAll();
+    expect(readVersion(assets).patches.map((p) => p.file)).toEqual(['patches/2-3.json.gz']);
+    expect(existsSync(join(assets, 'data', 'patches', '1-2.json.gz'))).toBe(false);
+  });
+});
+
+describe('rebuild', () => {
+  it('changes nothing over a good state', async () => {
+    api.put(coffee(1), coffee(2, { status: 'rejected' }));
+    await publishAll();
+    expect(await publishAll('rebuild')).toMatchObject({ version: 1, changed: false });
+  });
+
+  it('corrects a state that drifted, keeping the photos', async () => {
+    api.put(coffee(1, { has_front_photo: 1 }), coffee(2));
+    api.photos = [{ id: id(1), side: 'front', webp: await webp() }];
+    await publishAll();
+    // Changed in D1 without moving updated_at: only a rebuild sees it.
+    api.put(coffee(2, { name: 'Fixed by hand' }));
+    api.coffees.delete(id(2));
+    expect(await publishAll()).toMatchObject({ changed: false });
+    expect(await publishAll('rebuild')).toMatchObject({ version: 2, changed: true });
+    expect(patchFileSchema.parse(readGz(assets, 'patches/1-2.json.gz')).removals).toEqual([id(2)]);
+    expect(readGz(assets, readVersion(assets).full.file).coffees[0]?.photo).toBeDefined();
+  });
+
+  it('starts again when the state is lost, with a higher version and no patches', async () => {
+    api.put(coffee(1));
+    await publishAll();
+    rmSync(join(assets, 'private', 'state.json'));
+    const result = await publishAll();
+    expect(result).toMatchObject({ mode: 'rebuild', version: 2, deploy: true });
+    expect(readVersion(assets).patches).toEqual([]);
+    expect(readGz(assets, 'coffees-2.json.gz').coffees).toHaveLength(1);
+  });
+});
+
+describe('complete', () => {
+  it('splits big lists and only the last call moves the cursor, then reports', async () => {
+    const result = await run();
+    result.slugs = Array.from({ length: 1200 }, (_, n) => ({ id: id(n), slug: 's' }));
+    await complete(api, result);
+    const calls = api.posts.filter((p) => p.path.endsWith('/publish/complete'));
+    expect(calls.map((c) => c.body.slugs.length)).toEqual([500, 500, 200]);
+    expect(calls.map((c) => c.body.startedAt)).toEqual([0, 0, result.startedAt]);
+    expect(calls[0]?.body.cursor).toEqual(result.previous.cursor);
+    expect(calls[2]?.body.cursor).toEqual(result.cursor);
+    expect(api.posts.at(-1)).toMatchObject({ path: '/v1/internal/jobs/report', body: { job: 'rebuild', ok: true } });
+  });
+});
+
+describe('slugOf', () => {
+  it('is words plus the end of the id', () => {
+    expect(slugOf('Café Ñ', 'Gesha #1!', id(7))).toBe(`cafe-n-gesha-1-${id(7).slice(-8)}`);
+    expect(slugOf('', '☕', id(7))).toBe(id(7).slice(-8));
+    expect(slugOf('a'.repeat(300), 'b', id(7)).length).toBeLessThanOrEqual(200);
+  });
+});

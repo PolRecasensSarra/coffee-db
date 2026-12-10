@@ -20,6 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: prod
+    # Shared with publish.yml: two deploys of the content Worker never overlap.
+    concurrency:
+      group: content-prod
+      cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -55,6 +59,24 @@ jobs:
         run: |
           pnpm build
           pnpm exec wrangler deploy --env prod
+
+      # The published catalog lives in coffee-db-assets: without it, a code
+      # deploy would remove it from the content Worker.
+      - name: Get the published files
+        if: startsWith(github.ref, 'refs/tags/web-v')
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: PolRecasensSarra/coffee-db-assets
+          path: assets
+          ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Copy the published files
+        if: startsWith(github.ref, 'refs/tags/web-v')
+        run: |
+          node scripts/assets-checkout.ts --dir assets --env prod --drop-credentials
+          node scripts/copy-content.ts --assets assets
 
       - name: Deploy coffee-db-content
         if: startsWith(github.ref, 'refs/tags/web-v')

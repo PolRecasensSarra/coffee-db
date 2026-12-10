@@ -14,5 +14,13 @@ ui-debug.log*
 # Built by apps/admin (pnpm build)
 apps/admin/public/
 
+# Published by publish.yml, copied from coffee-db-assets before a deploy
+apps/content/public/img/
+apps/content/public/data/*
+!apps/content/public/data/ping.json
+
 # Test coverage reports
 coverage/
+
+# Written by scripts/publish.ts in a workflow run
+publish-result.json
