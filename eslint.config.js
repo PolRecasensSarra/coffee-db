@@ -38,7 +38,7 @@ const NO_SQL_WITH_VALUES = [
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/.astro/**', '**/.wrangler/**', 'apps/admin/public/**'],
+    ignores: ['**/node_modules/**', '**/dist/**', '**/.astro/**', '**/.wrangler/**', '**/coverage/**', 'apps/admin/public/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
