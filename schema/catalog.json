@@ -1,6 +1,6 @@
 {
   "$comment": "Single source of truth for the catalog (plan block 4.1). core-ts and the app generate code from this file. Changes are additive only: a new value never needs a migration (enums are checked by the API, not the DB). Bump schemaVersion and tag schema-vN when it changes.",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "enums": {
     "form": [
       { "value": "wholeBean", "label": "Whole bean" },

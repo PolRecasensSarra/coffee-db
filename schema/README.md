@@ -18,6 +18,9 @@ Single source of truth of the catalog (plan block 4.1).
    in the same PR.
 2. Bump `schemaVersion` and regenerate the TypeScript:
    `pnpm --filter @coffee-db/core-ts generate` (a test fails if you forget).
+   A change in `test-vectors/` also bumps it, so the app can pin the vectors
+   with the same tag. `meta.schema_version` follows it: add a catalog
+   migration that updates it (a test checks they match).
 3. After merging, tag the commit `schema-vN` (N = `schemaVersion`). The app
    pins that tag: `dart run tool/sync_schema.dart schema-vN` in
-   `remembrew-app` copies the file and regenerates its Dart.
+   `remembrew-app` copies the file and the test vectors and regenerates its Dart.
