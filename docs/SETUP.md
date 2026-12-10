@@ -17,6 +17,17 @@ live only in GitHub Environment secrets and Cloudflare Worker secrets.
 
 All on Firebase Spark and Cloudflare Workers Free, with no payment method.
 
+`publish.yml` runs in prod from a third GitHub Environment, `prod-jobs`
+(branch `main` only, **no** reviewer, or every publication would wait for an
+approval). It has the variable `API_URL` and the secrets
+`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_DEPLOY_KEY`.
+
+## Private repositories
+
+`coffee-db-assets` holds the published files, one branch per environment. The
+workflows use a deploy key of that repository only (with write access), stored
+as the secret `ASSETS_DEPLOY_KEY` of `dev`, `prod` and `prod-jobs`.
+
 ## Firebase (per project)
 
 - Auth: Google and Email/Password, one account per email, email enumeration
