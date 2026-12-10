@@ -8,8 +8,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { describeError } from './messages.ts';
 import { PanelContext, type Panel } from './panel.ts';
 import { href, useRoute } from './router.ts';
+import { Audit } from './screens/Audit.tsx';
+import { Catalog } from './screens/Catalog.tsx';
+import { NewCoffee } from './screens/NewCoffee.tsx';
 import { Queue } from './screens/Queue.tsx';
+import { Reports } from './screens/Reports.tsx';
 import { Review } from './screens/Review.tsx';
+import { RoasterPage, Roasters } from './screens/Roasters.tsx';
+import { System } from './screens/System.tsx';
+import { Users } from './screens/Users.tsx';
 import { Card, CodeForm, NotAdmin, ReauthDialog, SignIn } from './session.tsx';
 
 type State = { is: 'loading' } | { is: 'signedOut' } | { is: 'notAdmin' } | { is: 'code' } | { is: 'ready' } | { is: 'error'; message: string };
@@ -34,6 +41,8 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   const [state, setState] = useState<State>({ is: 'loading' });
   const [reauth, setReauth] = useState(false);
   const [notice, setNotice] = useState<string>();
+  // Known once the System screen was opened: opening the panel asks for nothing else.
+  const [lockdown, setLockdown] = useState(false);
   const queue = useRef<QueuePage | null>(null);
   const [page, id] = useRoute();
 
@@ -136,9 +145,14 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
           <Button onClick={signOut}>Sign out</Button>
         </div>
       </header>
+      {lockdown ? (
+        <p role="alert" className="bg-amber-400 px-4 py-1 text-center text-sm font-semibold">
+          LOCKDOWN is on: users cannot write.
+        </p>
+      ) : null}
       <main className="mx-auto flex max-w-6xl flex-col gap-3 p-4">
         {notice === undefined ? null : <Notice>{notice}</Notice>}
-        <Screen page={page} id={id} />
+        <Screen page={page} id={id} onLockdown={setLockdown} />
       </main>
       <ReauthDialog
         open={reauth}
@@ -154,9 +168,28 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   );
 }
 
-function Screen({ page, id }: { page: string; id: string | undefined }) {
-  if (page === 'queue') return <Queue />;
-  // A new coffee is a new screen: nothing of the one before stays.
-  if (page === 'coffee' && id !== undefined) return <Review key={id} id={id} />;
-  return <Notice>This screen is not built yet.</Notice>;
+function Screen({ page, id, onLockdown }: { page: string; id: string | undefined; onLockdown: (enabled: boolean) => void }) {
+  // A new coffee or roaster is a new screen: nothing of the one before stays.
+  switch (page) {
+    case 'queue':
+      return <Queue />;
+    case 'coffee':
+      return id === undefined ? <Queue /> : <Review key={id} id={id} />;
+    case 'catalog':
+      return <Catalog />;
+    case 'new':
+      return <NewCoffee />;
+    case 'roasters':
+      return id === undefined ? <Roasters /> : <RoasterPage key={id} id={id} />;
+    case 'users':
+      return <Users key={id} uid={id} />;
+    case 'reports':
+      return <Reports />;
+    case 'system':
+      return <System onLockdown={onLockdown} />;
+    case 'audit':
+      return <Audit />;
+    default:
+      return <Notice>There is no such screen.</Notice>;
+  }
 }
