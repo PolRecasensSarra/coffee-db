@@ -52,6 +52,16 @@ session. Removing a uid from `ADMIN_UIDS` takes effect at once.
 
 ## The page
 
-`panel/main.ts` is bundled by `pnpm build` (esbuild) into `public/app.js`.
-For now it only signs in with Google, shows the User UID, asks for the code
-and says whether you are the admin. The real panel is block 12.
+A React single page (hash routes) built by Vite from `panel/` into `public/`
+(only build output, not in git). Everything is bundled: no CDNs, fonts or
+analytics, and nothing inline, so the strict CSP holds. API and Firebase
+calls go through `packages/data`; shared components live in `packages/ui`.
+
+- Sign in (Google, or email and password), the 6-digit code, and signing in
+  again before destructive actions. The top bar shows the environment (`prod`
+  in red).
+- Queue: pending coffees with their possible duplicates; approve up to 50.
+
+One request per action and no polling. Run it locally with `pnpm --filter
+@coffee-db/admin dev` (port 8789); its screens are tested in jsdom with a
+fake API (`vitest.panel.config.ts`).

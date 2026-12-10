@@ -3,28 +3,41 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild panel/main.ts --bundle --format=esm --minify --target=es2022 --legal-comments=none --outfile=public/app.js",
+    "build": "vite build",
     "dev": "pnpm build && wrangler dev --port 8789 --persist-to ../../.wrangler/state",
     "check:deploy": "wrangler deploy --dry-run --env dev --outdir ../../dist/admin-dev && wrangler deploy --dry-run --env prod --outdir ../../dist/admin-prod",
-    "test": "vitest run && vitest run --config vitest.node.config.ts",
+    "test": "vitest run && vitest run --config vitest.node.config.ts && vitest run --config vitest.panel.config.ts --coverage",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.panel.json"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "~1.10.3",
     "@cloudflare/workers-types": "~5.20261203.1",
+    "@tailwindcss/vite": "~4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.1",
     "@types/node": "^26.6.11",
-    "esbuild": "^0.28.2",
-    "firebase": "^13.4.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "~6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "~31.0.1",
     "jsonc-parser": "^3.3.1",
+    "tailwindcss": "~4.3.5",
     "typescript": "~6.0.3",
+    "vite": "~8.4.1",
     "vitest": "^5.1.2",
     "wrangler": "~4.171.0"
   },
   "dependencies": {
     "@coffee-db/auth": "workspace:*",
     "@coffee-db/core-ts": "workspace:*",
+    "@coffee-db/data": "workspace:*",
     "@coffee-db/db": "workspace:*",
+    "@coffee-db/ui": "workspace:*",
     "hono": "^4.13.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   }
 }

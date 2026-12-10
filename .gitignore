@@ -12,7 +12,7 @@ ui-debug.log*
 .DS_Store
 
 # Built by apps/admin (pnpm build)
-apps/admin/public/app.js
+apps/admin/public/
 
 # Test coverage reports
 coverage/

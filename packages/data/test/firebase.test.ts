@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAuth } from '../src/firebase.ts';
+import { createAuth, loadConfig } from '../src/firebase.ts';
 
 const sdk = vi.hoisted(() => ({
   auth: { currentUser: null as unknown },
@@ -97,5 +97,17 @@ describe('createAuth', () => {
     expect(sdk.reauthenticateWithCredential).toHaveBeenCalledWith(current, { email: 'a@example.test', password: 'test-password' });
     await auth.reauthenticate();
     expect(sdk.reauthenticateWithCredential).toHaveBeenLastCalledWith(current, { email: 'a@example.test', password: '' });
+  });
+});
+
+describe('loadConfig', () => {
+  it('reads /config.json', async () => {
+    const fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify(config))));
+    vi.stubGlobal('fetch', fetch);
+    expect(await loadConfig()).toEqual(config);
+    expect(fetch).toHaveBeenCalledWith('/config.json');
+    fetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+    await expect(loadConfig()).rejects.toThrow('500');
+    vi.unstubAllGlobals();
   });
 });
