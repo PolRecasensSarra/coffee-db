@@ -33,17 +33,22 @@ describe('apps/api wrangler.jsonc', () => {
     ]);
   });
 
-  it.each(['dev', 'prod'] as const)('%s has the 10-minute cron and only internal-ping as OIDC caller', (name) => {
+  it.each(['dev', 'prod'] as const)('%s has the 10-minute cron, the workflows that may call, and starts nothing yet', (name) => {
     const section = config.env[name];
     expect(section.triggers?.crons).toEqual(['*/10 * * * *']);
-    expect(section.vars.GITHUB_OIDC_WORKFLOWS).toBe('internal-ping.yml');
+    expect(section.vars.GITHUB_OIDC_WORKFLOWS).toBe('internal-ping.yml,publish.yml,daily.yml,lockdown.yml');
+    // The workflows arrive in the next changes: until then the cron starts none.
+    expect(section.vars.CRON_JOBS).toBe('');
+    expect(section.vars.NOTIFY_EVENTS).toBe('false');
+    expect(section.vars.PUBLISH_MIN_INTERVAL_MIN).toBe('15');
+    expect(section.vars.CF_ACCOUNT_ID).toMatch(/^[0-9a-f]{32}$/);
     expect(section.vars.GITHUB_REPOSITORY).toBe('PolRecasensSarra/coffee-db');
     expect(section.vars.FIREBASE_PROJECT_ID).toBe(`remembrew-${name}`);
   });
 
   it('never puts a secret in the config', () => {
     for (const section of [config, config.env.dev, config.env.prod]) {
-      for (const secret of ['GITHUB_APP_PRIVATE_KEY', 'ADMIN_UIDS', 'UNSUBSCRIBE_SECRET']) {
+      for (const secret of ['GITHUB_APP_PRIVATE_KEY', 'ADMIN_UIDS', 'UNSUBSCRIBE_SECRET', 'CF_ANALYTICS_TOKEN']) {
         expect(Object.keys(section.vars)).not.toContain(secret);
       }
     }

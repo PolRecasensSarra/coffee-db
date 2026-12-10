@@ -2,7 +2,9 @@
 // Top level = local (`pnpm --filter @coffee-db/api dev`, local D1).
 // Deployed as coffee-db-api-dev and coffee-db-api-prod (`--env dev|prod`).
 // Secrets, set with `wrangler secret put --env …`, never here: ADMIN_UIDS,
-// GITHUB_APP_PRIVATE_KEY, UNSUBSCRIBE_SECRET (scripts/new-secret.mjs).
+// GITHUB_APP_PRIVATE_KEY, UNSUBSCRIBE_SECRET (scripts/new-secret.mjs),
+// CF_ANALYTICS_TOKEN (Account Analytics: Read, for the quota use).
+// Cron (block 7): CRON_JOBS is what it may start (`publish`, `daily`).
 // FIREBASE_API_KEY: the public web key (as in coffee-db-admin), to delete
 // the Auth account with the user's own token (DELETE /v1/me, block 5.5).
 // USER_LIMIT: bursts per uid (per IP on public routes), block 5.8; the real
@@ -37,10 +39,13 @@
       "vars": {
         "ENV": "dev",
         "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
-        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml,publish.yml,daily.yml,lockdown.yml",
         "GITHUB_APP_ID": "6105329",
         "GITHUB_APP_INSTALLATION_ID": "190201396",
-        "CRON_DISPATCH_WORKFLOW": "",
+        "CRON_JOBS": "",
+        "NOTIFY_EVENTS": "false",
+        "PUBLISH_MIN_INTERVAL_MIN": "15",
+        "CF_ACCOUNT_ID": "3e433a9afbd3fbda33662e4c12628fa5",
         "FIREBASE_PROJECT_ID": "remembrew-dev",
         "FIREBASE_PROJECT_NUMBER": "888389064916",
         "FIREBASE_API_KEY": "AIzaSyCv4vSdrYwpzc9_vLnziYFjbwYEajkzVOE",
@@ -60,10 +65,13 @@
       "vars": {
         "ENV": "prod",
         "GITHUB_REPOSITORY": "PolRecasensSarra/coffee-db",
-        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml",
+        "GITHUB_OIDC_WORKFLOWS": "internal-ping.yml,publish.yml,daily.yml,lockdown.yml",
         "GITHUB_APP_ID": "6105329",
         "GITHUB_APP_INSTALLATION_ID": "190201396",
-        "CRON_DISPATCH_WORKFLOW": "",
+        "CRON_JOBS": "",
+        "NOTIFY_EVENTS": "false",
+        "PUBLISH_MIN_INTERVAL_MIN": "15",
+        "CF_ACCOUNT_ID": "3e433a9afbd3fbda33662e4c12628fa5",
         "FIREBASE_PROJECT_ID": "remembrew-prod",
         "FIREBASE_PROJECT_NUMBER": "887961926994",
         "FIREBASE_API_KEY": "AIzaSyCNJkaTVNJi4Lbu59MRgts0omXWfO838NA",

@@ -49,7 +49,7 @@ pnpm emulators                         # Auth emulator :9099
 - Merge to `main` → `Deploy dev` (D1 migrations, then the three Workers).
 - Tag `api-v*` → API, panel and migrations to prod; tag `web-v*` → content
   to prod. Both wait for approval in the `prod` Environment.
-- `Smoke test` (manual or from the cron) checks `/v1/internal/ping` and
+- `Smoke test` (manual) checks `/v1/internal/ping` and
   `/data/ping.json` in an environment.
 
 ## License

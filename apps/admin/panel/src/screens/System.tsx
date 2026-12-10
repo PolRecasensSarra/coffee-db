@@ -11,8 +11,26 @@ const META = ['schema_version', 'catalog_version', 'last_change_at', 'last_publi
 
 export const lockedDown = (health: Health) => (health.settings.lockdown?.value as { enabled?: boolean } | undefined)?.enabled === true;
 
+/** The JSON the cron and the workflows write (block 7), in a few words; anything unexpected as it is. */
+function jsonText(key: string, value: string): string {
+  try {
+    const data = JSON.parse(value) as { lastRunAt?: number; finishedAt?: number; ok?: boolean; percent?: Record<string, number> };
+    if (key === 'cron' && data.lastRunAt !== undefined) return `ran ${date(data.lastRunAt)}`;
+    if (key.startsWith('job.') && data.finishedAt !== undefined) return `${data.ok === true ? '✓' : '✗'} ${date(data.finishedAt)}`;
+    if (key === 'health' && data.percent !== undefined) {
+      return Object.entries(data.percent)
+        .map(([metric, percent]) => `${metric} ${percent}%`)
+        .join(' · ');
+    }
+  } catch {
+    // Not JSON: shown as stored.
+  }
+  return value;
+}
+
 function metaText(key: string, value: string | undefined): string {
   if (value === undefined) return '—';
+  if (key === 'cron' || key === 'health' || key.startsWith('job.')) return jsonText(key, value);
   return key.endsWith('_at') && /^\d+$/.test(value) ? date(Number(value)) : value;
 }
 

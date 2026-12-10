@@ -1,7 +1,5 @@
-import { env } from 'cloudflare:workers';
 import { base64UrlDecode, base64UrlEncode } from '@coffee-db/auth';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { runCron } from '../src/cron.ts';
 import { GithubAppError, createAppJwt, dispatchWorkflow, privateKeyToPkcs8 } from '../src/github-app.ts';
 
 let pkcs8Pem: string;
@@ -138,42 +136,5 @@ describe('dispatchWorkflow', () => {
     [{ installationId: '1/../2' }],
   ])('validates its input %#', async (change) => {
     await expect(dispatchWorkflow({ ...config(), ...change, fetcher: fakeGithub().fetcher })).rejects.toThrow(GithubAppError);
-  });
-});
-
-describe('runCron', () => {
-  const cronEnv = (change: Record<string, string | undefined> = {}) =>
-    ({
-      ...env,
-      GITHUB_APP_ID: '12345',
-      GITHUB_APP_INSTALLATION_ID: '678',
-      GITHUB_APP_PRIVATE_KEY: pkcs1Pem,
-      CRON_DISPATCH_WORKFLOW: 'internal-ping.yml',
-      ...change,
-    }) as typeof env;
-
-  it('does nothing when no workflow is configured (no requests)', async () => {
-    const gh = fakeGithub();
-    expect(await runCron(cronEnv({ CRON_DISPATCH_WORKFLOW: '' }), { fetcher: gh.fetcher })).toBe('idle');
-    expect(await runCron(cronEnv({ CRON_DISPATCH_WORKFLOW: undefined }), { fetcher: gh.fetcher })).toBe('idle');
-    expect(gh.calls).toHaveLength(0);
-  });
-
-  it('dispatches the configured workflow with its environment', async () => {
-    const gh = fakeGithub();
-    expect(await runCron(cronEnv(), { fetcher: gh.fetcher })).toBe('dispatched');
-    expect(JSON.parse(gh.calls[1]?.init?.body as string)).toEqual({ ref: 'main', inputs: { environment: 'local' } });
-  });
-
-  it('reports a missing App configuration without calling GitHub', async () => {
-    const gh = fakeGithub();
-    expect(await runCron(cronEnv({ GITHUB_APP_PRIVATE_KEY: undefined }), { fetcher: gh.fetcher })).toBe('misconfigured');
-    expect(gh.calls).toHaveLength(0);
-  });
-
-  it('never throws, even if the network does', async () => {
-    const fetcher = () => Promise.reject(new Error('network down'));
-    expect(await runCron(cronEnv(), { fetcher })).toBe('failed');
-    expect(await runCron(cronEnv(), { fetcher: fakeGithub(500).fetcher })).toBe('failed');
   });
 });

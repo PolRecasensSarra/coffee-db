@@ -45,7 +45,8 @@ describe('budgets (10,000 coffees)', () => {
   it('stats and health do not count rows', async () => {
     await h.call('GET', '/v1/admin/stats');
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(20);
+    // A dozen keys of `meta` since block 7, each read by primary key.
     await h.call('GET', '/v1/admin/health');
-    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(20);
+    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(40);
   });
 });

@@ -73,6 +73,18 @@ describe('GET /v1/internal/changes', () => {
     expect(again).toMatchObject({ items: [], cursor });
   });
 
+  it('leaves out what changed at or after `until`', async () => {
+    const id = await coffeeFixture();
+    await sql('UPDATE coffees SET updated_at = ? WHERE id = ?', h.clock.now, id);
+    const ids = async (until: number) => {
+      const cursor = `${h.clock.now - 1}_00000000-0000-0000-0000-000000000000`;
+      const body = await ok<{ items: { id: string }[] }>(await as('publish.yml', 'GET', `/v1/internal/changes?kind=coffees&until=${until}&cursor=${cursor}`));
+      return body.items.map((item) => item.id);
+    };
+    expect(await ids(h.clock.now)).not.toContain(id);
+    expect(await ids(h.clock.now + 1)).toContain(id);
+  });
+
   it('roasters too', async () => {
     const body = await ok<{ items: { id: string }[] }>(await as('publish.yml', 'GET', '/v1/internal/changes?kind=roasters&limit=200'));
     expect(body.items.length).toBeGreaterThan(0);
@@ -95,6 +107,7 @@ describe('photos and publish/complete', () => {
     const body = {
       version: 7,
       startedAt: h.clock.now - 5,
+      until: h.clock.now - 60,
       cursor: { coffees: `${START}_${id}`, roasters: '' },
       slugs: [{ id, slug: 'fixture-coffee' }],
       photos: [{ id, side: 'front' }],
@@ -105,7 +118,10 @@ describe('photos and publish/complete', () => {
     expect(await row("SELECT value FROM meta WHERE key = 'catalog_version'")).toEqual({ value: '7' });
     expect(await row("SELECT key FROM settings WHERE key = 'publish_requested'")).toBeNull();
 
-    // A retry of the same publication changes nothing; an older one is refused.
+    expect(await row("SELECT value FROM meta WHERE key = 'last_publish_at'")).toEqual({ value: String(body.until) });
+    expect(await row("SELECT value FROM meta WHERE key = 'last_publish_run_at'")).toEqual({ value: String(h.clock.now) });
+
+    // The same version again writes the same and says so; an older one is refused.
     expect(await ok(await as('publish.yml', 'POST', '/v1/internal/publish/complete', body))).toEqual({ version: 7, repeated: true });
     expect((await as('publish.yml', 'POST', '/v1/internal/publish/complete', { ...body, version: 6 })).status).toBe(409);
   });
@@ -113,14 +129,14 @@ describe('photos and publish/complete', () => {
   it('a "Publish now" asked during the publication stays for the next one', async () => {
     await sql("INSERT INTO settings (key, value, updated_at) VALUES ('publish_requested', '1', ?) ON CONFLICT (key) DO UPDATE SET updated_at = excluded.updated_at", h.clock.now);
     const version = Number((await row<{ value: string }>("SELECT value FROM meta WHERE key = 'catalog_version'"))?.value ?? 0) + 1;
-    await ok(await as('publish.yml', 'POST', '/v1/internal/publish/complete', { version, startedAt: h.clock.now - 100, cursor: { coffees: '', roasters: '' }, slugs: [], photos: [] }));
+    await ok(await as('publish.yml', 'POST', '/v1/internal/publish/complete', { version, startedAt: h.clock.now - 100, until: 0, cursor: { coffees: '', roasters: '' }, slugs: [], photos: [] }));
     expect(await row("SELECT key FROM settings WHERE key = 'publish_requested'")).toEqual({ key: 'publish_requested' });
   });
 
   it.each([
     ['ids=not-an-id', 'GET', '/v1/internal/photos?ids=x', undefined],
     ['eleven ids', 'GET', `/v1/internal/photos?ids=${Array.from({ length: 11 }, () => '0199ffff-0000-7000-8000-000000000001').join(',')}`, undefined],
-    ['a bad slug', 'POST', '/v1/internal/publish/complete', { version: 99, startedAt: 0, cursor: { coffees: '', roasters: '' }, slugs: [{ id: '0199ffff-0000-7000-8000-000000000001', slug: 'Bad Slug!' }], photos: [] }],
+    ['a bad slug', 'POST', '/v1/internal/publish/complete', { version: 99, startedAt: 0, until: 0, cursor: { coffees: '', roasters: '' }, slugs: [{ id: '0199ffff-0000-7000-8000-000000000001', slug: 'Bad Slug!' }], photos: [] }],
   ])('400 for %s', async (_name, method, path, json) => {
     expect((await as('publish.yml', method, path, json)).status).toBe(400);
   });
@@ -202,5 +218,70 @@ describe('POST /v1/internal/lockdown', () => {
     expect(await row("SELECT value FROM settings WHERE key = 'lockdown'")).toEqual({ value: '{"enabled":true}' });
     await ok(await as('lockdown.yml', 'POST', '/v1/internal/lockdown', { enabled: false }));
     expect(await row("SELECT count(*) AS n FROM audit_log WHERE admin_uid = 'github:lockdown.yml'")).toEqual({ n: 2 });
+  });
+});
+
+describe('GET /v1/internal/state', () => {
+  it('says where the publication and the backups are', async () => {
+    await sql("DELETE FROM meta WHERE key IN ('catalog_version','publish_cursor','last_change_at','last_publish_at','backups_head')");
+    expect(await ok(await as('publish.yml', 'GET', '/v1/internal/state'))).toMatchObject({
+      catalogVersion: 0,
+      publishCursor: { coffees: '', roasters: '' },
+      lastChangeAt: null,
+      lastPublishAt: null,
+      backupsHead: null,
+    });
+    for (const [key, value] of [['catalog_version', '3'], ['publish_cursor', '{"coffees":"a","roasters":""}'], ['backups_head', 'abc'], ['last_change_at', '5'], ['last_publish_at', '4']]) {
+      await sql('INSERT INTO meta (key, value, updated_at) VALUES (?, ?, 1)', key, value);
+    }
+    const state = await ok<{ schemaVersion: number }>(await as('daily.yml', 'GET', '/v1/internal/state'));
+    expect(state).toMatchObject({ catalogVersion: 3, publishCursor: { coffees: 'a', roasters: '' }, lastChangeAt: 5, lastPublishAt: 4, backupsHead: 'abc' });
+    expect(state.schemaVersion).toBeGreaterThan(0);
+  });
+
+  it('refuses other workflows', async () => {
+    expect((await as('lockdown.yml', 'GET', '/v1/internal/state')).status).toBe(401);
+  });
+});
+
+describe('POST /v1/internal/jobs/report', () => {
+  const alertRows = async (code: string) => (await row<{ n: number }>('SELECT count(*) AS n FROM events WHERE type = ?', `alert.${code}`))?.n;
+
+  it('keeps how the job ended and raises each alert once a day', async () => {
+    const head = 'a'.repeat(40);
+    const body = { job: 'daily', startedAt: 10, ok: true, backupsHead: head, files: 3, counts: { 'catalog.coffees': 2 }, alerts: ['backup_history', 'signup_spike', 'signup_spike'] };
+    await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', body));
+    expect(JSON.parse((await row<{ value: string }>("SELECT value FROM meta WHERE key = 'job.daily'"))?.value ?? '{}')).toEqual({
+      startedAt: 10,
+      finishedAt: h.clock.now,
+      ok: true,
+      files: 3,
+      counts: { 'catalog.coffees': 2 },
+    });
+    expect(await row("SELECT value FROM meta WHERE key = 'backups_head'")).toEqual({ value: head });
+    await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', body));
+    expect(await alertRows('backup_history')).toBe(1);
+    expect(await alertRows('signup_spike')).toBe(1);
+    h.clock.now += 86_400_000;
+    await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', body));
+    expect(await alertRows('backup_history')).toBe(2);
+  });
+
+  it('only the daily backup moves backups_head', async () => {
+    await ok(await as('publish.yml', 'POST', '/v1/internal/jobs/report', { job: 'publish', startedAt: 1, ok: false, backupsHead: 'b'.repeat(40) }));
+    expect(await row('SELECT value FROM meta WHERE value = ?', 'b'.repeat(40))).toBeNull();
+  });
+
+  it.each([
+    [{ job: 'other', startedAt: 1, ok: true }],
+    [{ job: 'daily', startedAt: 1, ok: true, alerts: ['made_up'] }],
+    [{ job: 'daily', startedAt: 1, ok: true, backupsHead: 'main' }],
+    [{ job: 'daily', startedAt: 1, ok: true, extra: 1 }],
+  ])('400 for %j', async (body) => {
+    expect((await as('daily.yml', 'POST', '/v1/internal/jobs/report', body)).status).toBe(400);
+  });
+
+  it('refuses other workflows', async () => {
+    expect((await as('internal-ping.yml', 'POST', '/v1/internal/jobs/report', { job: 'daily', startedAt: 1, ok: true })).status).toBe(401);
   });
 });

@@ -2,8 +2,8 @@ name: Smoke test
 
 # Block 2 "done when": the API answers /v1/internal/ping with 200 to this
 # workflow's OIDC token and 401 without it, and the content Worker serves
-# /data/ping.json only with App Check. Started by hand or by the cron
-# through the GitHub App (input `environment`).
+# /data/ping.json only with App Check. Started by hand (input
+# `environment`).
 on:
   workflow_dispatch:
     inputs:

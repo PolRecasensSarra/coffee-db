@@ -89,10 +89,13 @@ const MATRIX: Record<RouteKey, Row> = {
   'POST /v1/internal/publish/complete': internal('POST', '/v1/internal/publish/complete', 'publish.yml', {
     version: 1,
     startedAt: 0,
+    until: 0,
     cursor: { coffees: '', roasters: '' },
     slugs: [],
     photos: [],
   }),
+  'GET /v1/internal/state': internal('GET', '/v1/internal/state', 'publish.yml'),
+  'POST /v1/internal/jobs/report': internal('POST', '/v1/internal/jobs/report', 'daily.yml', { job: 'daily', startedAt: 0, ok: true }),
   'GET /v1/internal/events': internal('GET', '/v1/internal/events', 'publish.yml'),
   'POST /v1/internal/events/ack': internal('POST', '/v1/internal/events/ack', 'publish.yml', { ids: ['0199ffff-0000-7000-8000-000000000001'] }),
   'GET /v1/internal/export': internal('GET', '/v1/internal/export?db=catalog&table=meta', 'daily.yml'),

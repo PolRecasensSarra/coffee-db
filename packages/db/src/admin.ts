@@ -22,8 +22,8 @@ export const ADMIN_QUERIES = {
   /** Counters by prefix, e.g. every `coffees.<status>`. Params: from, to (exclusive). */
   statsRange: 'SELECT key, value FROM stats WHERE key >= ? AND key < ? ORDER BY key LIMIT 50',
   /** Param: JSON array of keys. */
-  metaKeys: 'SELECT key, value, updated_at FROM meta WHERE key IN (SELECT value FROM json_each(?)) LIMIT 10',
-  settingKeys: 'SELECT key, value, updated_at FROM settings WHERE key IN (SELECT value FROM json_each(?)) LIMIT 10',
+  metaKeys: 'SELECT key, value, updated_at FROM meta WHERE key IN (SELECT value FROM json_each(?)) LIMIT 20',
+  settingKeys: 'SELECT key, value, updated_at FROM settings WHERE key IN (SELECT value FROM json_each(?)) LIMIT 20',
   reportById: 'SELECT * FROM reports WHERE id = ? LIMIT 1',
   /**
    * The audit log, newest first, paged by (created_at, id): a batch writes

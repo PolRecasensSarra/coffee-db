@@ -4,10 +4,10 @@
  * the rest of packages/db (placeholders, LIMIT, an index for every read).
  */
 export const INTERNAL_QUERIES = {
-  /** Publication: coffees changed after the cursor. Params: after updated_at, after id, limit. */
-  changedCoffees: 'SELECT * FROM coffees WHERE (updated_at, id) > (?, ?) ORDER BY updated_at, id LIMIT ?',
-  /** Params: after updated_at, after id, limit. */
-  changedRoasters: 'SELECT * FROM roasters WHERE (updated_at, id) > (?, ?) ORDER BY updated_at, id LIMIT ?',
+  /** Publication: coffees changed after the cursor. Params: after updated_at, after id, until (excluded), limit. */
+  changedCoffees: 'SELECT * FROM coffees WHERE (updated_at, id) > (?, ?) AND updated_at < ? ORDER BY updated_at, id LIMIT ?',
+  /** Params: after updated_at, after id, until (excluded), limit. */
+  changedRoasters: 'SELECT * FROM roasters WHERE (updated_at, id) > (?, ?) AND updated_at < ? ORDER BY updated_at, id LIMIT ?',
   /** The parts of a page of coffees. Param: JSON array of ids (≤ 200). */
   originsOf: 'SELECT * FROM coffee_origins WHERE coffee_id IN (SELECT value FROM json_each(?)) ORDER BY coffee_id, position LIMIT 2000',
   packagesOf: 'SELECT * FROM coffee_packages WHERE coffee_id IN (SELECT value FROM json_each(?)) ORDER BY coffee_id, position LIMIT 2000',

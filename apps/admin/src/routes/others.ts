@@ -195,7 +195,21 @@ export async function getStats(c: AdminCtx, deps: AdminDeps) {
   });
 }
 
-const META_KEYS = ['schema_version', 'last_change_at', 'last_publish_at', 'catalog_version'];
+const META_KEYS = [
+  'schema_version',
+  'last_change_at',
+  'last_publish_at',
+  'catalog_version',
+  // Block 7: the cron and the workflows.
+  'cron',
+  'health',
+  'alerts',
+  'backups_head',
+  'last_publish_run_at',
+  'job.publish',
+  'job.rebuild',
+  'job.daily',
+];
 const SETTING_KEYS = ['lockdown', 'publish_requested'];
 
 /** GET /v1/admin/health: schema, last change, last publication, lockdown. */
