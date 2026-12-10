@@ -1,0 +1,237 @@
+/** Roasters, users, reports and the panel's system routes (block 5.6). */
+import { roasterNameKey, uuidV7Schema } from '@coffee-db/core-ts';
+import { ADMIN_QUERIES, ADMIN_WRITES, CATALOG_QUERIES, CATALOG_WRITES, STAT_KEYS, utcDayKey } from '@coffee-db/db';
+import { z } from 'zod';
+import type { AdminDeps } from '../handler.ts';
+import { AdminError, badRequest, conflict, idParam, ifMatch, notFound, readJson, readQuery, type AdminCtx } from '../http.ts';
+import { guarded, tail, timeCursor, view, write } from './common.ts';
+
+interface RoasterRow extends Record<string, unknown> {
+  id: string;
+  name: string;
+  status: string;
+  merged_into: string | null;
+  coffee_count: number;
+  updated_at: number;
+}
+
+// ---------------------------------------------------------------- roasters
+
+const roasterSearch = z.strictObject({ q: z.string().min(1).max(120), limit: z.coerce.number().int().min(1).max(50).optional() });
+
+/** GET /v1/admin/roasters?q=: roasters whose name starts like this. */
+export async function listRoasters(c: AdminCtx) {
+  const query = readQuery(c, roasterSearch);
+  const prefix = roasterNameKey(query.q);
+  if (prefix === '') throw badRequest(['q']);
+  const rows = await c.get('db').all<Record<string, unknown>>({
+    sql: CATALOG_QUERIES.similarRoasters,
+    params: [prefix, `${prefix}￿`, query.limit ?? 20],
+  });
+  return c.json({ items: rows.map((r) => view(r)) });
+}
+
+/** GET /v1/admin/roasters/{id}. */
+export async function getRoaster(c: AdminCtx) {
+  const row = await c.get('db').first<RoasterRow>({ sql: CATALOG_QUERIES.roasterById, params: [idParam(c)] });
+  if (row === null) throw notFound();
+  return c.json(view(row));
+}
+
+const roasterSchema = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  countryCode: z.string().regex(/^[A-Z]{2}$/).nullable().optional(),
+  website: z.url({ protocol: /^https$/ }).max(500).nullable().optional(),
+});
+
+/** PUT /v1/admin/roasters/{id}: name, country and website (If-Match). */
+export async function editRoaster(c: AdminCtx, deps: AdminDeps) {
+  const id = idParam(c);
+  const expected = ifMatch(c);
+  const body = await readJson(c, roasterSchema);
+  const nameKey = roasterNameKey(body.name);
+  if (nameKey === '') throw badRequest(['name']);
+  const now = deps.nowMs();
+  await write(c, [
+    ...guarded({ sql: ADMIN_WRITES.updateRoaster, params: [id, body.name, nameKey, body.countryCode ?? null, body.website ?? null, now, expected] }),
+    ...tail(c, now, { audits: [{ action: 'roaster_edit', roaster: id, after: body }], catalogChanged: true }),
+  ]);
+  return c.json({ id, updatedAt: now });
+}
+
+const roasterMergeSchema = z.strictObject({ into: uuidV7Schema });
+
+/**
+ * POST /v1/admin/roasters/{id}/merge (If-Match): this roaster becomes
+ * `merged` into another; all its coffees move there (their dedupe keys too:
+ * a coffee that already exists there stops it with 409).
+ */
+export async function mergeRoaster(c: AdminCtx, deps: AdminDeps) {
+  const id = idParam(c);
+  const expected = ifMatch(c);
+  const { into } = await readJson(c, roasterMergeSchema);
+  if (into === id) throw badRequest(['into']);
+  const [sources, targets] = (await c.get('db').batch([
+    { sql: CATALOG_QUERIES.roasterById, params: [id] },
+    { sql: CATALOG_QUERIES.roasterById, params: [into] },
+  ])) as unknown as [RoasterRow[], RoasterRow[]];
+  const source = sources[0];
+  const target = targets[0];
+  if (source === undefined) throw notFound();
+  if (target === undefined) throw badRequest(['into']);
+  if (source.status === 'merged' || target.status === 'merged') throw new AdminError(409, 'wrong_status');
+  if (source.updated_at !== expected) throw conflict({ updatedAt: source.updated_at });
+  const now = deps.nowMs();
+  await write(c, [
+    ...guarded({ sql: ADMIN_WRITES.mergeRoaster, params: [id, into, now, expected] }),
+    { sql: ADMIN_WRITES.moveRoasterCoffees, params: [id, into, now] },
+    { sql: ADMIN_WRITES.repointMergedRoasters, params: [id, into, now] },
+    { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [into, source.coffee_count, now] },
+    ...tail(c, now, {
+      audits: [{ action: 'roaster_merge', roaster: id, before: { status: source.status }, after: { into } }],
+      stats: { [STAT_KEYS.roastersPending]: source.status === 'pending' ? -1 : 0 },
+      catalogChanged: true,
+    }),
+  ]);
+  return c.json({ id, status: 'merged', mergedInto: into, updatedAt: now });
+}
+
+// ---------------------------------------------------------------- users
+
+function uidParam(c: AdminCtx): string {
+  const uid = c.req.param('uid') ?? '';
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw notFound();
+  return uid;
+}
+
+/** GET /v1/admin/users/{uid}: their counters (no email: it lives in Auth). */
+export async function getUser(c: AdminCtx) {
+  const row = await c.get('db').first<Record<string, unknown>>({ sql: CATALOG_QUERIES.userByUid, params: [uidParam(c)] });
+  if (row === null) throw notFound();
+  return c.json(view(row));
+}
+
+/** POST /v1/admin/users/{uid}/ban · unban. */
+export function setBanned(banned: boolean) {
+  return async (c: AdminCtx, deps: AdminDeps) => {
+    const uid = uidParam(c);
+    const now = deps.nowMs();
+    await write(c, [
+      { sql: ADMIN_WRITES.setBanned, params: [uid, banned ? 1 : 0, now] },
+      ...tail(c, now, { audits: [{ action: banned ? 'user_ban' : 'user_unban', after: { uid } }] }),
+    ]);
+    return c.json({ uid, banned });
+  };
+}
+
+// ---------------------------------------------------------------- reports
+
+const auditSchema = z.strictObject({ cursor: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
+const pageSchema = z.strictObject({ cursor: z.string().max(20).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
+
+/** GET /v1/admin/reports: open reports, oldest first. */
+export async function listReports(c: AdminCtx) {
+  const query = readQuery(c, pageSchema);
+  const limit = query.limit ?? 20;
+  const rows = await c.get('db').all<{ created_at: number } & Record<string, unknown>>({
+    sql: CATALOG_QUERIES.openReports,
+    params: [timeCursor(query.cursor, 0), limit],
+  });
+  const last = rows.at(-1);
+  // `created_at >= cursor`: the next page starts 1 ms after the last row.
+  return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : String(last.created_at + 1), more: rows.length === limit });
+}
+
+/** POST /v1/admin/reports/{id}/resolve. */
+export async function resolveReport(c: AdminCtx, deps: AdminDeps) {
+  const id = idParam(c);
+  const now = deps.nowMs();
+  const report = await c.get('db').first<{ coffee_id: string; status: string }>({ sql: ADMIN_QUERIES.reportById, params: [id] });
+  if (report === null) throw notFound();
+  if (report.status !== 'open') throw new AdminError(409, 'wrong_status', { status: report.status });
+  await write(c, [
+    ...guarded({ sql: ADMIN_WRITES.resolveReport, params: [id] }),
+    ...tail(c, now, {
+      audits: [{ action: 'report_resolve', coffee: report.coffee_id, after: { report: id } }],
+      stats: { [STAT_KEYS.reportsOpen]: -1 },
+    }),
+  ]);
+  return c.json({ id, status: 'resolved' });
+}
+
+// ---------------------------------------------------------------- system
+
+/** GET /v1/admin/stats: the counters, read by key (Principle 1, rule 8). */
+export async function getStats(c: AdminCtx, deps: AdminDeps) {
+  const today = STAT_KEYS.submissionsOn(utcDayKey(deps.nowMs()));
+  const [coffees, roasters, reports, submissions] = (await c.get('db').batch([
+    { sql: ADMIN_QUERIES.statsRange, params: ['coffees.', 'coffees/'] },
+    { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.roastersPending] },
+    { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.reportsOpen] },
+    { sql: CATALOG_QUERIES.stat, params: [today] },
+  ])) as unknown as [{ key: string; value: number }[], { value: number }[], { value: number }[], { value: number }[]];
+  return c.json({
+    coffees: Object.fromEntries(coffees.map((row) => [row.key.slice('coffees.'.length), row.value])),
+    roastersPending: roasters[0]?.value ?? 0,
+    reportsOpen: reports[0]?.value ?? 0,
+    submissionsToday: submissions[0]?.value ?? 0,
+  });
+}
+
+const META_KEYS = ['schema_version', 'last_change_at', 'last_publish_at', 'catalog_version'];
+const SETTING_KEYS = ['lockdown', 'publish_requested'];
+
+/** GET /v1/admin/health: schema, last change, last publication, lockdown. */
+export async function getHealth(c: AdminCtx, deps: AdminDeps) {
+  const [meta, settings] = (await c.get('db').batch([
+    { sql: ADMIN_QUERIES.metaKeys, params: [JSON.stringify(META_KEYS)] },
+    { sql: ADMIN_QUERIES.settingKeys, params: [JSON.stringify(SETTING_KEYS)] },
+  ])) as unknown as [{ key: string; value: string; updated_at: number }[], { key: string; value: string; updated_at: number }[]];
+  return c.json({
+    env: c.env.ENV,
+    now: deps.nowMs(),
+    meta: Object.fromEntries(meta.map((row) => [row.key, { value: row.value, updatedAt: row.updated_at }])),
+    settings: Object.fromEntries(settings.map((row) => [row.key, { value: JSON.parse(row.value) as unknown, updatedAt: row.updated_at }])),
+  });
+}
+
+/** GET /v1/admin/audit: what the admins did, newest first. */
+export async function listAudit(c: AdminCtx) {
+  const query = readQuery(c, auditSchema);
+  const limit = query.limit ?? 50;
+  let before: [number, string] = [Number.MAX_SAFE_INTEGER, ''];
+  if (query.cursor !== undefined && query.cursor !== '') {
+    const match = /^(\d{1,15})_([0-9a-f-]{36})$/.exec(query.cursor);
+    if (match === null) throw badRequest(['cursor']);
+    before = [Number(match[1]), match[2] as string];
+  }
+  const rows = await c.get('db').all<{ created_at: number; id: string } & Record<string, unknown>>({
+    sql: ADMIN_QUERIES.auditPage,
+    params: [before[0], before[1], limit],
+  });
+  const last = rows.at(-1);
+  return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.created_at}_${last.id}`, more: rows.length === limit });
+}
+
+const lockdownSchema = z.strictObject({ enabled: z.boolean() });
+
+/** POST /v1/admin/lockdown: user writes stop within 30 s (each API instance caches it). */
+export async function setLockdown(c: AdminCtx, deps: AdminDeps) {
+  const { enabled } = await readJson(c, lockdownSchema);
+  const now = deps.nowMs();
+  await write(c, [
+    { sql: CATALOG_WRITES.putSetting, params: ['lockdown', JSON.stringify({ enabled }), now] },
+    ...tail(c, now, { audits: [{ action: enabled ? 'lockdown_on' : 'lockdown_off', after: { enabled } }] }),
+  ]);
+  return c.json({ lockdown: enabled });
+}
+
+/** POST /v1/admin/publish: "Publish now", picked up by the next cron (block 7). */
+export async function requestPublish(c: AdminCtx, deps: AdminDeps) {
+  const now = deps.nowMs();
+  await write(c, [
+    { sql: CATALOG_WRITES.putSetting, params: ['publish_requested', JSON.stringify(now), now] },
+    ...tail(c, now, { audits: [{ action: 'publish_request' }] }),
+  ]);
+  return c.json({ requestedAt: now });
+}

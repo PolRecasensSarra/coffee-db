@@ -1,0 +1,347 @@
+/** Coffees in the admin API (block 5.6), against a real local D1. */
+import { coffeeNameKey } from '@coffee-db/core-ts';
+import { seedEan } from '@coffee-db/db/testing';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ADMIN, coffeeBody, coffeeFixture, harness, roasterFixture, row, rows, sql, stat, webp, type Harness } from './helpers.ts';
+
+/** Valid EAN-13 codes (check digit right), different from the other test files. */
+const ean = (i: number) => seedEan(900_000 + i);
+
+let h: Harness;
+
+beforeAll(async () => {
+  h = await harness();
+});
+
+beforeEach(() => {
+  h.clock.now += 1000;
+});
+
+async function json<T = Record<string, unknown>>(res: Response, status: number): Promise<T> {
+  expect(res.status, await res.clone().text()).toBe(status);
+  return (await res.json()) as T;
+}
+
+async function auditsFor(coffee: string): Promise<{ action: string; admin_uid: string }[]> {
+  return rows('SELECT action, admin_uid FROM audit_log WHERE coffee_id = ? ORDER BY created_at, id', coffee);
+}
+
+describe('GET /v1/admin/queue', () => {
+  it('lists pending coffees oldest first, pages them, and shows the counters', async () => {
+    await sql("INSERT INTO stats (key, value, updated_at) VALUES ('coffees.pending', 7, 1) ON CONFLICT (key) DO UPDATE SET value = 7");
+    const roaster = await roasterFixture({ name: 'Queue Roasters' });
+    const a = await coffeeFixture({ roaster });
+    const b = await coffeeFixture({ roaster });
+    await coffeeFixture({ roaster, status: 'approved' });
+    const all: string[] = [];
+    let cursor = '';
+    for (let page = 0; page < 50; page++) {
+      const body = await json<{ items: { id: string; roasterName: string }[]; cursor: string; more: boolean; counts: Record<string, number> }>(
+        await h.call('GET', `/v1/admin/queue?limit=2${cursor === '' ? '' : `&cursor=${cursor}`}`),
+        200,
+      );
+      expect(body.counts.pending).toBe(7);
+      all.push(...body.items.map((item) => item.id));
+      if (!body.more) break;
+      cursor = body.cursor;
+    }
+    expect(all.indexOf(a.id)).toBeLessThan(all.indexOf(b.id));
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('refuses a bad cursor', async () => {
+    expect((await h.call('GET', '/v1/admin/queue?cursor=nope')).status).toBe(400);
+  });
+});
+
+describe('GET /v1/admin/coffees', () => {
+  it('searches by name prefix in any state, without accents', async () => {
+    const roaster = await roasterFixture();
+    const { id } = await coffeeFixture({ roaster, name: 'zebra cafe uno', status: 'rejected' });
+    const body = await json<{ items: { id: string }[] }>(await h.call('GET', '/v1/admin/coffees?status=rejected&q=Zébra'), 200);
+    expect(body.items.map((item) => item.id)).toContain(id);
+  });
+
+  it('lists a state newest change first, paged', async () => {
+    const first = await coffeeFixture({ status: 'deleted' });
+    const second = await coffeeFixture({ status: 'deleted' });
+    const page1 = await json<{ items: { id: string }[]; cursor: string; more: boolean }>(await h.call('GET', '/v1/admin/coffees?status=deleted&limit=1'), 200);
+    expect(page1.items[0]?.id).toBe(second.id);
+    const page2 = await json<{ items: { id: string }[] }>(await h.call('GET', `/v1/admin/coffees?status=deleted&limit=1&cursor=${page1.cursor}`), 200);
+    expect(page2.items[0]?.id).toBe(first.id);
+  });
+
+  it.each(['status=nope', '', 'status=pending&extra=1', 'status=pending&status=approved'])('refuses ?%s', async (query) => {
+    expect((await h.call('GET', `/v1/admin/coffees?${query}`)).status).toBe(400);
+  });
+});
+
+describe('GET /v1/admin/coffees/{id}', () => {
+  it('gives the whole card and recomputes similar coffees', async () => {
+    const roaster = await roasterFixture();
+    const one = await coffeeFixture({ roaster, name: 'guji natural lot 7', barcode: '4006381333931' });
+    const twin = await coffeeFixture({ roaster, name: 'guji natural lot 8', status: 'approved' });
+    await coffeeFixture({ roaster, name: 'something else entirely', process: 'washed', status: 'approved' });
+    const body = await json<{ coffee: { id: string; hasFrontPhoto: boolean }; origins: unknown[]; packages: unknown[]; barcodes: string[]; roaster: { id: string }; similar: { id: string; reason: string }[] }>(
+      await h.call('GET', `/v1/admin/coffees/${one.id}`),
+      200,
+    );
+    expect(body.coffee.id).toBe(one.id);
+    expect(body.coffee.hasFrontPhoto).toBe(false);
+    expect(body.origins).toHaveLength(1);
+    expect(body.packages).toHaveLength(1);
+    expect(body.barcodes).toEqual(['4006381333931']);
+    expect(body.roaster.id).toBe(roaster);
+    expect(body.similar.map((s) => s.id)).toContain(twin.id);
+    expect(body.similar.map((s) => s.id)).not.toContain(one.id);
+  });
+
+  it('404 for an unknown or malformed id', async () => {
+    expect((await h.call('GET', '/v1/admin/coffees/0199ffff-0000-7000-8000-000000000000')).status).toBe(404);
+    expect((await h.call('GET', "/v1/admin/coffees/1' OR '1'='1")).status).toBe(404);
+  });
+});
+
+describe('POST /v1/admin/coffees', () => {
+  it('creates an approved coffee with a new approved roaster, audit and event, and is idempotent', async () => {
+    const before = await stat('coffees.approved');
+    const body = coffeeBody({ roaster: { name: 'Brand New Roasters' }, packages: [{ weightG: 250, form: 'wholeBean', barcode: ean(0) }] });
+    const created = await json<{ id: string; status: string }>(await h.call('POST', '/v1/admin/coffees', { json: body }), 201);
+    expect(created.status).toBe('approved');
+    const coffee = await row<{ status: string; created_via: string; created_by: string | null; reviewed_by: string; roaster_id: string }>(
+      'SELECT status, created_via, created_by, reviewed_by, roaster_id FROM coffees WHERE id = ?',
+      body.id,
+    );
+    expect(coffee).toMatchObject({ status: 'approved', created_via: 'admin', created_by: null, reviewed_by: ADMIN });
+    expect(await row('SELECT status, coffee_count FROM roasters WHERE id = ?', coffee?.roaster_id)).toEqual({ status: 'approved', coffee_count: 1 });
+    expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(0))).toEqual({ coffee_id: body.id });
+    expect(await auditsFor(String(body.id))).toEqual([{ action: 'coffee_create', admin_uid: ADMIN }]);
+    expect(await row('SELECT type FROM events WHERE coffee_id = ?', body.id)).toEqual({ type: 'coffee_created' });
+    expect(await stat('coffees.approved')).toBe(before + 1);
+    expect(await row("SELECT value FROM meta WHERE key = 'last_change_at'")).toEqual({ value: String(h.clock.now) });
+
+    expect((await h.call('POST', '/v1/admin/coffees', { json: body })).status).toBe(200);
+    expect(await stat('coffees.approved')).toBe(before + 1);
+  });
+
+  it('409 for a taken barcode, a twin, or an id of a user coffee', async () => {
+    const roaster = await roasterFixture({ name: 'Twin Roasters' });
+    const user = await coffeeFixture({ roaster, barcode: ean(1), name: 'twin coffee', status: 'approved' });
+    const taken = await h.call('POST', '/v1/admin/coffees', {
+      json: coffeeBody({ packages: [{ form: 'wholeBean', barcode: ean(1) }] }),
+    });
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ error: 'duplicate', existing: { id: user.id } });
+    // The same name key as an existing active coffee of the same roaster.
+    const key = coffeeNameKey('Sidamo Bright', 'Twin Roasters');
+    await sql('UPDATE coffees SET name_key = ?, dedupe_key = ? WHERE id = ?', key, `${roaster}|${key}`, user.id);
+    const twin = await h.call('POST', '/v1/admin/coffees', { json: coffeeBody({ roaster: { id: roaster }, name: 'Sidamo Bright' }) });
+    expect(twin.status).toBe(409);
+    expect((await h.call('POST', '/v1/admin/coffees', { json: coffeeBody({ id: user.id }) })).status).toBe(409);
+  });
+
+  it.each([
+    ['an unknown field', { status: 'approved' }],
+    ['no name', { name: '' }],
+    ['an unknown roaster id', { roaster: { id: '0199ffff-0000-7000-8000-00000000abcd' } }],
+  ])('400 for %s', async (_name, change) => {
+    expect((await h.call('POST', '/v1/admin/coffees', { json: coffeeBody(change) })).status).toBe(400);
+  });
+});
+
+describe('PUT /v1/admin/coffees/{id}', () => {
+  it('replaces every field and part with If-Match, and audits the before', async () => {
+    const coffee = await coffeeFixture({ status: 'approved', barcode: ean(2) });
+    const body = coffeeBody({
+      id: coffee.id,
+      name: 'Edited name',
+      roaster: { id: coffee.roaster },
+      origins: [{ countryCode: 'CO' }, { countryCode: 'BR' }],
+      packages: [{ form: 'ground', barcode: ean(3) }],
+    });
+    const res = await json<{ updatedAt: number }>(await h.call('PUT', `/v1/admin/coffees/${coffee.id}`, { json: body, ifMatch: coffee.updatedAt }), 200);
+    expect(res.updatedAt).toBe(h.clock.now);
+    expect(await row('SELECT name, updated_at FROM coffees WHERE id = ?', coffee.id)).toEqual({ name: 'Edited name', updated_at: h.clock.now });
+    expect(await rows('SELECT country_code FROM coffee_origins WHERE coffee_id = ? ORDER BY position', coffee.id)).toEqual([{ country_code: 'CO' }, { country_code: 'BR' }]);
+    expect(await rows('SELECT barcode FROM barcodes WHERE coffee_id = ?', coffee.id)).toEqual([{ barcode: ean(3) }]);
+    const audit = await row<{ before: string }>("SELECT before FROM audit_log WHERE coffee_id = ? AND action = 'coffee_edit'", coffee.id);
+    expect(JSON.parse(String(audit?.before))).toMatchObject({ id: coffee.id, status: 'approved' });
+  });
+
+  it('needs If-Match (428) and refuses a stale one (409, nothing changes)', async () => {
+    const coffee = await coffeeFixture({ status: 'approved' });
+    const body = coffeeBody({ id: coffee.id, name: 'Nope', roaster: { id: coffee.roaster } });
+    expect((await h.call('PUT', `/v1/admin/coffees/${coffee.id}`, { json: body })).status).toBe(428);
+    const stale = await h.call('PUT', `/v1/admin/coffees/${coffee.id}`, { json: body, ifMatch: coffee.updatedAt - 1 });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: 'conflict', updatedAt: coffee.updatedAt });
+    expect(await row('SELECT name FROM coffees WHERE id = ?', coffee.id)).not.toEqual({ name: 'Nope' });
+  });
+
+  it('two edits of the same version: the second one loses, and nothing of it is written', async () => {
+    const coffee = await coffeeFixture({ status: 'approved' });
+    const edit = (name: string) => h.call('PUT', `/v1/admin/coffees/${coffee.id}`, { json: coffeeBody({ id: coffee.id, name, roaster: { id: coffee.roaster } }), ifMatch: coffee.updatedAt });
+    expect((await edit('First')).status).toBe(200);
+    h.clock.now += 1;
+    expect((await edit('Second')).status).toBe(409);
+    expect(await row('SELECT name FROM coffees WHERE id = ?', coffee.id)).toEqual({ name: 'First' });
+    expect((await auditsFor(coffee.id)).filter((a) => a.action === 'coffee_edit')).toHaveLength(1);
+  });
+
+  it('refuses a body for another id and a merged coffee', async () => {
+    const coffee = await coffeeFixture({ status: 'approved' });
+    expect((await h.call('PUT', `/v1/admin/coffees/${coffee.id}`, { json: coffeeBody(), ifMatch: coffee.updatedAt })).status).toBe(400);
+  });
+});
+
+describe('state changes', () => {
+  it('approve: approves its pending roaster, moves the counters, audits and tells the author', async () => {
+    const roaster = await roasterFixture({ status: 'pending' });
+    const coffee = await coffeeFixture({ roaster, author: 'approve-author' });
+    const [pending, approved, roasters] = [await stat('coffees.pending'), await stat('coffees.approved'), await stat('roasters.pending')];
+    await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/approve`, { ifMatch: coffee.updatedAt }), 200);
+    expect(await row('SELECT status, reviewed_by FROM coffees WHERE id = ?', coffee.id)).toEqual({ status: 'approved', reviewed_by: ADMIN });
+    expect(await row('SELECT status FROM roasters WHERE id = ?', roaster)).toEqual({ status: 'approved' });
+    expect(await row("SELECT pending_count, approved_count FROM users WHERE uid = 'approve-author'")).toEqual({ pending_count: 0, approved_count: 1 });
+    expect(await stat('coffees.pending')).toBe(Math.max(pending - 1, 0));
+    expect(await stat('coffees.approved')).toBe(approved + 1);
+    expect(await stat('roasters.pending')).toBe(Math.max(roasters - 1, 0));
+    expect(await row('SELECT type, uid FROM events WHERE coffee_id = ?', coffee.id)).toEqual({ type: 'coffee_approved', uid: 'approve-author' });
+    expect(await auditsFor(coffee.id)).toEqual([{ action: 'coffee_approve', admin_uid: ADMIN }]);
+  });
+
+  it('reject frees the barcodes', async () => {
+    const coffee = await coffeeFixture({ barcode: ean(4) });
+    await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/reject`, { ifMatch: coffee.updatedAt }), 200);
+    expect(await row('SELECT barcode FROM barcodes WHERE barcode = ?', ean(4))).toBeNull();
+  });
+
+  it('restore puts a rejected coffee back with its codes, unless someone took them', async () => {
+    const coffee = await coffeeFixture({ barcode: ean(5) });
+    await h.call('POST', `/v1/admin/coffees/${coffee.id}/reject`, { ifMatch: coffee.updatedAt });
+    const after = (await row<{ updated_at: number }>('SELECT updated_at FROM coffees WHERE id = ?', coffee.id))?.updated_at as number;
+    h.clock.now += 1;
+    await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/restore`, { ifMatch: after }), 200);
+    expect(await row('SELECT status FROM coffees WHERE id = ?', coffee.id)).toEqual({ status: 'approved' });
+    expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(5))).toEqual({ coffee_id: coffee.id });
+  });
+
+  it('only from the right state (409), and 404 for an unknown coffee', async () => {
+    const approved = await coffeeFixture({ status: 'approved' });
+    const res = await h.call('POST', `/v1/admin/coffees/${approved.id}/approve`, { ifMatch: approved.updatedAt });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'wrong_status' });
+    expect((await h.call('POST', '/v1/admin/coffees/0199ffff-0000-7000-8000-00000000dead/approve', { ifMatch: 1 })).status).toBe(404);
+    expect((await h.call('POST', `/v1/admin/coffees/${approved.id}/delete`)).status).toBe(428);
+  });
+
+  it('delete of a pending coffee frees a place of its author', async () => {
+    const coffee = await coffeeFixture({ author: 'delete-author' });
+    await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/delete`, { ifMatch: coffee.updatedAt }), 200);
+    expect(await row("SELECT pending_count FROM users WHERE uid = 'delete-author'")).toEqual({ pending_count: 0 });
+    expect(await row('SELECT status FROM coffees WHERE id = ?', coffee.id)).toEqual({ status: 'deleted' });
+  });
+});
+
+describe('POST /v1/admin/coffees/approve-batch', () => {
+  it('approves all, counting each author once per coffee', async () => {
+    const roaster = await roasterFixture({ status: 'pending' });
+    const items = [await coffeeFixture({ roaster, author: 'batch-a' }), await coffeeFixture({ roaster, author: 'batch-a' }), await coffeeFixture({ author: 'batch-b' })];
+    await json(await h.call('POST', '/v1/admin/coffees/approve-batch', { json: { ids: items.map((i) => i.id) } }), 200);
+    expect(await rows("SELECT DISTINCT status FROM coffees WHERE id IN (?, ?, ?)", ...items.map((i) => i.id))).toEqual([{ status: 'approved' }]);
+    expect(await row("SELECT pending_count, approved_count FROM users WHERE uid = 'batch-a'")).toEqual({ pending_count: 0, approved_count: 2 });
+    expect(await row('SELECT count(*) AS n FROM audit_log WHERE coffee_id IN (?, ?, ?)', ...items.map((i) => i.id))).toEqual({ n: 3 });
+    expect(h.lastLog().queries).toBeLessThanOrEqual(10);
+  });
+
+  it('all or nothing: one not pending stops every one', async () => {
+    const a = await coffeeFixture();
+    const b = await coffeeFixture({ status: 'approved' });
+    const res = await h.call('POST', '/v1/admin/coffees/approve-batch', { json: { ids: [a.id, b.id] } });
+    expect(res.status).toBe(409);
+    expect(await row('SELECT status FROM coffees WHERE id = ?', a.id)).toEqual({ status: 'pending' });
+  });
+
+  it.each([[{ ids: [] }], [{ ids: ['x'] }], [{ ids: Array.from({ length: 51 }, () => '0199ffff-0000-7000-8000-00000000dead') }]])('400 for %j', async (body) => {
+    expect((await h.call('POST', '/v1/admin/coffees/approve-batch', { json: body })).status).toBe(400);
+  });
+});
+
+describe('POST /v1/admin/coffees/{id}/merge (block 6.4)', () => {
+  it('merges field by field: the target gets the chosen fields and both codes, followers move', async () => {
+    const roaster = await roasterFixture();
+    const source = await coffeeFixture({ roaster, barcode: ean(6), author: 'merge-author' });
+    const target = await coffeeFixture({ roaster, status: 'approved', barcode: ean(7) });
+    const follower = await coffeeFixture({ roaster, status: 'approved' });
+    await sql("UPDATE coffees SET status = 'merged', merged_into = ? WHERE id = ?", source.id, follower.id);
+    const chosen = coffeeBody({
+      id: target.id,
+      name: 'The kept one',
+      roaster: { id: roaster },
+      packages: [{ form: 'wholeBean', barcode: ean(6) }, { form: 'ground', barcode: ean(7) }],
+    });
+    await json(
+      await h.call('POST', `/v1/admin/coffees/${source.id}/merge`, { ifMatch: source.updatedAt, json: { into: target.id, intoUpdatedAt: target.updatedAt, coffee: chosen } }),
+      200,
+    );
+    expect(await row('SELECT status, merged_into FROM coffees WHERE id = ?', source.id)).toEqual({ status: 'merged', merged_into: target.id });
+    expect(await row('SELECT name FROM coffees WHERE id = ?', target.id)).toEqual({ name: 'The kept one' });
+    expect(await rows('SELECT barcode FROM barcodes WHERE coffee_id = ? ORDER BY barcode', target.id)).toEqual([{ barcode: ean(6) }, { barcode: ean(7) }]);
+    expect(await row('SELECT merged_into FROM coffees WHERE id = ?', follower.id)).toEqual({ merged_into: target.id });
+    expect(await row("SELECT pending_count FROM users WHERE uid = 'merge-author'")).toEqual({ pending_count: 0 });
+    expect(await row('SELECT type FROM events WHERE coffee_id = ?', source.id)).toEqual({ type: 'coffee_merged' });
+  });
+
+  it('without fields, the target stays as it is and gets the codes', async () => {
+    const source = await coffeeFixture({ status: 'approved', barcode: ean(8) });
+    const target = await coffeeFixture({ status: 'approved' });
+    await json(await h.call('POST', `/v1/admin/coffees/${source.id}/merge`, { ifMatch: source.updatedAt, json: { into: target.id, intoUpdatedAt: target.updatedAt } }), 200);
+    expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(8))).toEqual({ coffee_id: target.id });
+  });
+
+  it('a stale target stops everything (409)', async () => {
+    const source = await coffeeFixture({ status: 'approved' });
+    const target = await coffeeFixture({ status: 'approved' });
+    const res = await h.call('POST', `/v1/admin/coffees/${source.id}/merge`, { ifMatch: source.updatedAt, json: { into: target.id, intoUpdatedAt: 1 } });
+    expect(res.status).toBe(409);
+    expect(await row('SELECT status FROM coffees WHERE id = ?', source.id)).toEqual({ status: 'approved' });
+  });
+
+  it('refuses itself, a merged target and an unknown target', async () => {
+    const source = await coffeeFixture({ status: 'approved' });
+    const merged = await coffeeFixture({ status: 'approved' });
+    await sql("UPDATE coffees SET status = 'merged', merged_into = ? WHERE id = ?", source.id, merged.id);
+    const call = (into: string, at: number) => h.call('POST', `/v1/admin/coffees/${source.id}/merge`, { ifMatch: source.updatedAt, json: { into, intoUpdatedAt: at } });
+    expect((await call(source.id, source.updatedAt)).status).toBe(400);
+    expect((await call(merged.id, merged.updatedAt)).status).toBe(409);
+    expect((await call('0199ffff-0000-7000-8000-00000000beef', 1)).status).toBe(400);
+  });
+});
+
+describe('photos', () => {
+  it('replaces a photo (If-Match) and shows it only to the admin', async () => {
+    const coffee = await coffeeFixture({ status: 'approved' });
+    const photo = webp(800, 600, 300);
+    await json(
+      await h.call('PUT', `/v1/admin/coffees/${coffee.id}/photos/front`, { body: photo, headers: { 'Content-Type': 'image/webp' }, ifMatch: coffee.updatedAt }),
+      200,
+    );
+    expect(await row('SELECT has_front_photo, has_back_photo FROM coffees WHERE id = ?', coffee.id)).toEqual({ has_front_photo: 1, has_back_photo: 0 });
+    const res = await h.call('GET', `/v1/admin/coffees/${coffee.id}/photos/front`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toBe('image/webp');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(photo);
+    expect((await h.call('GET', `/v1/admin/coffees/${coffee.id}/photos/back`)).status).toBe(404);
+    expect((await h.call('GET', `/v1/admin/coffees/${coffee.id}/photos/side`)).status).toBe(404);
+  });
+
+  it.each([
+    ['not a WebP', new Uint8Array([1, 2, 3, 4]), 'image/webp', 400],
+    ['too wide', webp(1300, 600), 'image/webp', 400],
+    ['too heavy', webp(800, 600, 130_000), 'image/webp', 413],
+    ['another type', webp(), 'image/png', 415],
+  ])('refuses %s', async (_name, body, type, status) => {
+    const coffee = await coffeeFixture({ status: 'approved' });
+    expect((await h.call('PUT', `/v1/admin/coffees/${coffee.id}/photos/back`, { body, headers: { 'Content-Type': type as string }, ifMatch: coffee.updatedAt })).status).toBe(status);
+  });
+});

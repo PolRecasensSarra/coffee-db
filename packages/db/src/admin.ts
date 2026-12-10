@@ -1,0 +1,153 @@
+/**
+ * What only coffee-db-admin runs (block 5.6). Same rules as the rest of
+ * packages/db: static text with placeholders, every read with a LIMIT and an
+ * index (EXPLAIN tests), every write in one batch with its audit row.
+ *
+ * Lists of ids go in as one JSON parameter (json_each), so approving 50
+ * coffees is still one statement per step.
+ */
+export const ADMIN_QUERIES = {
+  /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
+  pendingPage:
+    'SELECT c.id, c.name, c.created_by, c.created_at, c.updated_at, c.possible_duplicates, r.name AS roaster_name, ' +
+    "r.status AS roaster_status FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.status = 'pending' " +
+    'AND (c.created_at, c.id) > (?, ?) ORDER BY c.created_at, c.id LIMIT ?',
+  /** Up to 50 coffees by id, with their roaster's status. Param: JSON array of ids. */
+  coffeesByIds:
+    'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, r.status AS roaster_status ' +
+    'FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id IN (SELECT value FROM json_each(?)) LIMIT 50',
+  barcodesOfCoffee: 'SELECT barcode FROM barcodes WHERE coffee_id = ? ORDER BY barcode LIMIT 20',
+  /** Counters by prefix, e.g. every `coffees.<status>`. Params: from, to (exclusive). */
+  statsRange: 'SELECT key, value FROM stats WHERE key >= ? AND key < ? ORDER BY key LIMIT 50',
+  /** Param: JSON array of keys. */
+  metaKeys: 'SELECT key, value, updated_at FROM meta WHERE key IN (SELECT value FROM json_each(?)) LIMIT 10',
+  settingKeys: 'SELECT key, value, updated_at FROM settings WHERE key IN (SELECT value FROM json_each(?)) LIMIT 10',
+  reportById: 'SELECT * FROM reports WHERE id = ? LIMIT 1',
+  /**
+   * The audit log, newest first, paged by (created_at, id): a batch writes
+   * many rows in the same millisecond. Params: before created_at, before id, limit.
+   */
+  auditPage:
+    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
+    'WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
+  /** Search by name prefix in any state, paged by (name_key, id). Params: status, from, to, after key, after id, limit. */
+  coffeesByNamePrefix:
+    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE status = ? AND name_key >= ? AND name_key < ? ' +
+    'AND (name_key, id) > (?, ?) ORDER BY name_key, id LIMIT ?',
+  /** By state, newest change first, paged by (updated_at, id). Params: status, before updated_at, before id, limit. */
+  coffeesByStatus:
+    'SELECT id, name, status, updated_at FROM coffees WHERE status = ? AND (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?',
+} as const;
+
+export const ADMIN_WRITES = {
+  /**
+   * Stops the whole batch (and undoes it) unless the statement just before
+   * changed exactly ?1 rows: the optimistic lock of If-Match, or "all 50
+   * were still pending". Its error says `malformed JSON` (isAbortedByAssert).
+   */
+  assertChanges: "SELECT CASE WHEN changes() <> ?1 THEN json('conflict') END AS ok",
+  /**
+   * New status for one or many coffees, only from the allowed ones and, for
+   * one coffee, only if it is still the version the admin saw. Params: JSON
+   * ids, status, admin uid, now, JSON allowed statuses, expected updated_at or NULL.
+   */
+  setStatus:
+    'UPDATE coffees SET status = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 ' +
+    'WHERE id IN (SELECT value FROM json_each(?1)) AND status IN (SELECT value FROM json_each(?5)) AND (?6 IS NULL OR updated_at = ?6)',
+  /**
+   * Authors of pending coffees that leave the queue: that many fewer
+   * pending each, and as many more approved when approving. Params: JSON
+   * {"uid": count}, 1 when approving (0 otherwise).
+   */
+  releasePending:
+    'UPDATE users SET pending_count = max(pending_count - j.value, 0), approved_count = approved_count + ?2 * j.value ' +
+    'FROM json_each(?1) j WHERE users.uid = j.key',
+  /** Approving a coffee approves its pending roaster. Params: JSON ids, now. */
+  approveRoastersOf:
+    "UPDATE roasters SET status = 'approved', updated_at = ?2 WHERE status = 'pending' " +
+    'AND id IN (SELECT roaster_id FROM coffees WHERE id IN (SELECT value FROM json_each(?1)))',
+  /** Rejecting frees the barcodes. Param: JSON ids. */
+  deleteBarcodesOf: 'DELETE FROM barcodes WHERE coffee_id IN (SELECT value FROM json_each(?1))',
+  /** Restoring takes back the codes nobody took meanwhile. Params: coffee id, JSON codes. */
+  insertBarcodesIgnore: 'INSERT OR IGNORE INTO barcodes (barcode, coffee_id) SELECT j.value, ?1 FROM json_each(?2) j',
+  /**
+   * Counters up or down in one statement, never below zero (block 7
+   * recounts if they drift). Params: JSON {"key": delta}, now.
+   */
+  changeStats:
+    'INSERT INTO stats (key, value, updated_at) SELECT j.key, max(j.value, 0), ?2 FROM json_each(?1) j WHERE j.value <> 0 ' +
+    'ON CONFLICT (key) DO UPDATE SET value = max(stats.value + (SELECT k.value FROM json_each(?1) k WHERE k.key = excluded.key), 0), ' +
+    'updated_at = excluded.updated_at',
+  /** One notice per coffee for its author (outbox, plan 4.5). Params: JSON [{id, type, coffee}], now. */
+  insertEvents:
+    "INSERT INTO events (id, type, coffee_id, uid, created_at) SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.type'), " +
+    "c.id, c.created_by, ?2 FROM json_each(?1) j JOIN coffees c ON c.id = json_extract(j.value, '$.coffee')",
+  /** Audit rows (decision 19). Params: JSON [{id, action, coffee, roaster, before, after}], admin uid, now. */
+  insertAudits:
+    'INSERT INTO audit_log (id, admin_uid, action, coffee_id, roaster_id, before, after, created_at) ' +
+    "SELECT json_extract(j.value, '$.id'), ?2, json_extract(j.value, '$.action'), json_extract(j.value, '$.coffee'), " +
+    "json_extract(j.value, '$.roaster'), json_extract(j.value, '$.before'), json_extract(j.value, '$.after'), ?3 FROM json_each(?1) j",
+  /**
+   * A coffee made by the admin, already approved (block 5.6). Params: id,
+   * name, roaster_id, description, product_url, edition, limited_edition,
+   * discontinued, composition, importer, roast_level, best_for, species,
+   * arabica_percent, is_decaf, decaf_method, is_specialty, sca_score,
+   * roaster_notes, certifications, name_key, dedupe_key, admin uid, now.
+   */
+  insertApprovedCoffee:
+    'INSERT INTO coffees (id, name, roaster_id, description, product_url, edition, limited_edition, discontinued, composition, ' +
+    'importer, roast_level, best_for, species, arabica_percent, is_decaf, decaf_method, is_specialty, sca_score, roaster_notes, ' +
+    'certifications, name_key, dedupe_key, status, created_by, created_via, created_at, updated_at, reviewed_by, reviewed_at) ' +
+    'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ' +
+    "'approved', NULL, 'admin', ?24, ?24, ?23, ?24)",
+  /** Editing (If-Match). Params: id, the same 21 fields as insertApprovedCoffee (name … dedupe_key), now, expected updated_at. */
+  updateCoffee:
+    'UPDATE coffees SET name = ?2, roaster_id = ?3, description = ?4, product_url = ?5, edition = ?6, limited_edition = ?7, ' +
+    'discontinued = ?8, composition = ?9, importer = ?10, roast_level = ?11, best_for = ?12, species = ?13, arabica_percent = ?14, ' +
+    'is_decaf = ?15, decaf_method = ?16, is_specialty = ?17, sca_score = ?18, roaster_notes = ?19, certifications = ?20, ' +
+    'name_key = ?21, dedupe_key = ?22, updated_at = ?23 WHERE id = ?1 AND updated_at = ?24',
+  deleteOrigins: 'DELETE FROM coffee_origins WHERE coffee_id = ?1',
+  deletePackages: 'DELETE FROM coffee_packages WHERE coffee_id = ?1',
+  /** Params: coffee id, now, expected updated_at. */
+  touchCoffee: 'UPDATE coffees SET updated_at = ?2 WHERE id = ?1 AND updated_at = ?3',
+  /** Params: coffee id, into, admin uid, now, expected updated_at. */
+  mergeCoffee:
+    "UPDATE coffees SET status = 'merged', merged_into = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 " +
+    "WHERE id = ?1 AND updated_at = ?5 AND status IN ('pending', 'approved')",
+  /** Coffees merged into the one being merged now follow it (plan 4.9). Params: from, to, now. */
+  repointMergedCoffees: 'UPDATE coffees SET merged_into = ?2, updated_at = ?3 WHERE merged_into = ?1',
+  /** Params: from coffee, to coffee. */
+  moveBarcodes: 'UPDATE barcodes SET coffee_id = ?2 WHERE coffee_id = ?1',
+  /** Params: roaster id, delta, now. */
+  roasterCoffeeDelta: 'UPDATE roasters SET coffee_count = max(coffee_count + ?2, 0), updated_at = ?3 WHERE id = ?1',
+  /** Params: id, name, name_key, now. */
+  insertApprovedRoaster:
+    "INSERT INTO roasters (id, name, name_key, status, coffee_count, created_at, updated_at) VALUES (?1, ?2, ?3, 'approved', 0, ?4, ?4)",
+  /** Params: id, name, name_key, country_code, website, now, expected updated_at. */
+  updateRoaster:
+    'UPDATE roasters SET name = ?2, name_key = ?3, country_code = ?4, website = ?5, updated_at = ?6 ' +
+    "WHERE id = ?1 AND updated_at = ?7 AND status <> 'merged'",
+  /** Params: id, into, now, expected updated_at. */
+  mergeRoaster:
+    "UPDATE roasters SET status = 'merged', merged_into = ?2, coffee_count = 0, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4 AND status <> 'merged'",
+  /** Every coffee of a merged roaster moves (its dedupe key too). Params: from, to, now. */
+  moveRoasterCoffees: "UPDATE coffees SET roaster_id = ?2, dedupe_key = ?2 || '|' || name_key, updated_at = ?3 WHERE roaster_id = ?1",
+  /** Params: from, to, now. */
+  repointMergedRoasters: 'UPDATE roasters SET merged_into = ?2, updated_at = ?3 WHERE merged_into = ?1',
+  /** Params: uid, 0|1, now (the row may not exist yet). */
+  setBanned:
+    'INSERT INTO users (uid, created_at, banned) VALUES (?1, ?3, ?2) ON CONFLICT (uid) DO UPDATE SET banned = excluded.banned',
+  resolveReport: "UPDATE reports SET status = 'resolved' WHERE id = ?1 AND status = 'open'",
+  /** Params: coffee id, side, bytes. */
+  putPendingPhoto:
+    'INSERT INTO pending_photos (coffee_id, side, webp) VALUES (?1, ?2, ?3) ON CONFLICT (coffee_id, side) DO UPDATE SET webp = excluded.webp',
+  /** Params: coffee id, side, now, expected updated_at. */
+  markPhoto:
+    "UPDATE coffees SET has_front_photo = CASE WHEN ?2 = 'front' THEN 1 ELSE has_front_photo END, " +
+    "has_back_photo = CASE WHEN ?2 = 'back' THEN 1 ELSE has_back_photo END, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4",
+} as const;
+
+/** The batch stopped at an assertChanges: someone changed the row first (409). */
+export function isAbortedByAssert(error: unknown): boolean {
+  return error instanceof Error && /malformed JSON/i.test(error.message);
+}

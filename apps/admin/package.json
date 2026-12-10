@@ -6,10 +6,11 @@
     "build": "esbuild panel/main.ts --bundle --format=esm --minify --target=es2022 --legal-comments=none --outfile=public/app.js",
     "dev": "pnpm build && wrangler dev --port 8789 --persist-to ../../.wrangler/state",
     "check:deploy": "wrangler deploy --dry-run --env dev --outdir ../../dist/admin-dev && wrangler deploy --dry-run --env prod --outdir ../../dist/admin-prod",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.node.config.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.panel.json"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "~1.10.3",
     "@cloudflare/workers-types": "~5.20261203.1",
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
@@ -21,6 +22,9 @@
   },
   "dependencies": {
     "@coffee-db/auth": "workspace:*",
-    "hono": "^4.13.23"
+    "@coffee-db/core-ts": "workspace:*",
+    "@coffee-db/db": "workspace:*",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
   }
 }

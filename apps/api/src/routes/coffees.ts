@@ -2,18 +2,18 @@ import { isAdminUid } from '@coffee-db/auth';
 import {
   LIMITS,
   PHOTO_MAX_SIDE,
-  SIMILAR_NAME_THRESHOLD,
   coffeeNameKey,
   coffeeSubmissionSchema,
   componentsKey,
   dedupeKey,
+  findSimilar,
   isCatalogBarcode,
   newUuidV7,
   readWebpInfo,
   roasterNameKey,
-  trigramSimilarity,
   uuidV7Time,
   type CoffeeSubmission,
+  type Similar,
 } from '@coffee-db/core-ts';
 import { CATALOG_QUERIES, CATALOG_WRITES, STAT_KEYS, constraintOf, utcDayKey, type Query } from '@coffee-db/db';
 import { ApiError, forbidden, invalid } from '../errors.ts';
@@ -198,7 +198,7 @@ export async function postCoffee(c: Ctx, now: number) {
   }
 
   // Steps 4–5, second round trip: exact duplicate and similar ones of the same roaster.
-  const possible: { id: string; reason: 'name' | 'components'; dismissed: boolean }[] = [];
+  const possible: Similar[] = [];
   if (!roaster.isNew) {
     const [exact, candidates] = (await db.batch(
       [
@@ -210,19 +210,7 @@ export async function postCoffee(c: Ctx, now: number) {
     const twin = exact[0];
     if (twin !== undefined) throw duplicate(twin, 'This coffee already exists.');
 
-    const mine = componentsKey(coffee.origins);
-    const dismissed = new Set(coffee.dismissedDuplicates);
-    for (const candidate of candidates) {
-      const theirs = (candidate.components ?? '').split(',').filter((part) => part.length > 0).sort().join(',');
-      const reason =
-        trigramSimilarity(nameKey, candidate.name_key) >= SIMILAR_NAME_THRESHOLD
-          ? 'name'
-          : mine !== '' && mine === theirs
-            ? 'components'
-            : null;
-      if (reason !== null) possible.push({ id: candidate.id, reason, dismissed: dismissed.has(candidate.id) });
-      if (possible.length >= LIMITS.possibleDuplicates) break;
-    }
+    possible.push(...findSimilar(nameKey, componentsKey(coffee.origins), candidates, new Set(coffee.dismissedDuplicates), LIMITS.possibleDuplicates));
   }
 
   // Step 6: one batch.

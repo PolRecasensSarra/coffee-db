@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SIMILAR_NAME_THRESHOLD,
   coffeeNameKey,
+  findSimilar,
   componentsKey,
   dedupeKey,
   normalizeText,
@@ -52,5 +53,28 @@ describe('keys', () => {
     expect(a).toBe(b);
     expect(componentsKey([{ countryCode: 'ET' }])).toBe('ET:');
     expect(componentsKey([])).toBe('');
+  });
+});
+
+describe('findSimilar (block 6.2)', () => {
+  const candidates = [
+    { id: 'a', name_key: 'guji natural lot 7', components: 'ET:natural' },
+    { id: 'b', name_key: 'something else', components: 'CO:washed,BR:natural' },
+    { id: 'c', name_key: 'another name', components: 'ET:natural' },
+  ];
+
+  it('finds by name first, then by the same components, marking the dismissed ones', () => {
+    expect(findSimilar('guji natural lot 8', 'BR:natural,CO:washed', candidates, new Set(['b']), 10)).toEqual([
+      { id: 'a', reason: 'name', dismissed: false },
+      { id: 'b', reason: 'components', dismissed: true },
+    ]);
+  });
+
+  it('no components means no match by components', () => {
+    expect(findSimilar('zzz', '', [{ id: 'x', name_key: 'qqq', components: null }], new Set(), 10)).toEqual([]);
+  });
+
+  it('stops at the maximum', () => {
+    expect(findSimilar('guji natural lot 8', 'ET:natural', candidates, new Set(), 1)).toHaveLength(1);
   });
 });
