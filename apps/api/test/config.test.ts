@@ -49,6 +49,18 @@ describe('apps/api wrangler.jsonc', () => {
     }
   });
 
+  it.each(['dev', 'prod'] as const)('%s deletes Auth accounts with the same public web key as coffee-db-admin (block 5.5)', (name) => {
+    const admin = parse(readFileSync(`${import.meta.dirname}/../../admin/wrangler.jsonc`, 'utf8')) as { env: Record<string, Section> };
+    expect(config.env[name].vars.FIREBASE_API_KEY).toMatch(/^AIza[\w-]{35}$/);
+    expect(config.env[name].vars.FIREBASE_API_KEY).toBe(admin.env[name]?.vars.FIREBASE_API_KEY);
+    expect(config.env[name].vars.FIREBASE_AUTH_EMULATOR_HOST).toBeUndefined();
+  });
+
+  it('uses the Auth emulator locally, never a real key', () => {
+    expect(config.vars.FIREBASE_AUTH_EMULATOR_HOST).toBe('127.0.0.1:9099');
+    expect(config.vars.FIREBASE_API_KEY).toBeUndefined();
+  });
+
   it('limits bursts per uid in every environment, each with its own counter (block 5.8)', () => {
     const ids = [config, config.env.dev, config.env.prod].map((section) => {
       const limit = section.ratelimits?.find((r) => r.name === 'USER_LIMIT');

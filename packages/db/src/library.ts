@@ -1,0 +1,48 @@
+/**
+ * The personal-library D1 (`LIBRARY`, block 21.2). Only the owner's uid,
+ * taken from the token, ever reaches these statements; no admin or internal
+ * route reads them (Principle 3.4), except the encrypted export (block 7).
+ */
+export const LIBRARY_KINDS = ['coffee', 'purchase', 'equipment', 'recipe', 'wishlist', 'settings'] as const;
+export type LibraryKind = (typeof LIBRARY_KINDS)[number];
+
+/**
+ * Tombstones (deleted items) are kept this long, then block 7 purges the
+ * rows with `deleted_at < now - TOMBSTONE_MS`. A phone whose cursor is older
+ * than that may have missed a deletion, so it downloads everything again
+ * (full resync, block 21). Knowing this needs no query.
+ */
+export const TOMBSTONE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** Items per sync request, each way (block 21.4). */
+export const LIBRARY_PAGE = 500;
+
+export const LIBRARY_SQL = {
+  /**
+   * Upsert many items in one statement; last write wins per row (21.4).
+   * Every row gets a stamp above anything the user has (and at least the
+   * server's now), so later writes always sort after earlier ones.
+   * Params: uid, JSON array of {kind, id, data (object or null)}, now.
+   */
+  upsertItems:
+    'INSERT INTO items (uid, kind, id, data, updated_at, deleted_at) ' +
+    "SELECT ?1, json_extract(j.value, '$.kind'), json_extract(j.value, '$.id'), json_extract(j.value, '$.data'), " +
+    's.stamp, CASE WHEN json_extract(j.value, \'$.data\') IS NULL THEN s.stamp END ' +
+    // ORDER BY … LIMIT 1 reads 1 index row; max() would read them all.
+    'FROM json_each(?2) j, (SELECT max(?3, coalesce((SELECT updated_at FROM items WHERE uid = ?1 ORDER BY updated_at DESC LIMIT 1), 0) + 1) AS stamp) s ' +
+    'WHERE true ' +
+    'ON CONFLICT (uid, kind, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at ' +
+    'RETURNING updated_at',
+  /**
+   * Changes after the cursor (updated_at, kind, id), leaving out the keys
+   * this same request just wrote (the phone has them). Params: uid,
+   * cursor updated_at, cursor kind, cursor id, JSON array of "kind|id" just
+   * written, limit.
+   */
+  changesAfter:
+    'SELECT kind, id, data, updated_at, deleted_at FROM items WHERE uid = ?1 AND (updated_at, kind, id) > (?2, ?3, ?4) ' +
+    "AND (kind || '|' || id) NOT IN (SELECT value FROM json_each(?5)) ORDER BY updated_at, kind, id LIMIT ?6",
+  /** Deleting an account: up to 1,000 rows per statement until none is left (5.5). Params: uid. */
+  deleteSome:
+    'DELETE FROM items WHERE uid = ?1 AND (kind, id) IN (SELECT kind, id FROM items WHERE uid = ?1 LIMIT 1000)',
+} as const;

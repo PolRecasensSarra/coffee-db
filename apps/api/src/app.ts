@@ -12,9 +12,11 @@ import { ApiError, errorBody } from './errors.ts';
 import { newLockdownCache, type LockdownCache } from './lockdown.ts';
 import { pipeline, type AppEnv, type Ctx } from './pipeline.ts';
 import { ROUTES, routeKey, type RouteKey } from './routes.ts';
+import { deleteMe } from './routes/account.ts';
 import { getBarcode } from './routes/barcodes.ts';
 import { postCoffee } from './routes/coffees.ts';
 import { ping } from './routes/internal.ts';
+import { syncLibrary } from './routes/library.ts';
 import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
 import { postReport } from './routes/reports.ts';
 import { doUnsubscribe, showUnsubscribe } from './routes/unsubscribe.ts';
@@ -44,6 +46,13 @@ export interface Env {
   ADMIN_UIDS?: string | undefined;
   /** Secret (block 8): HMAC key of the one-click unsubscribe links, ≥ 32 characters. */
   UNSUBSCRIBE_SECRET?: string | undefined;
+  /**
+   * The web API key of the Firebase project (public, it ships in the app):
+   * deleting the Auth account with the user's own ID token (block 5.5).
+   */
+  FIREBASE_API_KEY?: string | undefined;
+  /** Local only: the Auth emulator, e.g. `127.0.0.1:9099`. */
+  FIREBASE_AUTH_EMULATOR_HOST?: string | undefined;
   /** Bursts per uid (or per IP on public routes), block 5.8. */
   USER_LIMIT: RateLimit;
 }
@@ -57,6 +66,8 @@ export interface ApiDeps extends CronDeps {
   /** One line per request, without personal data (block 5.2, step 7). */
   log(line: Record<string, unknown>): void;
   lockdown: LockdownCache;
+  /** Outgoing calls (Identity Toolkit). */
+  fetch: typeof fetch;
 }
 
 export function defaultDeps(): ApiDeps {
@@ -67,6 +78,7 @@ export function defaultDeps(): ApiDeps {
     now: () => Date.now(),
     log: (line) => console.log(JSON.stringify(line)),
     lockdown: newLockdownCache(),
+    fetch: (input, init) => fetch(input, init),
   };
 }
 
@@ -85,10 +97,12 @@ type RouteHandler = (c: Ctx, deps: ApiDeps) => Response | Promise<Response>;
 const HANDLERS: Record<RouteKey, RouteHandler> = {
   'GET /v1/me': (c, deps) => getMe(c, deps.now()),
   'PATCH /v1/me': (c, deps) => patchMe(c, deps.now()),
+  'DELETE /v1/me': (c, deps) => deleteMe(c, deps),
   'GET /v1/me/coffees': (c) => listMyCoffees(c),
   'GET /v1/barcodes/:ean': (c) => getBarcode(c),
   'POST /v1/coffees': (c, deps) => postCoffee(c, deps.now()),
   'POST /v1/reports': (c, deps) => postReport(c, deps.now()),
+  'POST /v1/library/sync': (c, deps) => syncLibrary(c, deps),
   'GET /v1/unsubscribe': (c, deps) => showUnsubscribe(c, deps),
   'POST /v1/unsubscribe': (c, deps) => doUnsubscribe(c, deps),
   'GET /v1/internal/ping': (c) => ping(c),
@@ -112,13 +126,14 @@ export function createApp(deps: ApiDeps) {
     const route = c.get('route');
     if (route !== undefined) {
       const usage = c.get('db').usage();
+      const library = c.get('library').usage();
       deps.log({
         route: routeKey(route),
         status: c.res.status,
         ms: deps.now() - c.get('startedAt'),
-        queries: usage.queries,
-        rowsRead: usage.rowsRead,
-        rowsWritten: usage.rowsWritten,
+        queries: usage.queries + library.queries,
+        rowsRead: usage.rowsRead + library.rowsRead,
+        rowsWritten: usage.rowsWritten + library.rowsWritten,
       });
     }
   });

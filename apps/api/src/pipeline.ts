@@ -24,6 +24,8 @@ export type AppEnv = {
     /** The Firebase app (App Check `sub`) the request came from; null locally. */
     appId: string | null;
     db: Db;
+    /** The personal-library D1 (block 21.2). */
+    library: Db;
     route: RouteDef;
     startedAt: number;
   };
@@ -113,6 +115,7 @@ export function pipeline(deps: ApiDeps, route: RouteDef): MiddlewareHandler<AppE
     c.set('token', null);
     c.set('appId', null);
     c.set('db', createDb(c.env.DB, { maxQueries: route.maxQueries }));
+    c.set('library', createDb(c.env.LIBRARY, { maxQueries: route.maxQueries }));
 
     if (route.level === 'internal') {
       await checkInternal(c, deps);
