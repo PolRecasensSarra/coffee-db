@@ -9,3 +9,6 @@ allowBuilds:
   # Wrangler and the Workers test runner: platform binary checks.
   esbuild: true
   workerd: true
+overrides:
+  # firebase pins a Firestore gRPC with a known advisory (GHSA-m9gg-hp2v-232j).
+  '@grpc/grpc-js@<1.13.6': '^1.13.6'

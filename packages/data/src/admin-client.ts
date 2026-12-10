@@ -1,0 +1,159 @@
+/**
+ * One typed function per admin route. One request per call (Principle 1):
+ * no polling and no retries, except once with a fresh token when the API
+ * says the token is no longer valid (nothing happened in that case).
+ */
+import type { CoffeeSubmissionInput } from '@coffee-db/core-ts';
+import { AdminApiError } from './errors.ts';
+import type {
+  AuditRow,
+  Changed,
+  CoffeeDetail,
+  CoffeeListItem,
+  CoffeeStatus,
+  Health,
+  Merged,
+  Page,
+  PhotoSide,
+  QueuePage,
+  Report,
+  Roaster,
+  RoasterListItem,
+  Saved,
+  Stats,
+  User,
+  Whoami,
+} from './types.ts';
+
+export interface AdminClientOptions {
+  /** The current ID token; `force` asks Firebase for a new one. */
+  getToken(force?: boolean): Promise<string>;
+  fetch?: typeof fetch;
+}
+
+interface RequestOptions {
+  query?: Record<string, string | number | undefined>;
+  json?: unknown;
+  photo?: Blob;
+  /** The version the panel read, sent as If-Match. */
+  updatedAt?: number;
+}
+
+export interface PageQuery {
+  cursor?: string | undefined;
+  limit?: number | undefined;
+}
+
+export interface RoasterFields {
+  name: string;
+  countryCode?: string | null;
+  website?: string | null;
+}
+
+export interface MergeRequest {
+  into: string;
+  intoUpdatedAt: number;
+  /** The coffee that stays, field by field; without it, it stays as it is. */
+  coffee?: CoffeeSubmissionInput;
+}
+
+const seg = encodeURIComponent;
+
+export function createAdminClient(options: AdminClientOptions) {
+  const doFetch: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
+
+  async function send(method: string, path: string, request: RequestOptions, token: string): Promise<Response> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+    let body: Blob | string | undefined;
+    if (request.json !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(request.json);
+    } else if (request.photo !== undefined) {
+      headers['Content-Type'] = 'image/webp';
+      body = request.photo;
+    }
+    if (request.updatedAt !== undefined) headers['If-Match'] = String(request.updatedAt);
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(request.query ?? {})) {
+      if (value !== undefined && value !== '') query.set(key, String(value));
+    }
+    const search = query.size === 0 ? '' : `?${query.toString()}`;
+    try {
+      return await doFetch(`${path}${search}`, {
+        method,
+        headers,
+        credentials: 'same-origin',
+        ...(body === undefined ? {} : { body }),
+      });
+    } catch {
+      throw new AdminApiError(0, 'network');
+    }
+  }
+
+  async function raw(method: string, path: string, request: RequestOptions = {}): Promise<Response> {
+    let response = await send(method, path, request, await options.getToken());
+    if (response.ok) return response;
+    let error = await AdminApiError.from(response);
+    if (error.status === 401 && error.code === 'unauthorized') {
+      response = await send(method, path, request, await options.getToken(true));
+      if (response.ok) return response;
+      error = await AdminApiError.from(response);
+    }
+    throw error;
+  }
+
+  async function call<T>(method: string, path: string, request?: RequestOptions): Promise<T> {
+    return (await (await raw(method, path, request)).json()) as T;
+  }
+
+  const coffee = (id: string) => `/v1/admin/coffees/${seg(id)}`;
+  const change = (id: string, what: 'approve' | 'reject' | 'delete' | 'restore', updatedAt: number) =>
+    call<Changed>('POST', `${coffee(id)}/${what}`, { updatedAt });
+  const page = (query: PageQuery) => ({ cursor: query.cursor, limit: query.limit });
+
+  return {
+    // Session
+    whoami: () => call<Whoami>('GET', '/v1/admin/whoami'),
+    startSession: (code: string) => call<{ ok: true }>('POST', '/v1/admin/session', { json: { code } }),
+    endSession: () => call<{ ok: true }>('DELETE', '/v1/admin/session'),
+    // Coffees
+    queue: (query: PageQuery = {}) => call<QueuePage>('GET', '/v1/admin/queue', { query: page(query) }),
+    searchCoffees: (query: PageQuery & { status: CoffeeStatus; q?: string }) =>
+      call<Page<CoffeeListItem>>('GET', '/v1/admin/coffees', { query: { status: query.status, q: query.q, ...page(query) } }),
+    getCoffee: (id: string) => call<CoffeeDetail>('GET', coffee(id)),
+    createCoffee: (body: CoffeeSubmissionInput) => call<Saved>('POST', '/v1/admin/coffees', { json: body }),
+    updateCoffee: (id: string, body: CoffeeSubmissionInput, updatedAt: number) =>
+      call<Saved>('PUT', coffee(id), { json: body, updatedAt }),
+    approve: (id: string, updatedAt: number) => change(id, 'approve', updatedAt),
+    reject: (id: string, updatedAt: number) => change(id, 'reject', updatedAt),
+    remove: (id: string, updatedAt: number) => change(id, 'delete', updatedAt),
+    restore: (id: string, updatedAt: number) => change(id, 'restore', updatedAt),
+    approveBatch: (ids: string[]) => call<Changed>('POST', '/v1/admin/coffees/approve-batch', { json: { ids } }),
+    mergeCoffee: (id: string, updatedAt: number, merge: MergeRequest) =>
+      call<Merged>('POST', `${coffee(id)}/merge`, { json: merge, updatedAt }),
+    getPhoto: async (id: string, side: PhotoSide) => (await raw('GET', `${coffee(id)}/photos/${side}`)).blob(),
+    putPhoto: (id: string, side: PhotoSide, photo: Blob, updatedAt: number) =>
+      call<{ id: string; side: PhotoSide; updatedAt: number }>('PUT', `${coffee(id)}/photos/${side}`, { photo, updatedAt }),
+    // Roasters
+    searchRoasters: (q: string) => call<{ items: RoasterListItem[] }>('GET', '/v1/admin/roasters', { query: { q } }),
+    getRoaster: (id: string) => call<Roaster>('GET', `/v1/admin/roasters/${seg(id)}`),
+    updateRoaster: (id: string, fields: RoasterFields, updatedAt: number) =>
+      call<{ id: string; updatedAt: number }>('PUT', `/v1/admin/roasters/${seg(id)}`, { json: fields, updatedAt }),
+    mergeRoaster: (id: string, into: string, updatedAt: number) =>
+      call<Merged>('POST', `/v1/admin/roasters/${seg(id)}/merge`, { json: { into }, updatedAt }),
+    // Users and reports
+    getUser: (uid: string) => call<User>('GET', `/v1/admin/users/${seg(uid)}`),
+    banUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/ban`),
+    unbanUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/unban`),
+    reports: (query: PageQuery = {}) => call<Page<Report>>('GET', '/v1/admin/reports', { query: page(query) }),
+    resolveReport: (id: string) => call<{ id: string; status: 'resolved' }>('POST', `/v1/admin/reports/${seg(id)}/resolve`),
+    // System
+    stats: () => call<Stats>('GET', '/v1/admin/stats'),
+    health: () => call<Health>('GET', '/v1/admin/health'),
+    setLockdown: (enabled: boolean) => call<{ lockdown: boolean }>('POST', '/v1/admin/lockdown', { json: { enabled } }),
+    publish: () => call<{ requestedAt: number }>('POST', '/v1/admin/publish'),
+    audit: (query: PageQuery = {}) => call<Page<AuditRow>>('GET', '/v1/admin/audit', { query: page(query) }),
+  };
+}
+
+export type AdminClient = ReturnType<typeof createAdminClient>;

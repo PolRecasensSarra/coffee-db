@@ -1,0 +1,197 @@
+/** Answers of `/v1/admin/*`, as `view()` returns the rows: camelCase, real booleans and lists. */
+import type { CoffeeStatus, PhotoSide, ReportReason, RoasterStatus } from '@coffee-db/core-ts';
+
+export type { CoffeeStatus, PhotoSide, ReportReason, RoasterStatus };
+
+export interface Whoami {
+  uid: string;
+  admin: boolean;
+  recentLogin: boolean;
+}
+
+export interface Page<T> {
+  items: T[];
+  cursor: string | null;
+  more: boolean;
+}
+
+export interface PossibleDuplicate {
+  id: string;
+  dismissed?: boolean;
+}
+
+export interface QueueItem {
+  id: string;
+  name: string;
+  createdBy: string | null;
+  createdAt: number;
+  updatedAt: number;
+  possibleDuplicates: PossibleDuplicate[];
+  roasterName: string;
+  roasterStatus: RoasterStatus;
+}
+
+export type CoffeeCounts = Partial<Record<CoffeeStatus, number>>;
+
+export interface QueuePage extends Page<QueueItem> {
+  counts: CoffeeCounts & { roastersPending: number; reportsOpen: number };
+  now: number;
+}
+
+export interface CoffeeListItem {
+  id: string;
+  name: string;
+  status: CoffeeStatus;
+  updatedAt: number;
+}
+
+export interface Coffee {
+  id: string;
+  name: string;
+  roasterId: string;
+  description: string | null;
+  productUrl: string | null;
+  hasFrontPhoto: boolean;
+  hasBackPhoto: boolean;
+  edition: string | null;
+  limitedEdition: boolean;
+  discontinued: boolean;
+  composition: string;
+  importer: string | null;
+  roastLevel: string | null;
+  bestFor: string[];
+  species: string | null;
+  arabicaPercent: number | null;
+  isDecaf: boolean;
+  decafMethod: string | null;
+  isSpecialty: boolean;
+  scaScore: number | null;
+  roasterNotes: string[];
+  certifications: string[];
+  status: CoffeeStatus;
+  createdBy: string | null;
+  createdVia: string;
+  createdAt: number;
+  updatedAt: number;
+  reviewedBy: string | null;
+  reviewedAt: number | null;
+  mergedInto: string | null;
+}
+
+export interface Origin {
+  position: number;
+  countryCode: string;
+  region: string | null;
+  producer: string | null;
+  washingStation: string | null;
+  altitudeMin: number | null;
+  altitudeMax: number | null;
+  varieties: string[];
+  harvest: string | null;
+  process: string | null;
+  processDetail: string | null;
+  percent: number | null;
+}
+
+export interface Package {
+  position: number;
+  weightG: number | null;
+  form: string;
+  barcode: string | null;
+}
+
+export interface Roaster {
+  id: string;
+  name: string;
+  countryCode: string | null;
+  website: string | null;
+  status: RoasterStatus;
+  mergedInto: string | null;
+  coffeeCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status'>;
+
+export interface SimilarCoffee {
+  id: string;
+  reason: 'name' | 'components';
+  dismissed: boolean;
+  name: string;
+  status: CoffeeStatus;
+}
+
+export interface CoffeeDetail {
+  coffee: Coffee;
+  origins: Origin[];
+  packages: Package[];
+  barcodes: string[];
+  roaster: Roaster | null;
+  similar: SimilarCoffee[];
+}
+
+export interface Saved {
+  id: string;
+  status: CoffeeStatus;
+  updatedAt: number;
+}
+
+export interface Changed {
+  ids: string[];
+  status: CoffeeStatus;
+  updatedAt: number;
+  /** Only on restore: codes another coffee took meanwhile. */
+  barcodesTaken?: string[];
+}
+
+export interface Merged {
+  id: string;
+  status: 'merged';
+  mergedInto: string;
+  updatedAt: number;
+}
+
+export interface User {
+  uid: string;
+  createdAt: number;
+  pendingCount: number;
+  approvedCount: number;
+  dayCount: number;
+  lastSubmitAt: number | null;
+  banned: boolean;
+}
+
+export interface Report {
+  id: string;
+  coffeeId: string;
+  reason: ReportReason;
+  text: string | null;
+  createdAt: number;
+}
+
+export interface Stats {
+  coffees: CoffeeCounts;
+  roastersPending: number;
+  reportsOpen: number;
+  submissionsToday: number;
+}
+
+export interface Health {
+  env: string;
+  now: number;
+  /** Whatever the database has: show unknown keys, "—" for missing ones. */
+  meta: Record<string, { value: string; updatedAt: number }>;
+  settings: Record<string, { value: unknown; updatedAt: number }>;
+}
+
+export interface AuditRow {
+  id: string;
+  adminUid: string;
+  action: string;
+  coffeeId: string | null;
+  roasterId: string | null;
+  before: unknown;
+  after: unknown;
+  createdAt: number;
+}

@@ -13,3 +13,6 @@ ui-debug.log*
 
 # Built by apps/admin (pnpm build)
 apps/admin/public/app.js
+
+# Test coverage reports
+coverage/
