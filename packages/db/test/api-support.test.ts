@@ -1,0 +1,174 @@
+/**
+ * What block 5 added to packages/db: per-route query maximum, one retry of
+ * idempotent work on transient failures, constraint detection, the writes
+ * registry (no table scan either) and the 10,000-coffee seed.
+ */
+import { applyD1Migrations } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  CATALOG_QUERIES,
+  CATALOG_WRITES,
+  QueryBudgetError,
+  STAT_KEYS,
+  TransientDbError,
+  constraintOf,
+  createDb,
+  isTransientError,
+  utcDayKey,
+} from '../src/index.ts';
+import { seedCatalog, seedCoffeeId, seedEan, seedId } from '../src/testing.ts';
+
+beforeAll(async () => {
+  await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
+});
+
+/** A D1 stand-in that fails the first `failures` calls with `message`. */
+function flaky(message: string, failures = 1) {
+  let calls = 0;
+  const fail = () => {
+    calls += 1;
+    if (calls <= failures) throw new Error(message);
+  };
+  const d1 = {
+    prepare: (sql: string) => {
+      const statement = env.DB.prepare(sql);
+      const all = statement.all.bind(statement);
+      Object.defineProperty(statement, 'all', {
+        value: async () => {
+          fail();
+          return all();
+        },
+      });
+      return statement;
+    },
+    batch: async (statements: D1PreparedStatement[]) => {
+      fail();
+      return env.DB.batch(statements);
+    },
+  } as unknown as D1Database;
+  return { d1, calls: () => calls };
+}
+
+describe('per-route query maximum', () => {
+  it('fails beyond the route maximum and never allows more than 50', async () => {
+    const db = createDb(env.DB, { maxQueries: 2 });
+    await db.first({ sql: 'SELECT 1 LIMIT 1' });
+    await db.first({ sql: 'SELECT 1 LIMIT 1' });
+    await expect(db.first({ sql: 'SELECT 1 LIMIT 1' })).rejects.toBeInstanceOf(QueryBudgetError);
+    const capped = createDb(env.DB, { maxQueries: 500 });
+    await capped.batch(Array.from({ length: 50 }, () => ({ sql: 'SELECT 1' })));
+    await expect(capped.first({ sql: 'SELECT 1 LIMIT 1' })).rejects.toBeInstanceOf(QueryBudgetError);
+  });
+
+  it('returns the rows of each batch statement (RETURNING)', async () => {
+    const db = createDb(env.DB);
+    const [first, second] = await db.batch<{ key: string }>([
+      { sql: "INSERT INTO meta (key, value, updated_at) VALUES ('ret-a', '1', 1) RETURNING key" },
+      { sql: "SELECT key FROM meta WHERE key = 'ret-a' LIMIT 1" },
+    ]);
+    expect(first).toEqual([{ key: 'ret-a' }]);
+    expect(second).toEqual([{ key: 'ret-a' }]);
+  });
+});
+
+describe('transient failures (block 5, "Casuísticas")', () => {
+  it('retries a read once', async () => {
+    const { d1, calls } = flaky('D1_ERROR: Network connection lost.');
+    const row = await createDb(d1).first<{ one: number }>({ sql: 'SELECT 1 AS one LIMIT 1' });
+    expect(row).toEqual({ one: 1 });
+    expect(calls()).toBe(2);
+  });
+
+  it('gives up after the second failure with TransientDbError', async () => {
+    const { d1 } = flaky('D1_ERROR: Network connection lost.', 2);
+    await expect(createDb(d1).first({ sql: 'SELECT 1 LIMIT 1' })).rejects.toBeInstanceOf(TransientDbError);
+  });
+
+  it('retries a batch only when it is idempotent', async () => {
+    const once = flaky('D1 DB is overloaded. Too many requests queued.');
+    await expect(createDb(once.d1).batch([{ sql: 'SELECT 1' }])).rejects.toBeInstanceOf(TransientDbError);
+    expect(once.calls()).toBe(1);
+    const again = flaky('D1 DB is overloaded. Too many requests queued.');
+    await expect(createDb(again.d1).batch([{ sql: 'SELECT 1' }], { idempotent: true })).resolves.toHaveLength(1);
+    expect(again.calls()).toBe(2);
+  });
+
+  it('never retries a constraint or a syntax error', async () => {
+    const { d1, calls } = flaky('D1_ERROR: UNIQUE constraint failed: barcodes.barcode: SQLITE_CONSTRAINT');
+    await expect(createDb(d1).batch([{ sql: 'SELECT 1' }], { idempotent: true })).rejects.toThrow(/UNIQUE/);
+    expect(calls()).toBe(1);
+    expect(isTransientError(new Error('near "SELEC": syntax error'))).toBe(false);
+    expect(isTransientError('not an error')).toBe(false);
+  });
+});
+
+describe('constraintOf', () => {
+  it('names the rule D1 enforced', async () => {
+    const error = await env.DB.prepare("INSERT INTO meta (key, value, updated_at) VALUES ('database', 'x', 1)").run().catch((e: unknown) => e);
+    expect(constraintOf(error)).toEqual({ kind: 'unique', detail: expect.stringContaining('meta.key') });
+    const check = await env.DB.prepare("INSERT INTO stats (key, value, updated_at) VALUES ('k', -1, 1)").run().catch((e: unknown) => e);
+    expect(constraintOf(check)?.kind).toBe('check');
+    expect(constraintOf(new Error('FOREIGN KEY constraint failed'))?.kind).toBe('foreignKey');
+    expect(constraintOf(new Error('nothing'))).toBeNull();
+    expect(constraintOf(42)).toBeNull();
+  });
+});
+
+describe('CATALOG_WRITES', () => {
+  it.each(Object.entries(CATALOG_WRITES))('%s never scans a table', async (_name, sql) => {
+    const params = Array.from({ length: Math.max((sql.match(/\?(?!\d)/g) ?? []).length, 4) }, () => 'x');
+    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params.slice(0, countParams(sql))).all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join('\n')).not.toMatch(/\bSCAN\b/);
+  });
+
+  it('bumpStat adds and never goes below zero', async () => {
+    const db = createDb(env.DB);
+    await db.batch([{ sql: CATALOG_WRITES.bumpStat, params: ['test.counter', 2, 1] }]);
+    await db.batch([{ sql: CATALOG_WRITES.bumpStat, params: ['test.counter', 3, 2] }]);
+    expect(await db.first({ sql: CATALOG_QUERIES.stat, params: ['test.counter'] })).toEqual({ key: 'test.counter', value: 5 });
+    await expect(db.batch([{ sql: CATALOG_WRITES.bumpStat, params: ['test.counter', -6, 3] }])).rejects.toThrow(/CHECK/);
+    await db.batch([{ sql: CATALOG_WRITES.bumpStat, params: ['test.new', -1, 3] }]);
+    expect(await db.first({ sql: CATALOG_QUERIES.stat, params: ['test.new'] })).toEqual({ key: 'test.new', value: 0 });
+  });
+
+  it('createUser returns the row, also when it already exists', async () => {
+    const db = createDb(env.DB);
+    const first = await db.first<{ uid: string; notify_by_email: number }>({ sql: CATALOG_WRITES.createUser, params: ['w-user', 10] });
+    const second = await db.first<{ uid: string; created_at: number }>({ sql: CATALOG_WRITES.createUser, params: ['w-user', 20] });
+    expect(first).toMatchObject({ uid: 'w-user', notify_by_email: 1 });
+    expect(second).toMatchObject({ uid: 'w-user', created_at: 10 });
+  });
+});
+
+/** Highest parameter number: `?NNN` counts as its number, each bare `?` as the next one. */
+function countParams(sql: string): number {
+  let next = 0;
+  let max = 0;
+  for (const match of sql.matchAll(/\?(\d+)?/g)) {
+    const n = match[1] === undefined ? ++next : Number(match[1]);
+    next = Math.max(next, n);
+    max = Math.max(max, n);
+  }
+  return max;
+}
+
+describe('stats keys', () => {
+  it('are stable strings', () => {
+    expect(STAT_KEYS.coffees('pending')).toBe('coffees.pending');
+    expect(STAT_KEYS.reportsOpen).toBe('reports.open');
+    expect(STAT_KEYS.submissionsOn(20_000)).toBe('submissions.20000');
+    expect(utcDayKey(86_400_000 * 3 + 5)).toBe(3);
+  });
+});
+
+describe('seed for the budget tests', () => {
+  it('builds valid ids and barcodes that the schema accepts', async () => {
+    expect(seedId(2, 255)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(seedEan(0)).toMatch(/^40\d{11}$/);
+    const result = await seedCatalog(env.DB, { coffees: 30, roasters: 3, users: 2 });
+    expect(result).toEqual({ coffees: 30, roasters: 3, users: 2 });
+    const row = await env.DB.prepare('SELECT status FROM coffees WHERE id = ?').bind(seedCoffeeId(10)).first();
+    expect(row).toEqual({ status: 'pending' });
+  });
+});

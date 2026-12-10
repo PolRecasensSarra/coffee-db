@@ -5,9 +5,13 @@
  * goes here first, with its index in a migration.
  */
 export const CATALOG_QUERIES = {
-  /** My submissions changed since the cursor (author / app). */
+  /**
+   * My submissions changed after the cursor (author / app). The cursor is
+   * (updated_at, id) of the last row seen, so a page never repeats or skips
+   * rows that share a timestamp (plan 4.8).
+   */
   mySubmissions:
-    'SELECT id, name, status, merged_into, updated_at FROM coffees WHERE created_by = ? AND updated_at >= ? ORDER BY updated_at LIMIT ?',
+    'SELECT id, name, status, merged_into, updated_at FROM coffees WHERE created_by = ? AND (updated_at, id) > (?, ?) ORDER BY updated_at, id LIMIT ?',
   /** Exact duplicate by barcode, or a scan from the app. */
   barcode:
     'SELECT b.coffee_id, c.status FROM barcodes b JOIN coffees c ON c.id = b.coffee_id WHERE b.barcode = ? LIMIT 1',
@@ -53,6 +57,13 @@ export const CATALOG_QUERIES = {
   pendingPhoto: 'SELECT webp FROM pending_photos WHERE coffee_id = ? AND side = ? LIMIT 1',
   stat: 'SELECT key, value FROM stats WHERE key = ? LIMIT 1',
   setting: 'SELECT key, value FROM settings WHERE key = ? LIMIT 1',
+  /**
+   * Before a report: the coffee's status and whether the user exists or is
+   * banned (`banned` is NULL when there is no user row yet). No row = no
+   * such coffee. Params: uid, coffee id. 2 rows at most.
+   */
+  reportCheck:
+    'SELECT c.status AS coffee_status, u.banned AS banned FROM coffees c LEFT JOIN users u ON u.uid = ? WHERE c.id = ? LIMIT 1',
 } as const;
 
 export type CatalogQuery = keyof typeof CATALOG_QUERIES;

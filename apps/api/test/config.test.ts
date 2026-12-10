@@ -3,7 +3,12 @@ import { parse } from 'jsonc-parser';
 import { describe, expect, it } from 'vitest';
 
 interface D1 { binding: string; database_name: string; migrations_dir: string }
-interface Section { vars: Record<string, string>; d1_databases: D1[]; triggers?: { crons: string[] } }
+interface Section {
+  vars: Record<string, string>;
+  d1_databases: D1[];
+  triggers?: { crons: string[] };
+  ratelimits?: { name: string; namespace_id: string; simple: { limit: number; period: number } }[];
+}
 const config = parse(readFileSync(`${import.meta.dirname}/../wrangler.jsonc`, 'utf8')) as Section & {
   name: string;
   env: Record<'dev' | 'prod', Section>;
@@ -38,7 +43,18 @@ describe('apps/api wrangler.jsonc', () => {
 
   it('never puts a secret in the config', () => {
     for (const section of [config, config.env.dev, config.env.prod]) {
-      expect(Object.keys(section.vars)).not.toContain('GITHUB_APP_PRIVATE_KEY');
+      for (const secret of ['GITHUB_APP_PRIVATE_KEY', 'ADMIN_UIDS', 'UNSUBSCRIBE_SECRET']) {
+        expect(Object.keys(section.vars)).not.toContain(secret);
+      }
     }
+  });
+
+  it('limits bursts per uid in every environment, each with its own counter (block 5.8)', () => {
+    const ids = [config, config.env.dev, config.env.prod].map((section) => {
+      const limit = section.ratelimits?.find((r) => r.name === 'USER_LIMIT');
+      expect(limit?.simple).toEqual({ limit: 60, period: 60 });
+      return limit?.namespace_id;
+    });
+    expect(new Set(ids).size).toBe(3);
   });
 });
