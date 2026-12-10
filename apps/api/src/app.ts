@@ -15,7 +15,7 @@ import { ROUTES, routeKey, type RouteKey } from './routes.ts';
 import { deleteMe } from './routes/account.ts';
 import { getBarcode } from './routes/barcodes.ts';
 import { postCoffee } from './routes/coffees.ts';
-import { ping } from './routes/internal.ts';
+import { ackEvents, changes, events, exportTable, lockdown, photos, ping, publishComplete, reconcileAccounts } from './routes/internal.ts';
 import { syncLibrary } from './routes/library.ts';
 import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
 import { postReport } from './routes/reports.ts';
@@ -106,6 +106,14 @@ const HANDLERS: Record<RouteKey, RouteHandler> = {
   'GET /v1/unsubscribe': (c, deps) => showUnsubscribe(c, deps),
   'POST /v1/unsubscribe': (c, deps) => doUnsubscribe(c, deps),
   'GET /v1/internal/ping': (c) => ping(c),
+  'GET /v1/internal/changes': (c) => changes(c),
+  'GET /v1/internal/photos': (c) => photos(c),
+  'POST /v1/internal/publish/complete': (c, deps) => publishComplete(c, deps),
+  'GET /v1/internal/events': (c) => events(c),
+  'POST /v1/internal/events/ack': (c, deps) => ackEvents(c, deps),
+  'GET /v1/internal/export': (c) => exportTable(c),
+  'POST /v1/internal/accounts/reconcile': (c) => reconcileAccounts(c),
+  'POST /v1/internal/lockdown': (c, deps) => lockdown(c, deps),
 };
 
 function toResponse(error: unknown, c: Ctx): Response {

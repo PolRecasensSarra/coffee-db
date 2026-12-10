@@ -1,0 +1,206 @@
+/** /v1/internal/* (block 5.7): one workflow per route, repeatable, small. */
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { START, coffeeFixture, harness, libraryRows, librarySql, row, sql, workflowClaims, type Harness } from './helpers.ts';
+
+let h: Harness;
+
+beforeAll(async () => {
+  h = await harness();
+});
+
+beforeEach(() => {
+  h.clock.now += 1000;
+});
+
+async function as(workflow: string, method: string, path: string, json?: unknown): Promise<Response> {
+  return h.call(method, path, {
+    headers: { Authorization: `Bearer ${await h.github(workflowClaims(workflow))}` },
+    ...(json === undefined ? {} : { json }),
+  });
+}
+
+async function ok<T = Record<string, unknown>>(res: Response): Promise<T> {
+  expect(res.status, await res.clone().text()).toBe(200);
+  return (await res.json()) as T;
+}
+
+describe('who may call', () => {
+  it.each([
+    ['GET', '/v1/internal/changes?kind=coffees', 'daily.yml'],
+    ['GET', '/v1/internal/export?db=catalog&table=meta', 'publish.yml'],
+    ['POST', '/v1/internal/lockdown', 'publish.yml'],
+    ['GET', '/v1/internal/events', 'internal-ping.yml'],
+  ])('%s %s refuses %s (another workflow)', async (method, path, workflow) => {
+    expect((await as(workflow, method, path, method === 'POST' ? { enabled: true } : undefined)).status).toBe(401);
+  });
+
+  it('a workflow this environment does not enable yet is refused, even on its own route', async () => {
+    const strict = await harness({ GITHUB_OIDC_WORKFLOWS: 'internal-ping.yml' });
+    const res = await strict.call('GET', '/v1/internal/changes?kind=coffees', {
+      headers: { Authorization: `Bearer ${await strict.github(workflowClaims('publish.yml'))}` },
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it('ping stays open to every enabled workflow', async () => {
+    expect((await as('daily.yml', 'GET', '/v1/internal/ping')).status).toBe(200);
+  });
+});
+
+describe('GET /v1/internal/changes', () => {
+  it('pages coffees with their parts, oldest change first, never repeating one', async () => {
+    const a = await coffeeFixture({ status: 'approved', barcode: '4006381333931' });
+    await sql("INSERT INTO coffee_origins (coffee_id, position, country_code) VALUES (?, 0, 'ET')", a);
+    const seen: string[] = [];
+    let cursor = '';
+    for (let page = 0; page < 500; page++) {
+      const body = await ok<{ items: { id: string; origins: unknown[]; barcodes: string[] }[]; cursor: string; more: boolean }>(
+        await as('publish.yml', 'GET', `/v1/internal/changes?kind=coffees&limit=3&cursor=${cursor}`),
+      );
+      const mine = body.items.find((item) => item.id === a);
+      if (mine !== undefined) {
+        expect(mine.origins).toHaveLength(1);
+        expect(mine.barcodes).toEqual(['4006381333931']);
+      }
+      seen.push(...body.items.map((item) => item.id));
+      cursor = body.cursor;
+      if (!body.more) break;
+    }
+    expect(seen).toContain(a);
+    expect(new Set(seen).size).toBe(seen.length);
+    // Nothing new: the same cursor comes back.
+    const again = await ok<{ items: unknown[]; cursor: string }>(await as('publish.yml', 'GET', `/v1/internal/changes?kind=coffees&cursor=${cursor}`));
+    expect(again).toMatchObject({ items: [], cursor });
+  });
+
+  it('roasters too', async () => {
+    const body = await ok<{ items: { id: string }[] }>(await as('publish.yml', 'GET', '/v1/internal/changes?kind=roasters&limit=200'));
+    expect(body.items.length).toBeGreaterThan(0);
+  });
+
+  it.each(['kind=photos', 'kind=coffees&cursor=yesterday', 'kind=coffees&limit=999'])('refuses ?%s', async (query) => {
+    expect((await as('publish.yml', 'GET', `/v1/internal/changes?${query}`)).status).toBe(400);
+  });
+});
+
+describe('photos and publish/complete', () => {
+  it('gives the pending photos, then publishing sets slugs, drops those photos and moves the version once', async () => {
+    const id = await coffeeFixture({ status: 'approved' });
+    await sql("INSERT INTO pending_photos (coffee_id, side, webp) VALUES (?, 'front', ?)", id, new Uint8Array([1, 2, 3]));
+    const photos = await ok<{ items: { id: string; side: string; webp: string }[] }>(await as('publish.yml', 'GET', `/v1/internal/photos?ids=${id}`));
+    expect(photos.items).toEqual([{ id, side: 'front', webp: 'AQID' }]);
+
+    await sql("INSERT INTO settings (key, value, updated_at) VALUES ('publish_requested', '1', ?) ON CONFLICT (key) DO UPDATE SET updated_at = excluded.updated_at", h.clock.now - 10);
+    const before = (await row<{ updated_at: number }>('SELECT updated_at FROM coffees WHERE id = ?', id))?.updated_at;
+    const body = {
+      version: 7,
+      startedAt: h.clock.now - 5,
+      cursor: { coffees: `${START}_${id}`, roasters: '' },
+      slugs: [{ id, slug: 'fixture-coffee' }],
+      photos: [{ id, side: 'front' }],
+    };
+    expect(await ok(await as('publish.yml', 'POST', '/v1/internal/publish/complete', body))).toEqual({ version: 7, repeated: false });
+    expect(await row('SELECT slug, updated_at FROM coffees WHERE id = ?', id)).toEqual({ slug: 'fixture-coffee', updated_at: before });
+    expect(await row('SELECT count(*) AS n FROM pending_photos WHERE coffee_id = ?', id)).toEqual({ n: 0 });
+    expect(await row("SELECT value FROM meta WHERE key = 'catalog_version'")).toEqual({ value: '7' });
+    expect(await row("SELECT key FROM settings WHERE key = 'publish_requested'")).toBeNull();
+
+    // A retry of the same publication changes nothing; an older one is refused.
+    expect(await ok(await as('publish.yml', 'POST', '/v1/internal/publish/complete', body))).toEqual({ version: 7, repeated: true });
+    expect((await as('publish.yml', 'POST', '/v1/internal/publish/complete', { ...body, version: 6 })).status).toBe(409);
+  });
+
+  it('a "Publish now" asked during the publication stays for the next one', async () => {
+    await sql("INSERT INTO settings (key, value, updated_at) VALUES ('publish_requested', '1', ?) ON CONFLICT (key) DO UPDATE SET updated_at = excluded.updated_at", h.clock.now);
+    const version = Number((await row<{ value: string }>("SELECT value FROM meta WHERE key = 'catalog_version'"))?.value ?? 0) + 1;
+    await ok(await as('publish.yml', 'POST', '/v1/internal/publish/complete', { version, startedAt: h.clock.now - 100, cursor: { coffees: '', roasters: '' }, slugs: [], photos: [] }));
+    expect(await row("SELECT key FROM settings WHERE key = 'publish_requested'")).toEqual({ key: 'publish_requested' });
+  });
+
+  it.each([
+    ['ids=not-an-id', 'GET', '/v1/internal/photos?ids=x', undefined],
+    ['eleven ids', 'GET', `/v1/internal/photos?ids=${Array.from({ length: 11 }, () => '0199ffff-0000-7000-8000-000000000001').join(',')}`, undefined],
+    ['a bad slug', 'POST', '/v1/internal/publish/complete', { version: 99, startedAt: 0, cursor: { coffees: '', roasters: '' }, slugs: [{ id: '0199ffff-0000-7000-8000-000000000001', slug: 'Bad Slug!' }], photos: [] }],
+  ])('400 for %s', async (_name, method, path, json) => {
+    expect((await as('publish.yml', method, path, json)).status).toBe(400);
+  });
+});
+
+describe('events', () => {
+  it('lists the unsent ones and acks them, repeatably', async () => {
+    const coffee = await coffeeFixture();
+    const id = '0199dddd-0000-7000-8000-000000000001';
+    await sql("INSERT INTO events (id, type, coffee_id, uid, created_at) VALUES (?, 'coffee_approved', ?, NULL, ?)", id, coffee, 5);
+    const list = await ok<{ items: { id: string }[] }>(await as('publish.yml', 'GET', '/v1/internal/events'));
+    expect(list.items.map((e) => e.id)).toContain(id);
+    expect(await ok(await as('publish.yml', 'POST', '/v1/internal/events/ack', { ids: [id] }))).toEqual({ acked: 1 });
+    const notified = (await row<{ notified_at: number }>('SELECT notified_at FROM events WHERE id = ?', id))?.notified_at;
+    h.clock.now += 5000;
+    await ok(await as('publish.yml', 'POST', '/v1/internal/events/ack', { ids: [id] }));
+    expect(await row('SELECT notified_at FROM events WHERE id = ?', id)).toEqual({ notified_at: notified });
+    const after = await ok<{ items: { id: string }[] }>(await as('publish.yml', 'GET', '/v1/internal/events'));
+    expect(after.items.map((e) => e.id)).not.toContain(id);
+  });
+});
+
+describe('GET /v1/internal/export', () => {
+  it('pages a table by its key, whole and without repeats', async () => {
+    for (let i = 0; i < 5; i++) await coffeeFixture({ author: `export-user-${i}` });
+    const total = (await row<{ n: number }>('SELECT count(*) AS n FROM users'))?.n as number;
+    const seen: string[] = [];
+    let cursor = '';
+    for (let page = 0; page < 100; page++) {
+      const body = await ok<{ items: { uid: string }[]; cursor: string | null; more: boolean }>(
+        await as('daily.yml', 'GET', `/v1/internal/export?db=catalog&table=users${cursor === '' ? '' : `&cursor=${cursor}`}`),
+      );
+      seen.push(...body.items.map((u) => u.uid));
+      if (!body.more || body.cursor === null) break;
+      cursor = body.cursor;
+    }
+    expect(seen).toHaveLength(total);
+  });
+
+  it('copies the library and photos as base64', async () => {
+    await librarySql("INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('export-lib', 'coffee', 'a', '{}', 1)");
+    const lib = await ok<{ items: { uid: string }[] }>(await as('daily.yml', 'GET', '/v1/internal/export?db=library&table=items'));
+    expect(lib.items.map((i) => i.uid)).toContain('export-lib');
+    const coffee = await coffeeFixture();
+    await sql("INSERT INTO pending_photos (coffee_id, side, webp) VALUES (?, 'back', ?)", coffee, new Uint8Array([255]));
+    const photos = await ok<{ items: { coffee_id: string; webp: string }[] }>(await as('daily.yml', 'GET', '/v1/internal/export?db=catalog&table=pending_photos'));
+    expect(photos.items.find((p) => p.coffee_id === coffee)?.webp).toBe('/w==');
+  });
+
+  it.each(['db=catalog&table=items', 'db=library&table=users', 'db=catalog&table=sqlite_master', 'db=catalog&table=meta&cursor=%%%', 'db=x&table=meta'])(
+    'refuses ?%s',
+    async (query) => {
+      expect((await as('daily.yml', 'GET', `/v1/internal/export?${query}`)).status).toBe(400);
+    },
+  );
+});
+
+describe('POST /v1/internal/accounts/reconcile', () => {
+  it('does in D1 what DELETE /v1/me does, for accounts gone from Auth', async () => {
+    const coffee = await coffeeFixture({ author: 'gone-user' });
+    await librarySql("INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('gone-user', 'coffee', 'x', '{}', 1)");
+    await librarySql("INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('kept-user', 'coffee', 'x', '{}', 1)");
+    expect(await ok(await as('daily.yml', 'POST', '/v1/internal/accounts/reconcile', { uids: ['gone-user'] }))).toEqual({ done: true });
+    expect(await row("SELECT uid FROM users WHERE uid = 'gone-user'")).toBeNull();
+    expect(await row('SELECT created_by FROM coffees WHERE id = ?', coffee)).toEqual({ created_by: null });
+    expect(await libraryRows("SELECT uid FROM items WHERE uid IN ('gone-user', 'kept-user')")).toEqual([{ uid: 'kept-user' }]);
+    // Repeatable.
+    expect(await ok(await as('daily.yml', 'POST', '/v1/internal/accounts/reconcile', { uids: ['gone-user'] }))).toEqual({ done: true });
+  });
+
+  it.each([[{ uids: [] }], [{ uids: ["x' OR 1=1"] }], [{ uids: Array.from({ length: 51 }, (_, i) => `u${i}`) }]])('400 for %j', async (body) => {
+    expect((await as('daily.yml', 'POST', '/v1/internal/accounts/reconcile', body)).status).toBe(400);
+  });
+});
+
+describe('POST /v1/internal/lockdown', () => {
+  it('turns it on and off with an audit row', async () => {
+    await ok(await as('lockdown.yml', 'POST', '/v1/internal/lockdown', { enabled: true }));
+    expect(await row("SELECT value FROM settings WHERE key = 'lockdown'")).toEqual({ value: '{"enabled":true}' });
+    await ok(await as('lockdown.yml', 'POST', '/v1/internal/lockdown', { enabled: false }));
+    expect(await row("SELECT count(*) AS n FROM audit_log WHERE admin_uid = 'github:lockdown.yml'")).toEqual({ n: 2 });
+  });
+});

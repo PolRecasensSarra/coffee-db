@@ -36,6 +36,23 @@ SQL only lives in `packages/db` (a lint rule fails otherwise).
   chunks (`202` = call again) and the Auth account with their own token
   (`FIREBASE_API_KEY`, the public web key). Repeatable until it answers 200.
 
+## Internal routes (block 5.7)
+
+Only GitHub OIDC tokens from this repository on `main`, and each route only
+from its own workflow (`workflows` in `src/routes.ts`), among the ones
+`GITHUB_OIDC_WORKFLOWS` enables per environment. Until block 7 adds
+`publish.yml`, `daily.yml` and `lockdown.yml` there, those routes answer 401.
+
+- `publish.yml`: `GET changes?kind=coffees|roasters&cursor=` (with origins,
+  packages and barcodes), `GET photos?ids=` (up to 10, base64),
+  `POST publish/complete` (slugs, published photos out, cursor and version in
+  one batch; the same version again is a no-op), `GET events`,
+  `POST events/ack`.
+- `daily.yml`: `GET export?db=&table=&cursor=` (one page of an allowlisted
+  table, by primary key) and `POST accounts/reconcile` (uids gone from Auth:
+  same as `DELETE /v1/me` in D1; `done: false` = call again).
+- `lockdown.yml`: `POST lockdown` (`{ enabled }`, with an audit row).
+
 Secrets (`wrangler secret put --env …`): `ADMIN_UIDS`,
 `GITHUB_APP_PRIVATE_KEY`, `UNSUBSCRIBE_SECRET`
 (`node scripts/unsubscribe-secret.mjs dev|prod`).

@@ -112,7 +112,7 @@ export async function harness(overrides: Partial<Env> = {}): Promise<Harness> {
     FIREBASE_PROJECT_NUMBER: PROJECT_NUMBER,
     APP_CHECK_APPS: `${APP_ID},1:123456:web:def`,
     GITHUB_REPOSITORY: REPO,
-    GITHUB_OIDC_WORKFLOWS: 'internal-ping.yml',
+    GITHUB_OIDC_WORKFLOWS: 'internal-ping.yml,publish.yml,daily.yml,lockdown.yml',
     ADMIN_UIDS: ADMIN_UID,
     UNSUBSCRIBE_SECRET,
     FIREBASE_API_KEY,
@@ -248,6 +248,11 @@ export async function coffeeFixture(options: { author?: string | null; status?: 
   );
   if (options.barcode !== undefined) await sql('INSERT INTO barcodes (barcode, coffee_id) VALUES (?, ?)', options.barcode, id);
   return id;
+}
+
+/** A GitHub OIDC token from one of the repository's workflows on main. */
+export function workflowClaims(file: string): Record<string, unknown> {
+  return { job_workflow_ref: `${REPO}/.github/workflows/${file}@refs/heads/main` };
 }
 
 export async function banUser(uid: string): Promise<void> {

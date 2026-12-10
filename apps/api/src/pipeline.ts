@@ -79,15 +79,19 @@ async function checkIdToken(c: Ctx, deps: ApiDeps): Promise<IdToken> {
   }
 }
 
-async function checkInternal(c: Ctx, deps: ApiDeps): Promise<void> {
+async function checkInternal(c: Ctx, deps: ApiDeps, route: RouteDef): Promise<void> {
   const token = bearerToken(c.req.raw);
   if (token === null) throw unauthorized();
+  // The environment's list, narrowed to the route's own workflows.
+  const enabled = parseList(c.env.GITHUB_OIDC_WORKFLOWS);
+  const workflows = route.workflows === undefined ? enabled : enabled.filter((file) => route.workflows?.includes(file));
+  if (workflows.length === 0) throw unauthorized();
   try {
     await verifyGithubOidc(token, {
       keys: deps.githubKeys,
       audience: `coffee-db-api-${c.env.ENV}`,
       repository: c.env.GITHUB_REPOSITORY,
-      workflows: parseList(c.env.GITHUB_OIDC_WORKFLOWS),
+      workflows,
       now: Math.floor(deps.now() / 1000),
     });
   } catch (error) {
@@ -118,7 +122,7 @@ export function pipeline(deps: ApiDeps, route: RouteDef): MiddlewareHandler<AppE
     c.set('library', createDb(c.env.LIBRARY, { maxQueries: route.maxQueries }));
 
     if (route.level === 'internal') {
-      await checkInternal(c, deps);
+      await checkInternal(c, deps, route);
     } else if (route.level === 'public') {
       await rateLimit(c, `ip:${c.req.header('CF-Connecting-IP') ?? 'unknown'}`);
     } else {
