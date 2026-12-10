@@ -257,6 +257,7 @@ describe('routes', () => {
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     expect(csp).toBe(panelCsp(PROJECT));
     expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("img-src 'self' blob:;");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain(`frame-src https://${PROJECT}.firebaseapp.com`);
     expect(csp).not.toContain('unsafe-inline');

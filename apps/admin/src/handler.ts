@@ -114,7 +114,8 @@ export function panelCsp(projectId: string): string {
     "default-src 'none'",
     "script-src 'self' https://apis.google.com",
     "style-src 'self'",
-    "img-src 'self'",
+    // blob: shows the unpublished photos, fetched with the token.
+    "img-src 'self' blob:",
     "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com",
     `frame-src https://${projectId}.firebaseapp.com`,
     "base-uri 'none'",

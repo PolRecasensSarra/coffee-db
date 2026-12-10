@@ -17,6 +17,8 @@ export const ADMIN_QUERIES = {
     'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, r.status AS roaster_status ' +
     'FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id IN (SELECT value FROM json_each(?)) LIMIT 50',
   barcodesOfCoffee: 'SELECT barcode FROM barcodes WHERE coffee_id = ? ORDER BY barcode LIMIT 20',
+  /** Who holds each of these codes now. Param: JSON array of codes. */
+  barcodeOwners: 'SELECT barcode, coffee_id FROM barcodes WHERE barcode IN (SELECT value FROM json_each(?)) ORDER BY barcode LIMIT 20',
   /** Counters by prefix, e.g. every `coffees.<status>`. Params: from, to (exclusive). */
   statsRange: 'SELECT key, value FROM stats WHERE key >= ? AND key < ? ORDER BY key LIMIT 50',
   /** Param: JSON array of keys. */

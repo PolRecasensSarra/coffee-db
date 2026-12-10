@@ -38,7 +38,7 @@ const NO_SQL_WITH_VALUES = [
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/.astro/**', '**/.wrangler/**', 'apps/admin/public/app.js'],
+    ignores: ['**/node_modules/**', '**/dist/**', '**/.astro/**', '**/.wrangler/**', 'apps/admin/public/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -49,7 +49,13 @@ export default tseslint.config(
   },
   { rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML] } },
   {
-    files: ['apps/*/src/**/*.ts', 'apps/*/worker/**/*.ts', 'apps/*/panel/**/*.ts'],
+    files: [
+      'apps/*/src/**/*.ts',
+      'apps/*/worker/**/*.ts',
+      'apps/*/panel/**/*.{ts,tsx}',
+      'packages/ui/**/*.{ts,tsx}',
+      'packages/data/**/*.ts',
+    ],
     rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML, ...NO_SQL_OUTSIDE_DB] },
   },
   {
