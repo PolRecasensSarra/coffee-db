@@ -195,3 +195,4 @@ export { ADMIN_QUERIES, ADMIN_WRITES, isAbortedByAssert } from './admin.ts';
 export { EXPORT_TABLES, INTERNAL_QUERIES, INTERNAL_WRITES, LIBRARY_DELETE_MANY, type ExportTable } from './internal.ts';
 export { LIBRARY_KINDS, LIBRARY_PAGE, LIBRARY_SQL, TOMBSTONE_MS, type LibraryKind } from './library.ts';
 export { STAT_KEYS, utcDayKey } from './stats.ts';
+export { ALERT_CODES, JOBS_QUERIES, JOBS_WRITES, LIBRARY_PURGE_TOMBSTONES, type AlertCode } from './jobs.ts';

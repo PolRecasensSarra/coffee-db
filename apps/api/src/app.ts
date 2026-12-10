@@ -15,7 +15,7 @@ import { ROUTES, routeKey, type RouteKey } from './routes.ts';
 import { deleteMe } from './routes/account.ts';
 import { getBarcode } from './routes/barcodes.ts';
 import { postCoffee } from './routes/coffees.ts';
-import { ackEvents, changes, events, exportTable, lockdown, photos, ping, publishComplete, reconcileAccounts } from './routes/internal.ts';
+import { ackEvents, changes, events, exportTable, jobReport, lockdown, photos, ping, publishComplete, reconcileAccounts, state } from './routes/internal.ts';
 import { syncLibrary } from './routes/library.ts';
 import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
 import { postReport } from './routes/reports.ts';
@@ -33,8 +33,15 @@ export interface Env {
   GITHUB_APP_INSTALLATION_ID?: string;
   /** Secret (wrangler secret put). */
   GITHUB_APP_PRIVATE_KEY?: string;
-  /** Optional: a workflow the cron starts on every run (block 2 smoke test). */
-  CRON_DISPATCH_WORKFLOW?: string;
+  /** What the cron may start, comma-separated: `publish`, `daily` (block 7). */
+  CRON_JOBS?: string;
+  /** `"true"` = notices not sent yet count as publication work (block 8). */
+  NOTIFY_EVENTS?: string;
+  /** Minimum minutes between two publications the cron starts (default 15). */
+  PUBLISH_MIN_INTERVAL_MIN?: string;
+  /** Account id (not a secret) and token (secret) to read the quota use. */
+  CF_ACCOUNT_ID?: string;
+  CF_ANALYTICS_TOKEN?: string | undefined;
   FIREBASE_PROJECT_ID: string;
   FIREBASE_PROJECT_NUMBER: string;
   APP_CHECK_APPS: string;
@@ -109,6 +116,8 @@ const HANDLERS: Record<RouteKey, RouteHandler> = {
   'GET /v1/internal/changes': (c) => changes(c),
   'GET /v1/internal/photos': (c) => photos(c),
   'POST /v1/internal/publish/complete': (c, deps) => publishComplete(c, deps),
+  'GET /v1/internal/state': (c) => state(c),
+  'POST /v1/internal/jobs/report': (c, deps) => jobReport(c, deps),
   'GET /v1/internal/events': (c) => events(c),
   'POST /v1/internal/events/ack': (c, deps) => ackEvents(c, deps),
   'GET /v1/internal/export': (c) => exportTable(c),

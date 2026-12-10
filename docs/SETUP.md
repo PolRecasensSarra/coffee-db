@@ -40,6 +40,9 @@ All on Firebase Spark and Cloudflare Workers Free, with no payment method.
   Account · D1 · Edit, one-year expiry. Stored as `CLOUDFLARE_API_TOKEN` in
   both GitHub Environments.
 - Not used (they ask for a payment method on Free): R2, Zero Trust / Access.
+- API token "remembrew-analytics": Account · Account Analytics · Read, only
+  this account, no expiry. Stored as the Worker secret `CF_ANALYTICS_TOKEN` of
+  `coffee-db-api` in each environment (quota use, read by the cron).
 - Rate limiting binding (`ratelimits`): works on Free.
 
 ## GitHub
@@ -78,7 +81,6 @@ All on Firebase Spark and Cloudflare Workers Free, with no payment method.
 
 ## Checks
 
-- `Smoke test` (manual, or from the cron when `CRON_DISPATCH_WORKFLOW` is
-  set): API ping 200 with OIDC / 401 without; `/data/ping.json` 401 without
+- `Smoke test` (manual): API ping 200 with OIDC / 401 without; `/data/ping.json` 401 without
   App Check / 200 with the debug token.
 - `GCP access check`: Workload Identity works and the account is read-only.

@@ -241,6 +241,30 @@ describe('system', () => {
     expect(client.health).toHaveBeenCalledTimes(1);
   });
 
+  it('puts the cron, the jobs and the quota use in a few words (block 7)', async () => {
+    const client = fakeClient();
+    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 0, reportsOpen: 0, submissionsToday: 0 });
+    const entry = (value: string) => ({ value, updatedAt: 1 });
+    client.health.mockResolvedValue({
+      ...health(),
+      meta: {
+        cron: entry('{"lastRunAt":1765300000000}'),
+        health: entry('{"percent":{"requests":1.2,"rowsWritten":71}}'),
+        'job.publish': entry('{"ok":true,"finishedAt":1765300000000}'),
+        'job.daily': entry('{"ok":false,"finishedAt":1765300000000}'),
+        'job.rebuild': entry('not json'),
+      },
+    });
+    open('#/system', client);
+    const value = async (key: string) => (await screen.findByText(key)).nextSibling?.textContent;
+    const when = new Date(1_765_300_000_000).toLocaleString();
+    expect(await value('cron')).toBe(`ran ${when}`);
+    expect(await value('health')).toBe('requests 1.2% · rowsWritten 71%');
+    expect(await value('job.publish')).toBe(`✓ ${when}`);
+    expect(await value('job.daily')).toBe(`✗ ${when}`);
+    expect(await value('job.rebuild')).toBe('not json');
+  });
+
   it('publishes after confirming', async () => {
     const client = setup();
     await userEvent.click(await screen.findByRole('button', { name: 'Publish now' }));

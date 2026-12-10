@@ -6,13 +6,17 @@
 import { uuidV7Schema, newUuidV7 } from '@coffee-db/core-ts';
 import {
   ADMIN_WRITES,
+  ALERT_CODES,
   CATALOG_WRITES,
   EXPORT_TABLES,
   INTERNAL_QUERIES,
   INTERNAL_WRITES,
+  JOBS_QUERIES,
+  JOBS_WRITES,
   LIBRARY_DELETE_MANY,
   createDb,
   readMeta,
+  utcDayKey,
   type Query,
 } from '@coffee-db/db';
 import { z } from 'zod';
@@ -46,12 +50,14 @@ const changesSchema = z.strictObject({
   kind: z.enum(['coffees', 'roasters']),
   cursor: z.string().max(60).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
+  /** Only changes before this moment (`updated_at < until`). */
+  until: z.coerce.number().int().min(0).optional(),
 });
 
 type Row = Record<string, unknown> & { id: string; updated_at: number };
 
 /**
- * GET /v1/internal/changes?kind=coffees|roasters&cursor=: what changed
+ * GET /v1/internal/changes?kind=coffees|roasters&cursor=&until=: what changed
  * after the cursor (any state: the workflow drops what is not published),
  * oldest first; coffees come with their origins, packages and barcodes.
  */
@@ -61,7 +67,7 @@ export async function changes(c: Ctx) {
   const limit = query.limit ?? 200;
   const db = c.get('db');
   const sql = query.kind === 'coffees' ? INTERNAL_QUERIES.changedCoffees : INTERNAL_QUERIES.changedRoasters;
-  const rows = await db.all<Row>({ sql, params: [after[0], after[1], limit] });
+  const rows = await db.all<Row>({ sql, params: [after[0], after[1], query.until ?? Number.MAX_SAFE_INTEGER, limit] });
   const last = rows.at(-1);
   const page = { cursor: last === undefined ? (query.cursor ?? '') : `${last.updated_at}_${last.id}`, more: rows.length === limit };
   if (query.kind === 'roasters' || rows.length === 0) return c.json({ items: rows, ...page });
@@ -111,6 +117,8 @@ const completeSchema = z.strictObject({
   version: z.int().min(1),
   /** When the workflow started: a "Publish now" asked before it is done. */
   startedAt: z.int().min(0),
+  /** Changes before this moment are published: it becomes `last_publish_at`. */
+  until: z.int().min(0),
   cursor: z.strictObject({ coffees: positionSchema, roasters: positionSchema }),
   slugs: z.array(z.strictObject({ id: uuidV7Schema, slug: z.string().regex(/^[a-z0-9-]{1,200}$/) })).max(2000),
   photos: z.array(z.strictObject({ id: uuidV7Schema, side: z.enum(['front', 'back']) })).max(2000),
@@ -119,13 +127,13 @@ const completeSchema = z.strictObject({
 /**
  * POST /v1/internal/publish/complete: only after the deploy went well
  * (block 7.2). One batch: slugs, published photos out, cursor, version and
- * time forward. Sending the same version again is a no-op 200.
+ * time forward, all repeatable. The same version again is accepted (a run
+ * that changes nothing published still moves the cursor); an older one is not.
  */
 export async function publishComplete(c: Ctx, deps: ApiDeps) {
   const body = await readJson(c, completeSchema);
   const db = c.get('db');
   const current = Number((await db.first<{ value: string }>({ sql: INTERNAL_QUERIES.metaByKey, params: ['catalog_version'] }))?.value ?? '0');
-  if (body.version === current) return c.json({ version: current, repeated: true });
   if (body.version < current) throw new ApiError(409, 'conflict', 'That version is older than the published one.', { version: current });
   const now = deps.now();
   const writes: Query[] = [];
@@ -134,11 +142,66 @@ export async function publishComplete(c: Ctx, deps: ApiDeps) {
   writes.push(
     { sql: INTERNAL_WRITES.putMeta, params: ['publish_cursor', JSON.stringify(body.cursor), now] },
     { sql: INTERNAL_WRITES.putMeta, params: ['catalog_version', String(body.version), now] },
-    { sql: INTERNAL_WRITES.putMeta, params: ['last_publish_at', String(now), now] },
+    // "Published until", not the time it ended: a change made during the run
+    // is still newer, and starts the next publication.
+    { sql: INTERNAL_WRITES.putMeta, params: ['last_publish_at', String(body.until), now] },
+    { sql: INTERNAL_WRITES.putMeta, params: ['last_publish_run_at', String(now), now] },
     { sql: INTERNAL_WRITES.clearPublishRequest, params: [body.startedAt] },
   );
   await db.batch(writes, { idempotent: true });
-  return c.json({ version: body.version, repeated: false });
+  return c.json({ version: body.version, repeated: body.version === current });
+}
+
+const STATE_KEYS = ['catalog_version', 'publish_cursor', 'last_change_at', 'last_publish_at', 'backups_head', 'schema_version'];
+
+/** GET /v1/internal/state: where the publication and the backups are. */
+export async function state(c: Ctx) {
+  const rows = await c.get('db').all<{ key: string; value: string }>({ sql: JOBS_QUERIES.stateKeys, params: [JSON.stringify(STATE_KEYS)] });
+  const meta = new Map(rows.map((row) => [row.key, row.value]));
+  const number = (key: string) => (meta.has(key) ? Number(meta.get(key)) : null);
+  const cursor = meta.get('publish_cursor');
+  return c.json({
+    catalogVersion: number('catalog_version') ?? 0,
+    publishCursor: cursor === undefined ? { coffees: '', roasters: '' } : (JSON.parse(cursor) as unknown),
+    lastChangeAt: number('last_change_at'),
+    lastPublishAt: number('last_publish_at'),
+    backupsHead: meta.get('backups_head') ?? null,
+    schemaVersion: number('schema_version'),
+  });
+}
+
+const reportSchema = z.strictObject({
+  job: z.enum(['publish', 'rebuild', 'daily']),
+  startedAt: z.int().min(0),
+  ok: z.boolean(),
+  alerts: z.array(z.enum(ALERT_CODES)).max(ALERT_CODES.length).optional(),
+  files: z.int().min(0).optional(),
+  fullBytes: z.int().min(0).optional(),
+  /** The commit the daily backup just pushed. */
+  backupsHead: z.string().regex(/^[0-9a-f]{40}$/).optional(),
+  counts: z.record(z.string().regex(/^[A-Za-z0-9_.]{1,60}$/), z.int().min(0)).optional(),
+});
+
+/**
+ * POST /v1/internal/jobs/report: how a workflow ended, shown in the panel, and
+ * its alerts (each code once a day). One batch, repeatable.
+ */
+export async function jobReport(c: Ctx, deps: ApiDeps) {
+  const { job, startedAt, ok, alerts, files, fullBytes, backupsHead, counts } = await readJson(c, reportSchema);
+  const now = deps.now();
+  const report = { startedAt, finishedAt: now, ok, files, fullBytes, counts };
+  const writes: Query[] = [{ sql: INTERNAL_WRITES.putMeta, params: [`job.${job}`, JSON.stringify(report), now] }];
+  if (backupsHead !== undefined && job === 'daily') writes.push({ sql: INTERNAL_WRITES.putMeta, params: ['backups_head', backupsHead, now] });
+  if (alerts !== undefined && alerts.length > 0) {
+    const day = utcDayKey(now);
+    const codes = [...new Set(alerts)];
+    writes.push(
+      { sql: JOBS_WRITES.insertAlerts, params: [JSON.stringify(codes.map((code) => ({ id: newUuidV7(now), code }))), now, day] },
+      { sql: JOBS_WRITES.markAlerts, params: [JSON.stringify(Object.fromEntries(codes.map((code) => [code, day]))), now] },
+    );
+  }
+  await c.get('db').batch(writes);
+  return c.json({ ok: true });
 }
 
 const eventsSchema = z.strictObject({ cursor: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(500).optional() });

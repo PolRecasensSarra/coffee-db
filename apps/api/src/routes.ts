@@ -54,7 +54,9 @@ export const ROUTES = [
   // Block 5.7: one workflow each (they arrive in block 7).
   { method: 'GET', path: '/v1/internal/changes', level: 'internal', write: false, maxQueries: 4, maxBody: 0, workflows: ['publish.yml'] },
   { method: 'GET', path: '/v1/internal/photos', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml'] },
-  { method: 'POST', path: '/v1/internal/publish/complete', level: 'internal', write: false, maxQueries: 7, maxBody: 200_000, workflows: ['publish.yml'] },
+  { method: 'POST', path: '/v1/internal/publish/complete', level: 'internal', write: false, maxQueries: 8, maxBody: 200_000, workflows: ['publish.yml'] },
+  { method: 'GET', path: '/v1/internal/state', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml', 'daily.yml'] },
+  { method: 'POST', path: '/v1/internal/jobs/report', level: 'internal', write: false, maxQueries: 4, maxBody: 4_000, workflows: ['publish.yml', 'daily.yml'] },
   { method: 'GET', path: '/v1/internal/events', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml'] },
   { method: 'POST', path: '/v1/internal/events/ack', level: 'internal', write: false, maxQueries: 1, maxBody: 40_000, workflows: ['publish.yml'] },
   { method: 'GET', path: '/v1/internal/export', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['daily.yml'] },
