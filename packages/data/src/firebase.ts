@@ -79,3 +79,10 @@ export async function createAuth(config: FirebaseWebConfig): Promise<AdminAuth> 
     getIdToken: async (force) => current().getIdToken(force),
   };
 }
+
+/** The public Firebase web config the Worker serves next to the panel. */
+export async function loadConfig(): Promise<FirebaseWebConfig> {
+  const response = await fetch('/config.json');
+  if (!response.ok) throw new Error(`config.json: ${response.status}`);
+  return (await response.json()) as FirebaseWebConfig;
+}

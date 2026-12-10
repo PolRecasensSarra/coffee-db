@@ -56,6 +56,8 @@ export default tseslint.config(
       'packages/ui/**/*.{ts,tsx}',
       'packages/data/**/*.ts',
     ],
+    // Screen texts such as "Select Coffee 1" look like SQL to the rule below.
+    ignores: ['apps/*/panel/test/**'],
     rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML, ...NO_SQL_OUTSIDE_DB] },
   },
   {
