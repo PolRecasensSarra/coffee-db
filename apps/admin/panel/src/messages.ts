@@ -8,7 +8,7 @@ const MESSAGES: Record<string, string> = {
   not_configured: 'The second factor is not set up in this environment yet.',
   wrong_code: 'Wrong code. Try the next one.',
   too_many_attempts: 'Too many tries. Wait a minute.',
-  conflict: 'Someone changed it first. Reloaded.',
+  conflict: 'This changed meanwhile. Reloaded.',
   duplicate: 'It clashes with another one that already exists.',
   wrong_status: 'It is no longer in a state that allows this. Reload.',
   id_taken: 'That id is already used.',
