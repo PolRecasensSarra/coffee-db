@@ -49,6 +49,14 @@ describe('GET /v1/admin/queue', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
+  it('carries the possible duplicates of each coffee', async () => {
+    const twin = await coffeeFixture({ status: 'approved' });
+    const coffee = await coffeeFixture();
+    await sql('UPDATE coffees SET possible_duplicates = ?, created_at = 0 WHERE id = ?', JSON.stringify([{ id: twin.id }]), coffee.id);
+    const body = await json<{ items: { id: string; possibleDuplicates: { id: string }[] }[] }>(await h.call('GET', '/v1/admin/queue?limit=1'), 200);
+    expect(body.items[0]).toMatchObject({ id: coffee.id, possibleDuplicates: [{ id: twin.id }] });
+  });
+
   it('refuses a bad cursor', async () => {
     expect((await h.call('GET', '/v1/admin/queue?cursor=nope')).status).toBe(400);
   });
@@ -221,9 +229,22 @@ describe('state changes', () => {
     await h.call('POST', `/v1/admin/coffees/${coffee.id}/reject`, { ifMatch: coffee.updatedAt });
     const after = (await row<{ updated_at: number }>('SELECT updated_at FROM coffees WHERE id = ?', coffee.id))?.updated_at as number;
     h.clock.now += 1;
-    await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/restore`, { ifMatch: after }), 200);
+    const body = await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/restore`, { ifMatch: after }), 200);
+    expect(body).toMatchObject({ status: 'approved', barcodesTaken: [] });
     expect(await row('SELECT status FROM coffees WHERE id = ?', coffee.id)).toEqual({ status: 'approved' });
     expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(5))).toEqual({ coffee_id: coffee.id });
+  });
+
+  it('restore leaves a code with the coffee that took it, and says so', async () => {
+    const coffee = await coffeeFixture({ barcode: ean(9) });
+    await h.call('POST', `/v1/admin/coffees/${coffee.id}/reject`, { ifMatch: coffee.updatedAt });
+    const other = await coffeeFixture({ status: 'approved', barcode: ean(9) });
+    const after = (await row<{ updated_at: number }>('SELECT updated_at FROM coffees WHERE id = ?', coffee.id))?.updated_at as number;
+    h.clock.now += 1;
+    const body = await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/restore`, { ifMatch: after }), 200);
+    expect(body).toMatchObject({ status: 'approved', barcodesTaken: [ean(9)] });
+    expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(9))).toEqual({ coffee_id: other.id });
+    expect(h.lastLog().queries).toBeLessThanOrEqual(12);
   });
 
   it('only from the right state (409), and 404 for an unknown coffee', async () => {

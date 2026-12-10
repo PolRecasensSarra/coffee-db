@@ -413,9 +413,17 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
     writes.push({ sql: ADMIN_WRITES.approveRoastersOf, params: [json, now] });
   }
   if (change === 'reject') writes.push({ sql: ADMIN_WRITES.deleteBarcodesOf, params: [json] });
+  // Codes another coffee took meanwhile stay with it, and the panel is told.
+  let barcodesTaken: string[] | undefined;
   if (change === 'restore') {
+    const id = ids[0] as string;
     const codes = [...new Set((packages ?? []).flatMap((p) => (p.barcode !== null && isCatalogBarcode(p.barcode) ? [p.barcode] : [])))];
-    if (codes.length > 0) writes.push({ sql: ADMIN_WRITES.insertBarcodesIgnore, params: [ids[0] as string, JSON.stringify(codes)] });
+    barcodesTaken = [];
+    if (codes.length > 0) {
+      const owners = await db.all<{ barcode: string; coffee_id: string }>({ sql: ADMIN_QUERIES.barcodeOwners, params: [JSON.stringify(codes)] });
+      barcodesTaken = owners.filter((owner) => owner.coffee_id !== id).map((owner) => owner.barcode);
+      writes.push({ sql: ADMIN_WRITES.insertBarcodesIgnore, params: [id, JSON.stringify(codes)] });
+    }
   }
   writes.push(
     ...tail(c, now, {
@@ -426,7 +434,7 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
     }),
   );
   await write(c, writes);
-  return c.json({ ids, status: rule.to, updatedAt: now });
+  return c.json({ ids, status: rule.to, updatedAt: now, ...(barcodesTaken === undefined ? {} : { barcodesTaken }) });
 }
 
 /** POST /v1/admin/coffees/{id}/approve · reject · delete · restore (If-Match). */
