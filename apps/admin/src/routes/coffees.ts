@@ -202,6 +202,16 @@ export async function listCoffees(c: AdminCtx) {
   return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.updated_at}_${last.id}`, more: rows.length === limit });
 }
 
+/** GET /v1/admin/barcodes/{code}: which coffee holds this code (block 22). */
+export async function getBarcode(c: AdminCtx) {
+  const code = c.req.param('code') ?? '';
+  if (!/^\d{8,14}$/.test(code)) throw notFound();
+  const rows = await c.get('db').all<{ coffee_id: string }>({ sql: ADMIN_QUERIES.barcodeOwners, params: [JSON.stringify([code])] });
+  const owner = rows[0];
+  if (owner === undefined) throw notFound();
+  return c.json({ barcode: code, coffeeId: owner.coffee_id });
+}
+
 /** GET /v1/admin/coffees/{id}: the whole card and its similar coffees, recomputed now. */
 export async function getCoffee(c: AdminCtx) {
   const id = idParam(c);

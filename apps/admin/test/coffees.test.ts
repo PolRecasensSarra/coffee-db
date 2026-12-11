@@ -62,6 +62,14 @@ describe('GET /v1/admin/queue', () => {
   });
 });
 
+describe('GET /v1/admin/barcodes/:code', () => {
+  it('says which coffee holds a code, and 404 for one nobody holds', async () => {
+    const { id } = await coffeeFixture({ barcode: '96385074' });
+    expect(await json(await h.call('GET', '/v1/admin/barcodes/96385074'), 200)).toEqual({ barcode: '96385074', coffeeId: id });
+    expect((await h.call('GET', '/v1/admin/barcodes/12345670')).status).toBe(404);
+  });
+});
+
 describe('GET /v1/admin/coffees', () => {
   it('searches by name prefix in any state, without accents', async () => {
     const roaster = await roasterFixture();

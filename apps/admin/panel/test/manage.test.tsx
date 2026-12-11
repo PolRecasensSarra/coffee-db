@@ -72,6 +72,36 @@ describe('catalog', () => {
   });
 });
 
+describe('opening a coffee by id or barcode', () => {
+  it('goes to the coffee of an id or of a barcode, and says why when it cannot', async () => {
+    const client = fakeClient();
+    client.getCoffee.mockReturnValue(new Promise(() => undefined));
+    client.coffeeByBarcode.mockResolvedValueOnce({ barcode: '8412345678905', coffeeId: B }).mockRejectedValueOnce(apiError('not_found', 404)).mockRejectedValueOnce(apiError('internal', 500));
+    open('#/catalog', client);
+    await userEvent.type(await screen.findByLabelText('Coffee id or barcode'), A.toUpperCase());
+    await click('Open');
+    await waitFor(() => expect(window.location.hash).toBe(`#/coffee/${A}`));
+    window.location.hash = '#/catalog';
+    const field = await screen.findByLabelText('Coffee id or barcode');
+    await userEvent.type(field, 'nope');
+    await click('Open');
+    await screen.findByText('Paste a coffee id, or the 8 to 14 digits of a barcode.');
+    expect(client.coffeeByBarcode).not.toHaveBeenCalled();
+    await userEvent.clear(field);
+    await userEvent.type(field, '8412345 678905');
+    await click('Open');
+    await waitFor(() => expect(window.location.hash).toBe(`#/coffee/${B}`));
+    window.location.hash = '#/catalog';
+    const again = await screen.findByLabelText('Coffee id or barcode');
+    await userEvent.type(again, '12345670');
+    await click('Open');
+    await screen.findByText('No coffee has this barcode.');
+    await click('Open');
+    await waitFor(() => expect(screen.queryByText('No coffee has this barcode.')).toBeNull());
+    expect(client.coffeeByBarcode).toHaveBeenLastCalledWith('12345670');
+  });
+});
+
 describe('replacing a photo', () => {
   const card = {
     coffee: { id: A, name: 'Kenya', status: 'approved', updatedAt: 7, createdAt: 1, createdBy: null, hasFrontPhoto: false, hasBackPhoto: false, productUrl: null, mergedInto: null, composition: 'singleOrigin' },
