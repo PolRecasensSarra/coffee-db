@@ -38,7 +38,8 @@ describe('apps/api wrangler.jsonc', () => {
     expect(section.triggers?.crons).toEqual(['*/10 * * * *']);
     expect(section.vars.GITHUB_OIDC_WORKFLOWS).toBe('internal-ping.yml,publish.yml,daily.yml,lockdown.yml');
     expect(section.vars.CRON_JOBS).toBe('publish,daily');
-    expect(section.vars.NOTIFY_EVENTS).toBe('false');
+    // Emails (block 8): prod turns them on with its next release.
+    expect(section.vars.NOTIFY_EVENTS).toBe(name === 'dev' ? 'true' : 'false');
     expect(section.vars.PUBLISH_MIN_INTERVAL_MIN).toBe('15');
     expect(section.vars.CF_ACCOUNT_ID).toMatch(/^[0-9a-f]{32}$/);
     expect(section.vars.GITHUB_REPOSITORY).toBe('PolRecasensSarra/coffee-db');
