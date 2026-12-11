@@ -266,8 +266,19 @@ describe('system', () => {
     await screen.findByText('cron_at');
     expect(screen.getByText('catalog_version').nextSibling?.textContent).toBe('—');
     expect(screen.getByText('Coffees approved').nextSibling?.textContent).toBe('12');
-    expect(client.stats).toHaveBeenCalledTimes(1);
+    // Once for the screen and once for the counts beside Queue and Reports in the menu.
+    expect(client.stats).toHaveBeenCalledTimes(2);
     expect(client.health).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows how many wait beside Queue and Reports in the menu, without changing the links', async () => {
+    const client = fakeClient();
+    client.stats.mockResolvedValue({ coffees: { pending: 3 }, roastersPending: 0, reportsOpen: 1500, submissionsToday: 0 });
+    open('#/catalog', client);
+    const queue = await screen.findByRole('link', { name: 'Queue' });
+    await waitFor(() => expect(queue.textContent).toContain('3'));
+    expect(screen.getByRole('link', { name: 'Reports' }).textContent).toContain('999+');
+    expect(screen.getByRole('link', { name: 'Roasters' }).textContent).toBe('Roasters');
   });
 
   it('puts the cron, the jobs and the quota use in a few words (block 7)', async () => {
