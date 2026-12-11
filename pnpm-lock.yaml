@@ -479,6 +479,9 @@ importers:
 
   scripts:
     dependencies:
+      '@coffee-db/auth':
+        specifier: workspace:*
+        version: link:../packages/auth
       '@coffee-db/core-ts':
         specifier: workspace:*
         version: link:../packages/core-ts
@@ -488,6 +491,9 @@ importers:
       age-encryption:
         specifier: ^0.3.1
         version: 0.3.1
+      nodemailer:
+        specifier: 10.6.6
+        version: 10.6.6
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@26.6.11)
@@ -4640,6 +4646,10 @@ packages:
 
   node-mock-http@1.0.5:
     resolution: {integrity: sha512-KQyt/wLjG3TAc7DOUhpqWzgd4ERxR80JOlTK5VE5R1S12IaPVN5qkj4klBce9HPG1Njuup4Sb5bljaT34lIyjw==}
+
+  nodemailer@10.6.6:
+    resolution: {integrity: sha512-ExGtgSByaI7csV6iLLlyFGMRo8c9xvVR+p8zvnguI4/ndjIHpAiSlA3mK7G6GGzl6IkCUvdt2ibUnf4SBDOHoA==}
+    engines: {node: '>=20.0.0'}
 
   nopt@10.0.1:
     resolution: {integrity: sha512-df3sBr/6ax9hSGuC3CspvLlbnX8cP5L5nZwXF8cGN8l0zSWR6BvzmQ6jPUKjvo6+/xdpkNvEcucBNUdBeeV13g==}
@@ -10445,6 +10455,8 @@ snapshots:
     optional: true
 
   node-mock-http@1.0.5: {}
+
+  nodemailer@10.6.6: {}
 
   nopt@10.0.1:
     dependencies:
