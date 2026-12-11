@@ -1,9 +1,11 @@
 /** Pending coffees, oldest first. Counters come from the API, never from counting rows. */
 import type { QueueItem, QueuePage } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, Notice } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee-db/ui';
 import { useState } from 'react';
 import { useLoad, usePanel } from '../panel.ts';
+import { Icon } from '../icons.tsx';
 import { href } from '../router.ts';
+import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
 
 const MAX_BATCH = 50;
 
@@ -62,64 +64,85 @@ export function Queue() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold">Queue</h2>
-        {data === undefined ? null : (
+      <PageHeader
+        title="Queue"
+        description="Coffees sent by users, oldest first. Open one to review it, or tick several to approve them together."
+        badges={
+          data === undefined ? null : (
+            <>
+              <Badge tone="amber">{data.counts.pending ?? 0} pending</Badge>
+              <Badge tone="blue">{data.counts.roastersPending} new roasters</Badge>
+              <Badge tone={data.counts.reportsOpen > 0 ? 'red' : 'neutral'}>{data.counts.reportsOpen} open reports</Badge>
+            </>
+          )
+        }
+        actions={
           <>
-            <Badge tone="amber">{data.counts.pending ?? 0} pending</Badge>
-            <Badge>{data.counts.roastersPending} new roasters</Badge>
-            <Badge>{data.counts.reportsOpen} open reports</Badge>
+            <Button onClick={refresh}>
+              <Icon name="reload" />
+              Reload
+            </Button>
+            <Button variant="primary" disabled={busy || selected.size === 0 || selected.size > MAX_BATCH} onClick={() => setConfirming(true)}>
+              <Icon name="check" />
+              Approve selected ({selected.size})
+            </Button>
           </>
-        )}
-        <div className="ml-auto flex gap-2">
-          <Button onClick={refresh}>Reload</Button>
-          <Button variant="primary" disabled={busy || selected.size === 0 || selected.size > MAX_BATCH} onClick={() => setConfirming(true)}>
-            Approve selected ({selected.size})
-          </Button>
-        </div>
-      </div>
+        }
+      />
       {selected.size > MAX_BATCH ? <Notice kind="error">Select at most {MAX_BATCH} at a time.</Notice> : null}
       {message === undefined ? null : <Notice>{message}</Notice>}
       {error === undefined ? null : <Notice kind="error">{error}</Notice>}
       {data === undefined ? (
         error === undefined ? (
-          <p>Loading…</p>
+          <Loading />
         ) : null
       ) : data.items.length === 0 ? (
-        <p className="text-sm">Nothing waiting for review.</p>
+        <Empty>Nothing waiting for review.</Empty>
       ) : (
-        <table className="w-full table-fixed text-left text-sm">
-          <thead>
-            <tr className="border-b border-stone-300">
-              <th className="w-10 py-1">
-                <span className="sr-only">Select</span>
-              </th>
-              <th>Coffee</th>
-              <th>Roaster</th>
-              <th className="w-44">Sent</th>
-              <th className="w-24">Similar</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((item) => (
-              <tr key={item.id} className="border-b border-stone-200 align-top">
-                <td className="py-1">
-                  <input type="checkbox" aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
-                </td>
-                <td className="break-words">
-                  <a className="underline" href={href('coffee', item.id)}>
-                    {item.name}
-                  </a>
-                </td>
-                <td className="break-words">
-                  {item.roasterName} {item.roasterStatus === 'pending' ? <Badge tone="amber">new roaster</Badge> : null}
-                </td>
-                <td>{new Date(item.createdAt).toLocaleString()}</td>
-                <td>{flagged(item) ? <span title="Possible duplicates">⚠</span> : null}</td>
+        <div className={TABLE_BOX}>
+          <table className={`${TABLE} min-w-[40rem] table-fixed`}>
+            <thead>
+              <tr>
+                <th className="w-12">
+                  <span className="sr-only">Select</span>
+                </th>
+                <th>Coffee</th>
+                <th>Roaster</th>
+                <th className="w-48">Sent</th>
+                <th className="w-44">Similar</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.items.map((item) => (
+                <tr key={item.id} className={selected.has(item.id) ? 'bg-brand-50' : undefined}>
+                  <td>
+                    <input type="checkbox" aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
+                  </td>
+                  <td className="break-words">
+                    <a className={ROW_LINK} href={href('coffee', item.id)}>
+                      {item.name}
+                    </a>
+                  </td>
+                  <td className="break-words">
+                    <span className="flex flex-wrap items-center gap-2">
+                      {item.roasterName} {item.roasterStatus === 'pending' ? <Badge tone="blue">new roaster</Badge> : null}
+                    </span>
+                  </td>
+                  <td className="text-stone-600">{new Date(item.createdAt).toLocaleString()}</td>
+                  <td>
+                    {flagged(item) ? (
+                      <span title="Possible duplicates">
+                        <Badge tone="orange">⚠ Possible duplicate</Badge>
+                      </span>
+                    ) : (
+                      <span className="text-stone-400">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {data?.more === true ? (
         <Button className="self-start" disabled={busy} onClick={loadMore}>

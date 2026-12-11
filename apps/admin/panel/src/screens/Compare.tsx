@@ -8,10 +8,10 @@ export function CompareTable({ source, target }: { source: CoffeeDetail; target:
   const mine = toValues(defaultsOf(source));
   const theirs = toValues(defaultsOf(target));
   return (
-    <table className="w-full table-fixed text-left text-xs">
+    <table className="w-full table-fixed border-separate border-spacing-0 text-left text-xs [&_td]:border-b [&_td]:border-stone-100 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border-b [&_th]:border-stone-100 [&_th]:px-2 [&_th]:py-1.5">
       <thead>
-        <tr className="border-b border-stone-300">
-          <th className="w-24">Field</th>
+        <tr className="text-stone-500">
+          <th className="w-28">Field</th>
           <th>This one</th>
           <th>Other</th>
         </tr>
@@ -20,7 +20,7 @@ export function CompareTable({ source, target }: { source: CoffeeDetail; target:
         {FIELD_KEYS.map((key) => {
           const differs = show(mine, key) !== show(theirs, key);
           return (
-            <tr key={key} data-differs={differs} className={`border-b border-stone-200 align-top ${differs ? 'bg-amber-100' : ''}`}>
+            <tr key={key} data-differs={differs} className={`align-top ${differs ? 'bg-amber-50 text-amber-950' : ''}`}>
               <th scope="row" className="font-medium">
                 {FIELDS[key]}
               </th>
@@ -62,8 +62,8 @@ function MergeBody({ source, target, onMerge, onClose }: Parameters<typeof Merge
   };
 
   return (
-    <div className="flex flex-col gap-3 text-sm">
-      <p>The coffee under review disappears into the other one. Choose what stays.</p>
+    <div className="flex flex-col gap-4 text-sm">
+      <p className="text-stone-600">The coffee under review disappears into the other one. Choose what stays.</p>
       {differing.map((key) => {
         const options: [Choice, string][] = [
           ['other', show(theirs, key)],
@@ -71,8 +71,8 @@ function MergeBody({ source, target, onMerge, onClose }: Parameters<typeof Merge
           ...(key === 'packages' ? ([['both', 'Both lists']] as [Choice, string][]) : []),
         ];
         return (
-          <fieldset key={key} className="flex flex-col gap-1">
-            <legend className="font-medium">{FIELDS[key]}</legend>
+          <fieldset key={key} className="flex flex-col gap-1.5 rounded-lg border border-stone-200 p-3">
+            <legend className="px-1 font-semibold">{FIELDS[key]}</legend>
             {options.map(([choice, text]) => (
               <label key={choice} className="flex gap-2 break-all">
                 <input
@@ -91,7 +91,7 @@ function MergeBody({ source, target, onMerge, onClose }: Parameters<typeof Merge
         );
       })}
       {invalid.length === 0 ? null : <Notice kind="error">That mix is not valid: {invalid.join(', ')}</Notice>}
-      <div className="flex justify-end gap-2">
+      <div className="mt-2 flex justify-end gap-2 border-t border-stone-100 pt-4">
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="danger" onClick={merge}>
           Merge

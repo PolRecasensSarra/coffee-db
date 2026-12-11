@@ -5,15 +5,17 @@
  */
 import { AdminApiError, type CoffeeDetail, type MergeRequest, type PhotoSide } from '@coffee-db/data';
 import type { CoffeeSubmission } from '@coffee-db/core-ts';
-import { Badge, Button, CoffeeForm, ConfirmDialog, Dialog, Notice, SafeLink, StatusBadge, TextField } from '@coffee-db/ui';
-import { useRef, useState } from 'react';
+import { Badge, Button, CoffeeForm, ConfirmDialog, Dialog, Notice, PageHeader, SafeLink, Section, StatusBadge, TextField } from '@coffee-db/ui';
+import { useRef, useState, type ReactNode } from 'react';
 import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
+import { Icon } from '../icons.tsx';
 import { useShortcuts } from '../keys.ts';
 import { defaultsOf } from '../merge.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Photo } from '../photo.tsx';
 import { go, href } from '../router.ts';
 import { PhotoUpload, photoProblem } from '../upload.tsx';
+import { Loading, ROW_LINK } from '../ui.tsx';
 import { CompareTable, MergeDialog } from './Compare.tsx';
 
 const FORM = 'coffee-form';
@@ -98,7 +100,7 @@ export function Review({ id }: { id: string }) {
     });
 
   if (detail === undefined) {
-    return card.error === undefined ? <p>Loading…</p> : <Notice kind="error">{card.error}</Notice>;
+    return card.error === undefined ? <Loading /> : <Notice kind="error">{card.error}</Notice>;
   }
   const { coffee, similar, barcodes } = detail;
   const at = coffee.updatedAt;
@@ -156,47 +158,76 @@ export function Review({ id }: { id: string }) {
   const editable = status !== 'merged';
   const open = status === 'pending' || status === 'approved';
 
+  const position = (queue.current?.items ?? []).findIndex((item) => item.id === id);
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold">{coffee.name}</h2>
-        <StatusBadge status={status} />
-        {detail.roaster?.status === 'pending' ? <Badge tone="amber">new roaster</Badge> : null}
-        <div className="ml-auto flex gap-2">
-          <Button data-key="k" disabled={neighbour(-1) === undefined} onClick={() => go('coffee', neighbour(-1)?.id)}>
-            Previous
-          </Button>
-          <Button data-key="j" disabled={neighbour(1) === undefined} onClick={() => go('coffee', neighbour(1)?.id)}>
-            Next
-          </Button>
-          <Button data-key="?" onClick={() => setDialog('help')}>
-            ?
-          </Button>
-        </div>
-      </div>
+      {position < 0 ? null : (
+        <nav aria-label="Breadcrumb" className="-mb-2 flex items-center gap-1.5 text-sm text-stone-600">
+          <a href={href('queue')}>Queue</a>
+          <Icon name="right" className="size-3.5" />
+          <span>
+            {position + 1} of {queue.current?.items.length}
+          </span>
+        </nav>
+      )}
+      <PageHeader
+        title={coffee.name}
+        badges={
+          <>
+            <StatusBadge status={status} />
+            {detail.roaster?.status === 'pending' ? <Badge tone="blue">new roaster</Badge> : null}
+          </>
+        }
+        description={detail.roaster === null ? undefined : `Roaster: ${detail.roaster.name}`}
+        actions={
+          <>
+            <Button data-key="k" disabled={neighbour(-1) === undefined} onClick={() => go('coffee', neighbour(-1)?.id)}>
+              <Icon name="left" />
+              Previous
+              <Key>K</Key>
+            </Button>
+            <Button data-key="j" disabled={neighbour(1) === undefined} onClick={() => go('coffee', neighbour(1)?.id)}>
+              Next
+              <Key>J</Key>
+              <Icon name="right" />
+            </Button>
+            <Button data-key="?" aria-label="?" title="Keyboard shortcuts" onClick={() => setDialog('help')}>
+              ?
+            </Button>
+          </>
+        }
+      />
 
-      <div className="flex flex-wrap gap-2">
+      <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur">
+        {status === 'pending' ? (
+          <>
+            <Button data-key="a" variant="success" disabled={busy || dirty} onClick={() => run(async () => void (await client.approve(id, at), done('Approved.')))}>
+              <Icon name="check" />
+              Approve
+              <Key>A</Key>
+            </Button>
+            <Button data-key="e" variant="primary" disabled={busy} onClick={() => save(true)}>
+              Save &amp; approve
+              <Key>E</Key>
+            </Button>
+            <Button data-key="r" variant="dangerOutline" disabled={busy} onClick={() => setDialog('reject')}>
+              Reject
+              <Key>R</Key>
+            </Button>
+            <span aria-hidden="true" className="mx-1 h-6 w-px bg-stone-200" />
+          </>
+        ) : null}
         {editable ? (
           <Button disabled={busy} onClick={() => save(false)}>
             Save
           </Button>
         ) : null}
-        {status === 'pending' ? (
-          <>
-            <Button data-key="a" variant="primary" disabled={busy || dirty} onClick={() => run(async () => void (await client.approve(id, at), done('Approved.')))}>
-              Approve
-            </Button>
-            <Button data-key="e" variant="primary" disabled={busy} onClick={() => save(true)}>
-              Save &amp; approve
-            </Button>
-            <Button data-key="r" variant="danger" disabled={busy} onClick={() => setDialog('reject')}>
-              Reject
-            </Button>
-          </>
-        ) : null}
         {open ? (
           <Button data-key="m" disabled={busy} onClick={startMerge}>
+            <Icon name="merge" />
             Merge with…
+            <Key>M</Key>
           </Button>
         ) : null}
         {status === 'rejected' || status === 'deleted' ? (
@@ -216,112 +247,124 @@ export function Review({ id }: { id: string }) {
           </Button>
         ) : null}
         {status === 'pending' || status === 'approved' || status === 'rejected' ? (
-          <Button variant="danger" disabled={busy} onClick={() => setDialog('delete')}>
+          <Button variant="ghost" className="ml-auto text-red-700 hover:bg-red-50 hover:text-red-800" disabled={busy} onClick={() => setDialog('delete')}>
+            <Icon name="trash" />
             Delete
           </Button>
         ) : null}
       </div>
 
-      {dirty && status === 'pending' ? <p className="text-xs text-stone-600">There are unsaved changes: use Save &amp; approve.</p> : null}
+      {dirty && status === 'pending' ? <Notice kind="warning">There are unsaved changes: use Save &amp; approve.</Notice> : null}
       {message === undefined ? null : <Notice>{message}</Notice>}
       {card.error === undefined ? null : <Notice kind="error">{card.error}</Notice>}
       {duplicate === undefined ? null : <DuplicateNotice duplicate={duplicate} />}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="flex flex-col gap-3">
-          <dl className="grid grid-cols-[7rem_1fr] gap-1 text-sm">
-            <dt className="text-stone-600">Author</dt>
-            <dd>
-              {coffee.createdBy === null ? (
-                '—'
-              ) : (
-                <a className="break-all underline" href={href('users', coffee.createdBy)}>
-                  {coffee.createdBy}
-                </a>
-              )}
-            </dd>
-            <dt className="text-stone-600">Sent</dt>
-            <dd>
-              {new Date(coffee.createdAt).toLocaleString()} ({coffee.createdVia})
-            </dd>
-            <dt className="text-stone-600">Changed</dt>
-            <dd>{new Date(coffee.updatedAt).toLocaleString()}</dd>
-            <dt className="text-stone-600">Barcodes</dt>
-            <dd>{barcodes.length === 0 ? '—' : barcodes.join(', ')}</dd>
-            {coffee.productUrl === null ? null : (
-              <>
-                <dt className="text-stone-600">Product page</dt>
-                <dd>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <Section title="About this submission">
+            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <Fact name="Author">
+                {coffee.createdBy === null ? (
+                  '—'
+                ) : (
+                  <a className="break-all" href={href('users', coffee.createdBy)}>
+                    {coffee.createdBy}
+                  </a>
+                )}
+              </Fact>
+              <Fact name="Sent">
+                {new Date(coffee.createdAt).toLocaleString()} ({coffee.createdVia})
+              </Fact>
+              <Fact name="Changed">{new Date(coffee.updatedAt).toLocaleString()}</Fact>
+              <Fact name="Barcodes">{barcodes.length === 0 ? '—' : <span className="font-mono">{barcodes.join(', ')}</span>}</Fact>
+              {coffee.productUrl === null ? null : (
+                <Fact name="Product page">
                   <SafeLink url={coffee.productUrl} />
-                </dd>
-              </>
-            )}
-            {coffee.mergedInto === null ? null : (
-              <>
-                <dt className="text-stone-600">Merged into</dt>
-                <dd>
-                  <a className="underline" href={href('coffee', coffee.mergedInto)}>
+                </Fact>
+              )}
+              {coffee.mergedInto === null ? null : (
+                <Fact name="Merged into">
+                  <a className="break-all" href={href('coffee', coffee.mergedInto)}>
                     {coffee.mergedInto}
                   </a>
-                </dd>
-              </>
-            )}
-          </dl>
-          <div className="flex gap-2">
-            <Photo id={id} side="front" present={coffee.hasFrontPhoto} version={photos} />
-            <Photo id={id} side="back" present={coffee.hasBackPhoto} version={photos} />
-          </div>
-          {status === 'approved' ? (
-            <div className="flex flex-wrap gap-3">
-              <PhotoUpload side="front" disabled={busy} onPick={(file) => replacePhoto('front', file)} />
-              <PhotoUpload side="back" disabled={busy} onPick={(file) => replacePhoto('back', file)} />
+                </Fact>
+              )}
+            </dl>
+          </Section>
+          <Section title="Photos">
+            <div className="flex flex-wrap gap-4">
+              {(['front', 'back'] as const).map((side) => (
+                <div key={side} className="flex w-48 flex-col gap-2.5">
+                  <Photo id={id} side={side} present={side === 'front' ? coffee.hasFrontPhoto : coffee.hasBackPhoto} version={photos} />
+                  {status === 'approved' ? <PhotoUpload side={side} disabled={busy} onPick={(file) => replacePhoto(side, file)} /> : null}
+                </div>
+              ))}
             </div>
-          ) : null}
-          <CoffeeForm
-            key={`${id}:${at}`}
-            formId={FORM}
-            defaultValues={defaultsOf(detail)}
-            errors={refused}
-            onDirtyChange={setDirty}
-            onSubmit={submit}
-            readOnlyFields={editable ? [] : ['name', 'roasterName', 'description', 'productUrl', 'edition']}
-          />
-        </section>
+            <p className="text-xs text-stone-600">
+              {status === 'approved' ? 'WebP only, up to 120 KB. The new photo is published with the next publication.' : 'Photos can be replaced once the coffee is approved.'}
+            </p>
+          </Section>
+          <Section title="Coffee card">
+            <CoffeeForm
+              key={`${id}:${at}`}
+              formId={FORM}
+              defaultValues={defaultsOf(detail)}
+              errors={refused}
+              onDirtyChange={setDirty}
+              onSubmit={submit}
+              readOnlyFields={editable ? [] : ['name', 'roasterName', 'description', 'productUrl', 'edition']}
+            />
+          </Section>
+        </div>
 
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Similar coffees</h3>
-          {similar.length === 0 ? <p className="text-sm">None found for this roaster.</p> : null}
-          <ul className="flex flex-col gap-1">
-            {similar.map((found) => (
-              <li key={found.id} className="flex flex-wrap items-center gap-2 text-sm">
-                <Button disabled={busy} aria-pressed={other?.coffee.id === found.id} onClick={() => compare(found.id)}>
-                  Compare
-                </Button>
-                <a className="underline" href={href('coffee', found.id)}>
-                  {found.name}
-                </a>
-                <StatusBadge status={found.status} />
-                <span className="text-xs text-stone-600">similar {found.reason}</span>
-                {found.dismissed ? <span className="text-xs text-stone-600">the author said it is another one</span> : null}
-              </li>
-            ))}
-          </ul>
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const wanted = otherId.trim();
-              if (UUID.test(wanted) && wanted !== id) compare(wanted);
-              else setMessage('That is not the id of another coffee.');
-            }}
-          >
-            <TextField label="Compare with the coffee id" value={otherId} onChange={(event) => setOtherId(event.target.value)} />
-            <Button type="submit" disabled={busy}>
-              Compare id
-            </Button>
-          </form>
-          {other === undefined ? null : <CompareTable source={detail} target={other} />}
-        </section>
+        <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-20">
+          <Section title="Similar coffees">
+            <p className="-mt-2 text-sm text-stone-600">Compare side by side before deciding. Merging keeps the fields you choose.</p>
+            {similar.length === 0 ? <p className="text-sm">None found for this roaster.</p> : null}
+            {similar.length === 0 ? null : (
+              <ul className="flex flex-col divide-y divide-stone-100 rounded-lg border border-stone-200">
+                {similar.map((found) => (
+                  <li key={found.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 p-3 text-sm">
+                    <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+                      <a className={ROW_LINK} href={href('coffee', found.id)}>
+                        {found.name}
+                      </a>
+                      <span className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
+                        <StatusBadge status={found.status} />
+                        <span>similar {found.reason}</span>
+                        {found.dismissed ? <span>the author said it is another one</span> : null}
+                      </span>
+                    </div>
+                    <Button disabled={busy} aria-pressed={other?.coffee.id === found.id} className="aria-pressed:border-brand-700 aria-pressed:bg-brand-100 aria-pressed:text-brand-800" onClick={() => compare(found.id)}>
+                      Compare
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const wanted = otherId.trim();
+                if (UUID.test(wanted) && wanted !== id) compare(wanted);
+                else setMessage('That is not the id of another coffee.');
+              }}
+            >
+              <div className="flex-1">
+                <TextField label="Compare with the coffee id" value={otherId} onChange={(event) => setOtherId(event.target.value)} />
+              </div>
+              <Button type="submit" disabled={busy}>
+                Compare id
+              </Button>
+            </form>
+          </Section>
+          {other === undefined ? null : (
+            <Section title={`Side by side with “${other.coffee.name}”`}>
+              <CompareTable source={detail} target={other} />
+            </Section>
+          )}
+        </div>
       </div>
 
       <ConfirmDialog
@@ -350,18 +393,38 @@ export function Review({ id }: { id: string }) {
         <MergeDialog open={dialog === 'merge'} source={detail} target={other} onMerge={merge} onClose={() => setDialog(undefined)} />
       )}
       <Dialog open={dialog === 'help'} title="Shortcuts" onClose={() => setDialog(undefined)}>
-        <dl className="grid grid-cols-[4rem_1fr] gap-1 text-sm">
+        <dl className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-2 text-sm">
           {SHORTCUTS.map(([key, text]) => (
             <div key={key} className="contents">
-              <dt className="font-mono">{key}</dt>
+              <dt>
+                <kbd>{key}</kbd>
+              </dt>
               <dd>{text}</dd>
             </div>
           ))}
         </dl>
-        <Button className="mt-3" onClick={() => setDialog(undefined)}>
-          Close
-        </Button>
+        <div className="mt-5 flex justify-end">
+          <Button onClick={() => setDialog(undefined)}>Close</Button>
+        </div>
       </Dialog>
     </>
+  );
+}
+
+/** The key of a shortcut, inside its button: hidden from screen readers so the button keeps its plain name. */
+function Key({ children }: { children: ReactNode }) {
+  return (
+    <kbd aria-hidden="true" className="hidden border-current/25 bg-transparent text-current opacity-75 sm:inline">
+      {children}
+    </kbd>
+  );
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-xs font-medium text-stone-500">{name}</dt>
+      <dd className="break-words text-stone-900">{children}</dd>
+    </div>
   );
 }

@@ -1,10 +1,11 @@
 /** A user by uid (there is no list of users): their counters, ban and unban. */
-import { Badge, Button, ConfirmDialog, Notice, TextField } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, Notice, PageHeader, TextField } from '@coffee-db/ui';
 import { useState, type FormEvent } from 'react';
 import { useAction } from '../action.ts';
 import { date } from '../format.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { go } from '../router.ts';
+import { Loading } from '../ui.tsx';
 
 export function Users({ uid }: { uid: string | undefined }) {
   const [text, setText] = useState(uid ?? '');
@@ -14,11 +15,14 @@ export function Users({ uid }: { uid: string | undefined }) {
   };
   return (
     <>
-      <h2 className="text-lg font-semibold">Users</h2>
-      <p className="text-sm text-stone-600">Emails are not stored here. To close an account, disable it in the Firebase console.</p>
-      <form className="flex items-end gap-2" onSubmit={open}>
-        <TextField label="User UID" value={text} onChange={(event) => setText(event.target.value)} />
-        <Button type="submit">Open</Button>
+      <PageHeader title="Users" description="Emails are not stored here. To close an account, disable it in the Firebase console." />
+      <form className="flex items-end gap-2 rounded-xl border border-stone-200 bg-white p-4 shadow-xs" onSubmit={open}>
+        <div className="max-w-md flex-1">
+          <TextField label="User UID" value={text} onChange={(event) => setText(event.target.value)} />
+        </div>
+        <Button type="submit" variant="primary">
+          Open
+        </Button>
       </form>
       {uid === undefined ? null : <UserCard key={uid} uid={uid} />}
     </>
@@ -32,7 +36,7 @@ function UserCard({ uid }: { uid: string }) {
   const [confirming, setConfirming] = useState(false);
   const user = card.data;
   if (user === undefined) {
-    return card.error === undefined ? <p>Loading…</p> : <Notice kind="error">{card.error}</Notice>;
+    return card.error === undefined ? <Loading /> : <Notice kind="error">{card.error}</Notice>;
   }
   const setBanned = (banned: boolean) => {
     setConfirming(false);
@@ -43,19 +47,24 @@ function UserCard({ uid }: { uid: string }) {
     });
   };
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="break-all font-semibold">
+    <section className="flex max-w-2xl flex-col gap-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+      <h3 className="flex flex-wrap items-center gap-2 font-mono text-sm font-semibold break-all">
         {user.uid} {user.banned ? <Badge tone="red">banned</Badge> : null}
       </h3>
-      <dl className="grid grid-cols-[10rem_1fr] gap-1 text-sm">
-        <dt>First submission</dt>
-        <dd>{date(user.createdAt)}</dd>
-        <dt>Last submission</dt>
-        <dd>{user.lastSubmitAt === null ? '—' : date(user.lastSubmitAt)}</dd>
-        <dt>Approved</dt>
-        <dd>{user.approvedCount}</dd>
-        <dt>Pending</dt>
-        <dd>{user.pendingCount}</dd>
+      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        {(
+          [
+            ['First submission', date(user.createdAt)],
+            ['Last submission', user.lastSubmitAt === null ? '—' : date(user.lastSubmitAt)],
+            ['Approved', user.approvedCount],
+            ['Pending', user.pendingCount],
+          ] as const
+        ).map(([name, value]) => (
+          <div key={name} className="flex flex-col gap-0.5 rounded-lg bg-stone-50 px-3 py-2">
+            <dt className="text-xs font-medium text-stone-500">{name}</dt>
+            <dd className="font-semibold">{value}</dd>
+          </div>
+        ))}
       </dl>
       {message === undefined ? null : <Notice>{message}</Notice>}
       {user.banned ? (

@@ -1,10 +1,12 @@
 /** Counters, publication and the emergency stop. Opening it reads `stats` and `health`. */
 import type { Health, Stats } from '@coffee-db/data';
-import { Button, ConfirmDialog, Notice } from '@coffee-db/ui';
+import { Button, ConfirmDialog, Notice, PageHeader, Section } from '@coffee-db/ui';
 import { useEffect, useState } from 'react';
 import { useAction } from '../action.ts';
 import { asText, date } from '../format.ts';
+import { Icon } from '../icons.tsx';
 import { useLoad, usePanel } from '../panel.ts';
+import { Loading } from '../ui.tsx';
 
 /** Shown even when the database has no value yet; any other key shows too. */
 const META = ['schema_version', 'catalog_version', 'last_change_at', 'last_publish_at'];
@@ -47,7 +49,7 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
   }, [locked, onLockdown]);
 
   if (card.data === undefined) {
-    return card.error === undefined ? <p>Loading…</p> : <Notice kind="error">{card.error}</Notice>;
+    return card.error === undefined ? <Loading /> : <Notice kind="error">{card.error}</Notice>;
   }
   const [stats, current] = card.data as [Stats, Health];
 
@@ -70,11 +72,13 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
   };
 
   const requested = current.settings.publish_requested?.value;
-  const rows: [string, string][] = [
+  const counters: [string, string][] = [
     ...Object.entries(stats.coffees).map(([status, count]): [string, string] => [`Coffees ${status}`, String(count)]),
     ['New roasters', String(stats.roastersPending)],
     ['Open reports', String(stats.reportsOpen)],
     ['Submissions today', String(stats.submissionsToday)],
+  ];
+  const rows: [string, string][] = [
     ...[...new Set([...META, ...Object.keys(current.meta)])].map((key): [string, string] => [key, metaText(key, current.meta[key]?.value)]),
     ['Publication requested', typeof requested === 'number' ? date(requested) : asText(requested)],
     ['Lockdown', locked === true ? 'ON' : 'off'],
@@ -82,28 +86,51 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <h2 className="text-lg font-semibold">System</h2>
-        <Button className="ml-auto" onClick={card.reload}>
-          Reload
-        </Button>
-      </div>
+      <PageHeader
+        title="System"
+        description="Counters, the state of the background jobs, publication and the emergency stop."
+        actions={
+          <Button onClick={card.reload}>
+            <Icon name="reload" />
+            Reload
+          </Button>
+        }
+      />
       {message === undefined ? null : <Notice>{message}</Notice>}
-      <dl className="grid max-w-md grid-cols-2 gap-1 text-sm">
-        {rows.map(([name, value]) => (
-          <div key={name} className="contents">
-            <dt className="text-stone-600">{name}</dt>
-            <dd>{value}</dd>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+        {counters.map(([name, value]) => (
+          <div key={name} className="flex flex-col gap-1 rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-xs">
+            <dt className="text-xs font-medium text-stone-500">{name}</dt>
+            <dd className="text-2xl font-bold tracking-tight">{value}</dd>
           </div>
         ))}
       </dl>
-      <div className="flex gap-2">
-        <Button disabled={busy} onClick={() => setConfirming('publish')}>
-          Publish now
-        </Button>
-        <Button variant="danger" disabled={busy} onClick={() => setConfirming('lockdown')}>
-          {locked === true ? 'Turn lockdown off' : 'Turn lockdown on'}
-        </Button>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Section title="State">
+          <dl className="grid grid-cols-[minmax(9rem,auto)_1fr] text-sm [&>div:last-child>*]:border-b-0">
+            {rows.map(([name, value]) => (
+              <div key={name} className="contents">
+                <dt className="border-b border-stone-100 py-2 pr-4 font-mono text-xs text-stone-600">{name}</dt>
+                <dd className="border-b border-stone-100 py-2 break-all">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+        <div className="flex flex-col gap-5">
+          <Section title="Publication">
+            <p className="-mt-2 text-sm text-stone-600">Publishes the catalog now instead of waiting for the next automatic run.</p>
+            <Button variant="primary" className="self-start" disabled={busy} onClick={() => setConfirming('publish')}>
+              Publish now
+            </Button>
+          </Section>
+          <section className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/60 p-5">
+            <h3 className="text-base font-semibold text-red-900">Emergency stop</h3>
+            <p className="text-sm text-red-900/80">Lockdown stops every write from users at once.</p>
+            <Button variant="danger" className="self-start" disabled={busy} onClick={() => setConfirming('lockdown')}>
+              {locked === true ? 'Turn lockdown off' : 'Turn lockdown on'}
+            </Button>
+          </section>
+        </div>
       </div>
       <ConfirmDialog open={confirming === 'publish'} title="Publish the catalog now?" confirmLabel="Publish" onConfirm={publish} onClose={() => setConfirming(undefined)} />
       <ConfirmDialog

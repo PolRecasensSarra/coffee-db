@@ -32,9 +32,9 @@ export function Photo({ id, side, present, version = 0 }: { id: string; side: Ph
     };
   }, [client, id, side, present, version]);
 
-  const box = 'flex h-48 w-36 items-center justify-center rounded border border-stone-300 text-center text-xs text-stone-500';
+  const box = 'flex aspect-[4/5] w-full items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50 p-2 text-center text-xs text-stone-500';
   if (!present) return <div className={box}>No {side} photo</div>;
   if (photo.failed === true) return <div className={box}>Photo unavailable</div>;
   if (photo.url === undefined) return <div className={box}>Loading…</div>;
-  return <img className="h-48 w-36 rounded border border-stone-300 object-contain" src={photo.url} alt={`${side} of the bag`} onError={() => setPhoto({ failed: true })} />;
+  return <img className="aspect-[4/5] w-full rounded-lg border border-stone-200 bg-stone-50 object-contain" src={photo.url} alt={`${side} of the bag`} onError={() => setPhoto({ failed: true })} />;
 }

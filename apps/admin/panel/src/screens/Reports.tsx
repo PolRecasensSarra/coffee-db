@@ -1,11 +1,12 @@
 /** Open reports, oldest first. */
 import type { Report } from '@coffee-db/data';
-import { Badge, Button, Notice } from '@coffee-db/ui';
+import { Badge, Button, Empty, Notice, PageHeader } from '@coffee-db/ui';
 import { useAction } from '../action.ts';
 import { date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
 import { go, href } from '../router.ts';
+import { Loading } from '../ui.tsx';
 
 export function Reports() {
   const { client } = usePanel();
@@ -29,32 +30,32 @@ export function Reports() {
 
   return (
     <>
-      <h2 className="text-lg font-semibold">Reports</h2>
+      <PageHeader title="Reports" description="Problems users reported on a coffee, oldest first. Fix the coffee, then mark the report as resolved." />
       {message === undefined ? null : <Notice>{message}</Notice>}
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
         list.error === undefined ? (
-          <p>Loading…</p>
+          <Loading />
         ) : null
       ) : list.items.length === 0 ? (
-        <p className="text-sm">No open reports.</p>
+        <Empty>No open reports.</Empty>
       ) : (
-        <ul className="flex flex-col gap-2 text-sm">
+        <ul className="flex flex-col gap-3 text-sm">
           {list.items.map((report) => (
-            <li key={report.id} className="flex flex-col gap-1 border-b border-stone-200 pb-2">
+            <li key={report.id} className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="red">{report.reason}</Badge>
-                <span className="text-xs text-stone-600">{date(report.createdAt)}</span>
+                <span className="text-xs text-stone-500">{date(report.createdAt)}</span>
               </div>
-              <p className="break-all">{report.text ?? '—'}</p>
+              <p className="break-all text-stone-800">{report.text ?? '—'}</p>
               <div className="flex flex-wrap items-center gap-2">
-                <a className="underline" href={href('coffee', report.coffeeId)}>
+                <a className="mr-auto font-medium" href={href('coffee', report.coffeeId)}>
                   Open coffee
                 </a>
                 <Button disabled={busy} onClick={() => author(report.coffeeId)}>
                   Author
                 </Button>
-                <Button disabled={busy} onClick={() => resolve(report.id)}>
+                <Button variant="primary" disabled={busy} onClick={() => resolve(report.id)}>
                   Resolve
                 </Button>
               </div>
