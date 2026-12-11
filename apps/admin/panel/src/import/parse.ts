@@ -13,9 +13,13 @@ import {
   type CoffeeSubmission,
   type CoffeeSubmissionInput,
 } from '@coffee-db/core-ts';
+import { CATALOG_FORMAT } from '../export.ts';
 
+/** Limits of a backup of the app, and of an export of the catalog (with all its photos). */
 export const MAX_COFFEES = 500;
-export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
+export const MAX_EXPORTED_COFFEES = 5000;
+export const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const FORMATS = ['remembrew-backup', 'coffee-beans-log-backup'];
 const MAX_VERSION = 4;
 
@@ -208,6 +212,31 @@ async function rowOf(coffee: Raw, index: number, origins: Raw[]): Promise<Backup
   };
 }
 
+/** A row of a catalog export: already reviewed in a catalog, so nothing is dropped or doubted. */
+function exportedRow(entry: Raw, index: number): BackupRow {
+  const coffee = isObject(entry.coffee) ? entry.coffee : {};
+  const parsed = coffeeSubmissionSchema.safeParse(coffee);
+  const roaster = isObject(coffee.roaster) ? (text(coffee.roaster.name) ?? '') : '';
+  const base64 = text(entry.photo_base64);
+  const errors =
+    parsed.success && roaster !== ''
+      ? []
+      : parsed.success
+        ? ['No roaster: the catalog only takes coffees of a roaster.']
+        : parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+  return {
+    key: `row-${index}`,
+    localId: String(coffee.id ?? index),
+    name: text(coffee.name) ?? '',
+    roaster,
+    barcode: parsed.success ? (parsed.data.packages.find((p) => p.barcode !== undefined)?.barcode ?? '') : '',
+    errors,
+    mayBeOff: false,
+    ...(errors.length === 0 && parsed.success ? { submission: parsed.data } : {}),
+    ...(base64 === undefined ? {} : { photo: { base64, type: 'image/webp' as const } }),
+  };
+}
+
 /** Marks every later row that is the same coffee (name key or barcode) as an earlier one. */
 function markRepeats(rows: BackupRow[]): void {
   const seen = new Map<string, string>();
@@ -228,9 +257,17 @@ export async function parseBackup(content: string): Promise<Backup> {
   } catch {
     throw new BackupError('The file is not valid JSON.');
   }
+  if (isObject(data) && data.format === CATALOG_FORMAT && Array.isArray(data.coffees)) {
+    if (data.version !== 1) throw new BackupError('This catalog export is from a newer panel than this one.');
+    const entries = data.coffees.filter(isObject);
+    const rows = entries.slice(0, MAX_EXPORTED_COFFEES).map(exportedRow);
+    markRepeats(rows);
+    return { rows, truncated: entries.length > MAX_EXPORTED_COFFEES };
+  }
   if (!isObject(data) || !FORMATS.includes(String(data.format)) || !Array.isArray(data.coffees)) {
     throw new BackupError('This is not a Remembrew backup.');
   }
+  if (content.length > MAX_BACKUP_BYTES) throw new BackupError('The file is larger than 50 MB.');
   if (typeof data.version === 'number' && data.version > MAX_VERSION) {
     throw new BackupError('This backup is from a newer version of Remembrew than this screen can read.');
   }

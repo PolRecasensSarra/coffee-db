@@ -75,6 +75,10 @@ calls go through `packages/data`; shared components live in `packages/ui`.
 - Import (block 13): reads a Remembrew backup in the browser, shows a table to
   pick coffees and photos, and uploads them one at a time. Only catalog fields
   leave the browser (`panel/src/import/`).
+- Export (block 13): "Export catalog" in Catalog downloads every published
+  coffee with its front photo as one file that Import reads, e.g. to copy a
+  catalog from dev to prod. The files come from `coffee-db-content` over a
+  service binding (`GET /v1/admin/export/file`, no D1 query).
 - Catalog (search by name and state, new coffee, replace a photo), Roasters
   (edit, merge), Users (by uid, ban and unban), Reports, System (stats,
   health, "Publish now", lockdown) and Audit.

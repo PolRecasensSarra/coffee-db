@@ -12,7 +12,7 @@ import { CALLERS, SECRET, coffeeBody, coffeeFixture, harness, roasterFixture, sq
 let h: Harness;
 
 beforeAll(async () => {
-  h = await harness();
+  h = await harness({ CONTENT: { fetch: () => Promise.resolve(new Response('{}')) } });
 });
 
 interface Req extends CallInit {
@@ -143,6 +143,11 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     badStatus: 400,
   },
   'POST /v1/admin/import': { ok: async () => ({ path: '/v1/admin/import', json: coffeeBody() }), okStatus: 201, bad: async () => ({ path: '/v1/admin/import', json: {} }), badStatus: 400 },
+  'GET /v1/admin/export/file': {
+    ok: async () => ({ path: '/v1/admin/export/file?path=data/version.json' }),
+    bad: async () => ({ path: '/v1/admin/export/file?path=data/../private/state.json' }),
+    badStatus: 400,
+  },
   'GET /v1/admin/roasters': { ok: async () => ({ path: '/v1/admin/roasters?q=Fixture' }), bad: async () => ({ path: '/v1/admin/roasters' }), badStatus: 400 },
   'GET /v1/admin/roasters/:id': { ok: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}` }), bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}` }), badStatus: 404 },
   'PUT /v1/admin/roasters/:id': {

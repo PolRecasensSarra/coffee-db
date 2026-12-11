@@ -74,7 +74,7 @@ export function Import() {
     setPublished(undefined);
     setMessage(undefined);
     if (file.size > MAX_FILE_BYTES) {
-      setMessage('The file is larger than 50 MB.');
+      setMessage('The file is larger than 200 MB.');
       return;
     }
     setLoading(true);
@@ -83,7 +83,7 @@ export function Import() {
       const items: ImportItem[] = backup.rows.flatMap((row) =>
         row.submission === undefined
           ? []
-          : [{ key: row.key, id: row.submission.id, name: row.submission.name, roaster: row.roaster, barcodes: isCatalogBarcode(row.barcode) ? [row.barcode] : [] }],
+          : [{ key: row.key, id: row.submission.id, name: row.submission.name, roaster: row.roaster, barcodes: row.submission.packages.flatMap((p) => (p.barcode !== undefined && isCatalogBarcode(p.barcode) ? [p.barcode] : [])).slice(0, 10) }],
       );
       const checks = new Map<string, ImportCheck>();
       for (let i = 0; i < items.length; i += CHECK_SIZE) {
@@ -166,6 +166,7 @@ export function Import() {
       <Notice>Only upload data you wrote from the bag and photos you took. Nothing copied from Open Food Facts or roaster websites.</Notice>
       <label className="flex flex-col gap-1 text-xs text-stone-600">
         Remembrew backup (.json)
+        <span>A catalog exported from this panel (Catalog → Export catalog) works too.</span>
         <input
           type="file"
           accept=".json,application/json"

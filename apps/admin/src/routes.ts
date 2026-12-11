@@ -44,6 +44,8 @@ export const ROUTES = [
   // Import of a backup file (block 13): check up to 20 rows, create one coffee.
   { method: 'POST', path: '/v1/admin/import/check', level: 'admin', maxQueries: 24, maxBody: 32_000 },
   { method: 'POST', path: '/v1/admin/import', level: 'admin', maxQueries: 16, maxBody: COFFEE_JSON },
+  // Export of the published catalog: one file per request, no D1.
+  { method: 'GET', path: '/v1/admin/export/file', level: 'admin', maxQueries: 0, maxBody: 0 },
   // Roasters
   { method: 'GET', path: '/v1/admin/roasters', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/roasters/:id', level: 'admin', maxQueries: 1, maxBody: 0 },
