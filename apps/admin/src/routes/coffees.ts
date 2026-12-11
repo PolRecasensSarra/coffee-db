@@ -300,7 +300,11 @@ async function addApproved(c: AdminCtx, deps: AdminDeps, via: 'admin' | 'import'
   ];
   const already = existing[0];
   if (already !== undefined) {
-    if (already.created_via === via) return c.json({ id: already.id, status: already.status, updatedAt: already.updated_at }, 200);
+    if (already.created_via === via) {
+      const saved = { id: already.id, status: already.status, updatedAt: already.updated_at };
+      // The import screen tells "created" from "already imported" by this.
+      return c.json(via === 'import' ? { ...saved, already: true } : saved, 200);
+    }
     throw new AdminError(409, 'id_taken');
   }
   const resolved = resolve(coffee, roasters, taken, [], () => newUuidV7(now));

@@ -195,3 +195,32 @@ export interface AuditRow {
   after: unknown;
   createdAt: number;
 }
+
+/** One row of a backup file, as the import check asks about it (block 13). */
+export interface ImportItem {
+  key: string;
+  id: string;
+  name: string;
+  roaster: string;
+  barcodes: string[];
+}
+
+export interface ImportCoffee {
+  id: string;
+  name: string;
+  status: CoffeeStatus;
+}
+
+export interface ImportCheck {
+  key: string;
+  state: 'new' | 'similar' | 'exists' | 'imported';
+  /** With `exists` and `imported`. */
+  coffee?: ImportCoffee;
+  /** With `similar`. */
+  similar?: ImportCoffee[];
+}
+
+export interface Imported extends Saved {
+  /** That id had already been imported: nothing was written. */
+  already?: boolean;
+}

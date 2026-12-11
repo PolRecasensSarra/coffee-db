@@ -12,6 +12,9 @@ import type {
   CoffeeListItem,
   CoffeeStatus,
   Health,
+  ImportCheck,
+  ImportItem,
+  Imported,
   Merged,
   Page,
   PhotoSide,
@@ -134,6 +137,9 @@ export function createAdminClient(options: AdminClientOptions) {
     getPhoto: async (id: string, side: PhotoSide) => (await raw('GET', `${coffee(id)}/photos/${side}`)).blob(),
     putPhoto: (id: string, side: PhotoSide, photo: Blob, updatedAt: number) =>
       call<{ id: string; side: PhotoSide; updatedAt: number }>('PUT', `${coffee(id)}/photos/${side}`, { photo, updatedAt }),
+    // Import of a backup file
+    checkImport: (items: ImportItem[]) => call<{ items: ImportCheck[] }>('POST', '/v1/admin/import/check', { json: { items } }),
+    importCoffee: (body: CoffeeSubmissionInput) => call<Imported>('POST', '/v1/admin/import', { json: body }),
     // Roasters
     searchRoasters: (q: string) => call<{ items: RoasterListItem[] }>('GET', '/v1/admin/roasters', { query: { q } }),
     getRoaster: (id: string) => call<Roaster>('GET', `/v1/admin/roasters/${seg(id)}`),
