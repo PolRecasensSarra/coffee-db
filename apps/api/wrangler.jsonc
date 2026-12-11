@@ -69,7 +69,7 @@
         "GITHUB_APP_ID": "6105329",
         "GITHUB_APP_INSTALLATION_ID": "190201396",
         "CRON_JOBS": "publish,daily",
-        "NOTIFY_EVENTS": "false",
+        "NOTIFY_EVENTS": "true",
         "PUBLISH_MIN_INTERVAL_MIN": "15",
         "CF_ACCOUNT_ID": "3e433a9afbd3fbda33662e4c12628fa5",
         "FIREBASE_PROJECT_ID": "remembrew-prod",
