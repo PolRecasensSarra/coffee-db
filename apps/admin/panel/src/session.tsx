@@ -4,11 +4,26 @@ import { Button, Dialog, Notice, TextField } from '@coffee-db/ui';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { describeError } from './messages.ts';
 
-export function Card({ children }: { children: ReactNode }) {
+/** The screens before the panel: one centred card, with the step when there is one. */
+export function Card({ step, title, intro, children }: { step?: string; title?: string; intro?: string; children: ReactNode }) {
   return (
-    <main className="mx-auto mt-16 flex max-w-sm flex-col gap-3 px-4">
-      <h1 className="text-xl font-semibold">Remembrew Coffee DB admin</h1>
-      {children}
+    <main className="flex min-h-screen items-start justify-center px-4 py-16 sm:items-center">
+      <div className="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-7 shadow-lg shadow-stone-900/5">
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-white">
+            R
+          </span>
+          <h1 className="text-base font-semibold">Remembrew Coffee DB admin</h1>
+        </div>
+        {title === undefined ? null : (
+          <div className="flex flex-col gap-1">
+            {step === undefined ? null : <span className="text-xs font-semibold tracking-wider text-stone-500 uppercase">{step}</span>}
+            <h2 className="text-xl font-bold tracking-tight">{title}</h2>
+            {intro === undefined ? null : <p className="text-sm text-stone-600">{intro}</p>}
+          </div>
+        )}
+        {children}
+      </div>
     </main>
   );
 }
@@ -36,11 +51,16 @@ export function SignIn({ auth }: { auth: AdminAuth }) {
     run(() => auth.signInWithPassword(email, password));
   };
   return (
-    <Card>
-      <Button variant="primary" disabled={busy} onClick={() => run(() => auth.signInWithGoogle())}>
+    <Card step="Step 1 of 2" title="Sign in" intro="Use the admin account of this environment.">
+      <Button variant="primary" className="py-2.5" disabled={busy} onClick={() => run(() => auth.signInWithGoogle())}>
         Continue with Google
       </Button>
-      <form className="flex flex-col gap-2" onSubmit={submit}>
+      <div aria-hidden="true" className="flex items-center gap-3 text-xs text-stone-500">
+        <span className="h-px flex-1 bg-stone-200" />
+        or with email
+        <span className="h-px flex-1 bg-stone-200" />
+      </div>
+      <form className="flex flex-col gap-3" onSubmit={submit}>
         <TextField label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <TextField
           label="Password"
@@ -61,10 +81,10 @@ export function SignIn({ auth }: { auth: AdminAuth }) {
 
 export function NotAdmin({ user, onSignOut }: { user: SignedInUser; onSignOut: () => void }) {
   return (
-    <Card>
+    <Card title="Not an admin">
       <Notice kind="error">This account is not an admin. Copy the User UID to set ADMIN_UIDS.</Notice>
       <p className="text-sm">{user.email}</p>
-      <code className="break-all rounded bg-stone-200 px-2 py-1 text-sm">{user.uid}</code>
+      <code className="rounded-lg bg-stone-100 px-2.5 py-1.5 font-mono text-sm break-all ring-1 ring-stone-200">{user.uid}</code>
       <Button onClick={onSignOut}>Sign out</Button>
     </Card>
   );
@@ -81,10 +101,11 @@ export function CodeForm({ onCode, onSignOut }: { onCode: (code: string) => Prom
     });
   };
   return (
-    <Card>
-      <form className="flex flex-col gap-2" onSubmit={submit}>
+    <Card step="Step 2 of 2" title="Enter your code" intro="Open your authenticator app and type the 6-digit code for Remembrew.">
+      <form className="flex flex-col gap-3" onSubmit={submit}>
         <TextField
           label="6-digit code from your authenticator app"
+          className="w-full rounded-xl border-2 border-stone-300 bg-white px-3 py-3 text-center font-mono text-2xl tracking-[0.4em] focus:border-brand-700 focus:outline-2 focus:outline-offset-0 focus:outline-brand-200"
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
@@ -93,12 +114,14 @@ export function CodeForm({ onCode, onSignOut }: { onCode: (code: string) => Prom
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" className="py-2.5" disabled={busy}>
           Unlock
         </Button>
       </form>
       {error === undefined ? null : <Notice kind="error">{error}</Notice>}
-      <Button onClick={onSignOut}>Sign out</Button>
+      <Button variant="ghost" className="self-center" onClick={onSignOut}>
+        Sign out
+      </Button>
     </Card>
   );
 }
@@ -123,7 +146,7 @@ function ReauthBody({ user, auth, onDone, onClose }: { user: SignedInUser; auth:
   };
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
-      <p className="text-sm">Deleting, merging and banning need a sign-in younger than 12 hours.</p>
+      <p className="text-sm text-stone-600">Deleting, merging and banning need a sign-in younger than 12 hours.</p>
       {user.usesPassword ? (
         <TextField label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       ) : null}

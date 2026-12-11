@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Badge, Button, Checkbox, ConfirmDialog, Dialog, Notice, SafeLink, Select, StatusBadge, TextArea, TextField, safeUrl } from '../src/index.ts';
+import { Badge, Button, Checkbox, ConfirmDialog, Dialog, Empty, Notice, PageHeader, SafeLink, Section, Select, StatusBadge, TextArea, TextField, safeUrl } from '../src/index.ts';
 
 describe('basics', () => {
   it('renders labelled controls with their errors', () => {
@@ -36,6 +36,39 @@ describe('basics', () => {
   ] as const)('shows the %s state', (status, text) => {
     render(<StatusBadge status={status} />);
     expect(screen.getByText(text)).toBeTruthy();
+  });
+});
+
+describe('layout', () => {
+  it('shows a screen header with its parts, and without the optional ones', () => {
+    const { rerender } = render(<PageHeader title="Queue" description="Oldest first." badges={<Badge>3</Badge>} actions={<Button>Reload</Button>} />);
+    expect(screen.getByRole('heading', { name: 'Queue' })).toBeTruthy();
+    expect(screen.getByText('Oldest first.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+    rerender(<PageHeader title="Queue" />);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('groups content in sections, with or without a title and actions', () => {
+    const { rerender } = render(<Section title="Photos" actions={<Button>Add</Button>}>body</Section>);
+    expect(screen.getByRole('heading', { name: 'Photos' })).toBeTruthy();
+    rerender(<Section actions={<Button>Add</Button>}>body</Section>);
+    expect(screen.queryByRole('heading')).toBeNull();
+    rerender(<Section>body</Section>);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('body')).toBeTruthy();
+  });
+
+  it('says when a list is empty, and marks warnings and successes as status', () => {
+    render(
+      <>
+        <Empty>Nothing here.</Empty>
+        <Notice kind="warning">careful</Notice>
+        <Notice kind="success">done</Notice>
+      </>,
+    );
+    expect(screen.getByText('Nothing here.')).toBeTruthy();
+    expect(screen.getAllByRole('status').map((node) => node.textContent)).toEqual(['careful', 'done']);
   });
 });
 

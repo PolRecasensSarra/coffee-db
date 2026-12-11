@@ -3,10 +3,11 @@
  * the screens. Opening the panel makes one API call: `whoami`.
  */
 import { AdminApiError, type AdminAuth, type AdminClient, type QueuePage, type SignedInUser } from '@coffee-db/data';
-import { Badge, Button, Notice } from '@coffee-db/ui';
+import { Button, Notice } from '@coffee-db/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { describeError } from './messages.ts';
 import { PanelContext, type Panel } from './panel.ts';
+import { Icon } from './icons.tsx';
 import { href, useRoute } from './router.ts';
 import { Audit } from './screens/Audit.tsx';
 import { Catalog } from './screens/Catalog.tsx';
@@ -22,16 +23,38 @@ import { Card, CodeForm, NotAdmin, ReauthDialog, SignIn } from './session.tsx';
 
 type State = { is: 'loading' } | { is: 'signedOut' } | { is: 'notAdmin' } | { is: 'code' } | { is: 'ready' } | { is: 'error'; message: string };
 
-const PAGES = [
-  ['queue', 'Queue'],
-  ['catalog', 'Catalog'],
-  ['import', 'Import'],
-  ['roasters', 'Roasters'],
-  ['users', 'Users'],
-  ['reports', 'Reports'],
-  ['system', 'System'],
-  ['audit', 'Audit'],
+const GROUPS = [
+  [
+    'Moderation',
+    [
+      ['queue', 'Queue', 'inbox'],
+      ['reports', 'Reports', 'flag'],
+      ['users', 'Users', 'user'],
+    ],
+  ],
+  [
+    'Catalog',
+    [
+      ['catalog', 'Catalog', 'cup'],
+      ['roasters', 'Roasters', 'store'],
+      ['import', 'Import', 'upload'],
+    ],
+  ],
+  [
+    'System',
+    [
+      ['system', 'System', 'pulse'],
+      ['audit', 'Audit', 'file'],
+    ],
+  ],
 ] as const;
+
+/** Screens without their own menu entry light up the one they belong to. */
+function current(page: string): string {
+  if (page === 'coffee') return 'queue';
+  if (page === 'new') return 'catalog';
+  return page;
+}
 
 export function environment(projectId: string): 'prod' | 'dev' | 'local' {
   if (projectId.endsWith('-prod')) return 'prod';
@@ -104,7 +127,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
       .catch((error: unknown) => setNotice(describeError(error)));
   };
 
-  if (state.is === 'loading') return <Card>Loading…</Card>;
+  if (state.is === 'loading') return <Card><p className="text-sm text-stone-600">Loading…</p></Card>;
   if (state.is === 'signedOut' || user === null) return <SignIn auth={auth} />;
   if (state.is === 'notAdmin') return <NotAdmin user={user} onSignOut={signOut} />;
   if (state.is === 'code') {
@@ -120,10 +143,16 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   }
   if (state.is === 'error') {
     return (
-      <Card>
+      <Card title="Could not open the panel">
         <Notice kind="error">{state.message}</Notice>
-        <Button onClick={() => void check()}>Try again</Button>
-        <Button onClick={signOut}>Sign out</Button>
+        <div className="flex gap-2">
+          <Button variant="primary" className="flex-1" onClick={() => void check()}>
+            Try again
+          </Button>
+          <Button className="flex-1" onClick={signOut}>
+            Sign out
+          </Button>
+        </div>
       </Card>
     );
   }
@@ -131,31 +160,69 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   const env = environment(projectId);
   return (
     <PanelContext.Provider value={panel}>
-      <header
-        className={`flex flex-wrap items-center gap-3 border-b px-4 py-2 ${env === 'prod' ? 'border-red-700 bg-red-700 text-white' : 'border-stone-300 bg-white'}`}
-      >
-        <Badge tone={env === 'prod' ? 'red' : 'neutral'}>{env}</Badge>
-        <nav className="flex flex-wrap gap-3 text-sm">
-          {PAGES.map(([id, label]) => (
-            <a key={id} href={href(id)} aria-current={page === id ? 'page' : undefined} className="aria-[current=page]:font-semibold aria-[current=page]:underline">
-              {label}
-            </a>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-2 text-stone-900">
-          <Button onClick={() => setReauth(true)}>Sign in again</Button>
-          <Button onClick={signOut}>Sign out</Button>
-        </div>
-      </header>
+      {env === 'prod' ? (
+        <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-red-800 bg-red-700 px-4 py-2 text-sm font-semibold text-white">
+          <Icon name="warning" />
+          <span>PRODUCTION: real users see every change you make here.</span>
+        </header>
+      ) : null}
       {lockdown ? (
-        <p role="alert" className="bg-amber-400 px-4 py-1 text-center text-sm font-semibold">
+        <p role="alert" className="flex items-center justify-center gap-2 bg-amber-400 px-4 py-1.5 text-center text-sm font-semibold text-amber-950">
           LOCKDOWN is on: users cannot write.
         </p>
       ) : null}
-      <main className="mx-auto flex max-w-6xl flex-col gap-3 p-4">
-        {notice === undefined ? null : <Notice>{notice}</Notice>}
-        <Screen page={page} id={id} onLockdown={setLockdown} />
-      </main>
+      <div className="flex min-h-screen flex-col lg:flex-row">
+        <aside className="flex shrink-0 flex-col gap-5 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
+          <div className="flex items-center gap-2.5 px-2">
+            <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-white">
+              R
+            </span>
+            <div className="flex min-w-0 flex-col leading-tight">
+              <span className="text-sm font-semibold">Remembrew</span>
+              <span className="text-xs text-stone-600">Coffee DB admin</span>
+            </div>
+            <EnvironmentPill env={env} />
+          </div>
+          <nav aria-label="Screens" className="flex flex-row flex-wrap gap-1 lg:flex-col lg:flex-nowrap lg:gap-0.5">
+            {GROUPS.map(([group, pages]) => (
+              <div key={group} className="contents lg:flex lg:flex-col lg:gap-0.5">
+                <span className="hidden px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-stone-500 uppercase lg:block">{group}</span>
+                {pages.map(([id, label, icon]) => (
+                  <a
+                    key={id}
+                    href={href(id)}
+                    aria-current={current(page) === id ? 'page' : undefined}
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-stone-700 no-underline hover:bg-stone-100 hover:text-stone-900 aria-[current=page]:bg-brand-100 aria-[current=page]:text-brand-800"
+                  >
+                    <Icon name={icon} />
+                    {label}
+                  </a>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="flex flex-col gap-2.5 border-t border-stone-200 px-2 pt-4 lg:mt-auto">
+            <div className="flex min-w-0 flex-col">
+              <span className="text-xs text-stone-500">Signed in as</span>
+              <span className="truncate text-sm font-medium" title={user.email ?? user.uid}>
+                {user.email ?? user.uid}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <Button className="flex-1 px-2" onClick={() => setReauth(true)}>
+                Sign in again
+              </Button>
+              <Button className="flex-1 px-2" onClick={signOut}>
+                Sign out
+              </Button>
+            </div>
+          </div>
+        </aside>
+        <main className="flex w-full max-w-7xl min-w-0 flex-1 flex-col gap-5 px-4 py-6 sm:px-8 lg:py-8">
+          {notice === undefined ? null : <Notice kind="success">{notice}</Notice>}
+          <Screen page={page} id={id} onLockdown={setLockdown} />
+        </main>
+      </div>
       <ReauthDialog
         open={reauth}
         user={user}
@@ -167,6 +234,16 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
         }}
       />
     </PanelContext.Provider>
+  );
+}
+
+function EnvironmentPill({ env }: { env: 'prod' | 'dev' | 'local' }) {
+  const colour = env === 'prod' ? 'bg-red-600 text-white ring-red-600' : 'bg-emerald-50 text-emerald-800 ring-emerald-200';
+  return (
+    <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-bold uppercase ring-1 ring-inset ${colour}`}>
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${env === 'prod' ? 'bg-white' : 'bg-emerald-600'}`} />
+      <span>{env}</span>
+    </span>
   );
 }
 

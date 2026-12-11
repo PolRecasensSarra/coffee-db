@@ -76,7 +76,7 @@ export function CoffeeForm({ defaultValues, onSubmit, formId, readOnlyFields = [
 
   const checks = (name: 'bestFor' | 'certifications', legend: string) => (
     <fieldset disabled={locked(name)} className="flex flex-wrap gap-x-3 gap-y-1">
-      <legend className="text-xs font-medium text-stone-600">{legend}</legend>
+      <legend className="mb-1 text-sm font-medium text-stone-700">{legend}</legend>
       {options(name === 'bestFor' ? 'bestFor' : 'certification').map((option) => (
         <Checkbox key={option.value} label={option.label} value={option.value} {...input(name)} />
       ))}
@@ -90,7 +90,7 @@ export function CoffeeForm({ defaultValues, onSubmit, formId, readOnlyFields = [
           Some fields need attention. {rootError ?? ''} {refused.join(', ')}
         </Notice>
       ) : null}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         <TextField label="Name" {...field('name')} {...input('name')} />
         <TextField label="Roaster" {...field('roasterName')} {...input('roasterName')} />
         <TextField label="Product URL" {...field('productUrl')} {...input('productUrl')} />
@@ -102,7 +102,7 @@ export function CoffeeForm({ defaultValues, onSubmit, formId, readOnlyFields = [
         <Checkbox label="Discontinued" {...input('discontinued')} />
       </fieldset>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-3">
         <fieldset disabled={locked('composition')}>
           <Select label="Composition" options={options('composition')} error={error('composition')} {...input('composition')} />
         </fieldset>
@@ -128,11 +128,11 @@ export function CoffeeForm({ defaultValues, onSubmit, formId, readOnlyFields = [
       {checks('certifications', 'Certifications')}
 
       <fieldset disabled={locked('origins')} className="flex flex-col gap-2">
-        <legend className="text-sm font-semibold">Origins</legend>
+        <legend className="mb-2 text-base font-semibold text-stone-900">Origins</legend>
         {origins.fields.map((origin, i) => {
           const f = (key: string) => field(`origins.${i}.${key}`, 'origins');
           return (
-            <div key={origin.id} role="group" aria-label={`Origin ${i + 1}`} className="grid grid-cols-3 gap-2 rounded border border-stone-200 p-2">
+            <div key={origin.id} role="group" aria-label={`Origin ${i + 1}`} className="grid grid-cols-3 gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
               <Select label="Country" empty="—" options={countries} error={error(`origins.${i}.countryCode`)} {...input(`origins.${i}.countryCode`)} />
               <TextField label="Region" {...f('region')} {...input(`origins.${i}.region`)} />
               <TextField label="Producer" {...f('producer')} {...input(`origins.${i}.producer`)} />
@@ -156,9 +156,9 @@ export function CoffeeForm({ defaultValues, onSubmit, formId, readOnlyFields = [
       </fieldset>
 
       <fieldset disabled={locked('packages')} className="flex flex-col gap-2">
-        <legend className="text-sm font-semibold">Formats</legend>
+        <legend className="mb-2 text-base font-semibold text-stone-900">Formats</legend>
         {packages.fields.map((pack, i) => (
-          <div key={pack.id} role="group" aria-label={`Format ${i + 1}`} className="grid grid-cols-4 gap-2">
+          <div key={pack.id} role="group" aria-label={`Format ${i + 1}`} className="grid grid-cols-4 gap-3">
             <TextField label="Weight (g)" inputMode="numeric" error={error(`packages.${i}.weightG`)} {...input(`packages.${i}.weightG`)} />
             <Select label="Form" options={options('form')} error={error(`packages.${i}.form`)} {...input(`packages.${i}.form`)} />
             <TextField label="Barcode" inputMode="numeric" error={error(`packages.${i}.barcode`)} {...input(`packages.${i}.barcode`)} />

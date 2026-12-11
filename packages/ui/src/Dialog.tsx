@@ -16,14 +16,14 @@ export function Dialog({ open, title, onClose, children }: { open: boolean; titl
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className="m-auto w-full max-w-2xl rounded-lg p-5 backdrop:bg-black/40"
+      className="m-auto w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-stone-200 bg-white p-6 text-stone-900 shadow-2xl backdrop:bg-stone-900/50 backdrop:backdrop-blur-[2px]"
       // Escape: the parent decides, so state and screen never disagree.
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
     >
-      <h2 id={id} className="mb-3 text-lg font-semibold">
+      <h2 id={id} className="mb-4 text-lg font-semibold tracking-tight">
         {title}
       </h2>
       {children}
@@ -57,7 +57,7 @@ function ConfirmBody({ confirmLabel, danger = false, typeToConfirm, onConfirm, o
   const ready = typeToConfirm === undefined || typed === typeToConfirm;
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready) onConfirm();
@@ -67,7 +67,7 @@ function ConfirmBody({ confirmLabel, danger = false, typeToConfirm, onConfirm, o
       {typeToConfirm === undefined ? null : (
         <TextField label={`Type ${typeToConfirm} to confirm`} value={typed} autoComplete="off" onChange={(event) => setTyped(event.target.value)} />
       )}
-      <div className="flex justify-end gap-2">
+      <div className="mt-2 flex justify-end gap-2 border-t border-stone-100 pt-4">
         <Button onClick={onClose}>Cancel</Button>
         <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!ready}>
           {confirmLabel}
