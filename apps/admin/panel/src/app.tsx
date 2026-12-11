@@ -10,6 +10,7 @@ import { PanelContext, type Panel } from './panel.ts';
 import { href, useRoute } from './router.ts';
 import { Audit } from './screens/Audit.tsx';
 import { Catalog } from './screens/Catalog.tsx';
+import { Import } from './screens/Import.tsx';
 import { NewCoffee } from './screens/NewCoffee.tsx';
 import { Queue } from './screens/Queue.tsx';
 import { Reports } from './screens/Reports.tsx';
@@ -24,6 +25,7 @@ type State = { is: 'loading' } | { is: 'signedOut' } | { is: 'notAdmin' } | { is
 const PAGES = [
   ['queue', 'Queue'],
   ['catalog', 'Catalog'],
+  ['import', 'Import'],
   ['roasters', 'Roasters'],
   ['users', 'Users'],
   ['reports', 'Reports'],
@@ -177,6 +179,8 @@ function Screen({ page, id, onLockdown }: { page: string; id: string | undefined
       return id === undefined ? <Queue /> : <Review key={id} id={id} />;
     case 'catalog':
       return <Catalog />;
+    case 'import':
+      return <Import />;
     case 'new':
       return <NewCoffee />;
     case 'roasters':

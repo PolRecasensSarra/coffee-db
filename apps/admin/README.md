@@ -35,7 +35,7 @@ to 20 `{ key, id, name, roaster, barcodes[] }` and answers for each `key`
 `imported` (that id was already imported); it writes nothing.
 `POST /v1/admin/import` takes one coffee, like `POST /v1/admin/coffees`, and
 creates it approved with `created_via = 'import'` and a `coffee_import` audit
-row; repeating the same id answers `200`.
+row; repeating the same id answers `200` with `already: true`.
 
 - Every write is one `batch()` that ends with its `audit_log` row, its
   event (outbox) and the counters it moves.
@@ -72,6 +72,9 @@ calls go through `packages/data`; shared components live in `packages/ui`.
 - Review: the editable card and photos, similar coffees compared field by
   field, approve / reject / delete / restore / merge, with shortcuts (`?`).
 
+- Import (block 13): reads a Remembrew backup in the browser, shows a table to
+  pick coffees and photos, and uploads them one at a time. Only catalog fields
+  leave the browser (`panel/src/import/`).
 - Catalog (search by name and state, new coffee, replace a photo), Roasters
   (edit, merge), Users (by uid, ban and unban), Reports, System (stats,
   health, "Publish now", lockdown) and Audit.

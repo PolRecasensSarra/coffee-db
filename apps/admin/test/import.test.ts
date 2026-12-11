@@ -93,7 +93,7 @@ describe('POST /v1/admin/import', () => {
     expect(await row('SELECT type FROM events WHERE coffee_id = ?', body.id)).toEqual({ type: 'coffee_created' });
     expect(await stat('coffees.approved')).toBe(before + 1);
 
-    expect(await json(await h.call('POST', '/v1/admin/import', { json: body }), 200)).toMatchObject({ id: body.id, status: 'approved' });
+    expect(await json(await h.call('POST', '/v1/admin/import', { json: body }), 200)).toMatchObject({ id: body.id, status: 'approved', already: true });
     expect(await stat('coffees.approved')).toBe(before + 1);
     expect(await rows('SELECT action FROM audit_log WHERE coffee_id = ?', body.id)).toHaveLength(1);
   });

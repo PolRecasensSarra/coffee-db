@@ -1,0 +1,320 @@
+/**
+ * Upload coffees of a Remembrew backup (block 13). The file is read here and
+ * never sent: only the catalog fields of the ticked rows are, one coffee per
+ * request, and the photo only if its box is ticked.
+ */
+import { isCatalogBarcode } from '@coffee-db/core-ts';
+import { AdminApiError, type ImportCheck, type ImportItem } from '@coffee-db/data';
+import { Badge, Button, ConfirmDialog, Notice } from '@coffee-db/ui';
+import { useEffect, useRef, useState } from 'react';
+import { BackupError, MAX_COFFEES, MAX_FILE_BYTES, parseBackup, type BackupPhoto, type BackupRow } from '../import/parse.ts';
+import { photoBlob, toWebp } from '../import/webp.ts';
+import { describeError } from '../messages.ts';
+import { usePanel } from '../panel.ts';
+import { href } from '../router.ts';
+
+const CHECK_SIZE = 20;
+
+interface Row extends BackupRow {
+  check?: ImportCheck;
+  upload: boolean;
+  withPhoto: boolean;
+}
+
+interface Outcome {
+  /** The coffee and, if asked for, its photo are in: it is not sent again. */
+  done: boolean;
+  text: string;
+}
+
+function readFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new BackupError('The file could not be read.'));
+    reader.readAsText(file);
+  });
+}
+
+/** Already in the catalog, imported before, or repeated in the file. */
+const isThere = (row: Row) => row.repeats !== undefined || row.check?.state === 'exists' || row.check?.state === 'imported';
+/** Ticked by default and by "Select all": never what may come from Open Food Facts. */
+const suggested = (row: Row) => row.submission !== undefined && !row.mayBeOff && !isThere(row);
+
+const tick = (row: Row, value: boolean): Row => ({ ...row, upload: value, withPhoto: value && row.photo !== undefined });
+
+/** Errors after which every next request would fail the same way. */
+const stopsAll = (error: unknown) => error instanceof AdminApiError && [0, 401, 403, 429, 500, 503].includes(error.status);
+
+export function Import() {
+  const { client, handle } = usePanel();
+  const [rows, setRows] = useState<Row[]>();
+  const [truncated, setTruncated] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const [confirming, setConfirming] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number }>();
+  const [outcomes, setOutcomes] = useState<ReadonlyMap<string, Outcome>>(new Map());
+  const [published, setPublished] = useState<string>();
+  const stop = useRef(false);
+
+  // Leaving the screen stops the upload.
+  useEffect(() => {
+    stop.current = false;
+    return () => {
+      stop.current = true;
+    };
+  }, []);
+
+  const load = async (file: File) => {
+    setRows(undefined);
+    setOutcomes(new Map());
+    setPublished(undefined);
+    setMessage(undefined);
+    if (file.size > MAX_FILE_BYTES) {
+      setMessage('The file is larger than 50 MB.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const backup = await parseBackup(await readFile(file));
+      const items: ImportItem[] = backup.rows.flatMap((row) =>
+        row.submission === undefined
+          ? []
+          : [{ key: row.key, id: row.submission.id, name: row.submission.name, roaster: row.roaster, barcodes: isCatalogBarcode(row.barcode) ? [row.barcode] : [] }],
+      );
+      const checks = new Map<string, ImportCheck>();
+      for (let i = 0; i < items.length; i += CHECK_SIZE) {
+        const answer = await client.checkImport(items.slice(i, i + CHECK_SIZE));
+        for (const check of answer.items) checks.set(check.key, check);
+      }
+      setTruncated(backup.truncated);
+      setRows(
+        backup.rows.map((found) => {
+          const check = checks.get(found.key);
+          const row: Row = { ...found, upload: false, withPhoto: false, ...(check === undefined ? {} : { check }) };
+          return tick(row, suggested(row));
+        }),
+      );
+    } catch (error) {
+      setMessage(error instanceof BackupError ? error.message : handle(error));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const sendPhoto = async (id: string, photo: BackupPhoto, updatedAt: number): Promise<string | undefined> => {
+    let blob: Blob | null;
+    try {
+      blob = await toWebp(photoBlob(photo));
+    } catch {
+      return 'photo could not be read, skipped';
+    }
+    if (blob === null) return 'photo too large, skipped';
+    await client.putPhoto(id, 'front', blob, updatedAt);
+    return undefined;
+  };
+
+  const upload = async (queue: Row[]) => {
+    setConfirming(false);
+    setMessage(undefined);
+    setPublished(undefined);
+    stop.current = false;
+    setProgress({ done: 0, total: queue.length });
+    const record = (key: string, outcome: Outcome) => setOutcomes((now) => new Map(now).set(key, outcome));
+    let done = 0;
+    for (const row of queue) {
+      if (stop.current) break;
+      let what: string | undefined;
+      try {
+        // Only rows with a submission can be ticked.
+        const saved = await client.importCoffee(row.submission!);
+        what = saved.already === true ? '✔ already imported' : '✔ created';
+        const skipped = row.withPhoto && row.photo !== undefined ? await sendPhoto(saved.id, row.photo, saved.updatedAt) : undefined;
+        record(row.key, { done: true, text: skipped === undefined ? what : `${what}, ${skipped}` });
+      } catch (error) {
+        const reason = describeError(error);
+        record(row.key, { done: false, text: what === undefined ? `✖ ${reason}` : `${what}, ✖ photo: ${reason}` });
+        if (stopsAll(error)) {
+          setMessage(handle(error));
+          break;
+        }
+      }
+      done += 1;
+      setProgress({ done, total: queue.length });
+    }
+    setProgress(undefined);
+  };
+
+  const publish = () => {
+    client.publish().then(
+      () => setPublished('Publication requested. It runs in a few minutes.'),
+      (error: unknown) => setMessage(handle(error)),
+    );
+  };
+
+  const change = (key: string, patch: Partial<Row>) => setRows((now) => now?.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  const selected = rows?.filter((row) => row.upload) ?? [];
+  const pending = selected.filter((row) => outcomes.get(row.key)?.done !== true);
+  const busy = progress !== undefined;
+
+  return (
+    <>
+      <h2 className="text-lg font-semibold">Import</h2>
+      <Notice>Only upload data you wrote from the bag and photos you took. Nothing copied from Open Food Facts or roaster websites.</Notice>
+      <label className="flex flex-col gap-1 text-xs text-stone-600">
+        Remembrew backup (.json)
+        <input
+          type="file"
+          accept=".json,application/json"
+          disabled={loading || busy}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file !== undefined) void load(file);
+          }}
+        />
+      </label>
+      {loading ? <p role="status">Reading and checking…</p> : null}
+      {message === undefined ? null : <Notice kind="error">{message}</Notice>}
+      {truncated ? <Notice>The file has more than {MAX_COFFEES} coffees: only the first {MAX_COFFEES} are listed.</Notice> : null}
+      {rows === undefined ? null : (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, suggested(row))))}>
+              Select all
+            </Button>
+            <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, false)))}>
+              Select none
+            </Button>
+            <span className="text-sm">
+              {selected.length} selected, {selected.filter((row) => row.withPhoto).length} with photo
+            </span>
+            <Button variant="primary" className="ml-auto" disabled={busy || pending.length === 0} onClick={() => setConfirming(true)}>
+              Upload selected
+            </Button>
+          </div>
+          <p className="text-xs text-stone-600">“Select all” leaves out rows with ⚠, repeated ones and those already in the catalog.</p>
+          {progress === undefined ? null : (
+            <div className="flex items-center gap-2 text-sm">
+              <progress aria-label="Upload progress" value={progress.done} max={progress.total} className="flex-1" />
+              {progress.done} / {progress.total}
+              <Button
+                onClick={() => {
+                  stop.current = true;
+                }}
+              >
+                Stop
+              </Button>
+            </div>
+          )}
+          {!busy && [...outcomes.values()].some((outcome) => outcome.done) ? (
+            <div className="flex items-center gap-2 text-sm">
+              <Button onClick={publish}>Publish now</Button>
+              {published === undefined ? null : <span role="status">{published}</span>}
+            </div>
+          ) : null}
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-stone-300 text-xs text-stone-600">
+                <th>Upload</th>
+                <th>Photo</th>
+                <th>Picture</th>
+                <th>Name</th>
+                <th>Roaster</th>
+                <th>Barcode</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key} className="border-b border-stone-200 align-top">
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Upload ${row.name}`}
+                      checked={row.upload}
+                      disabled={busy || row.submission === undefined}
+                      onChange={(event) => change(row.key, { upload: event.target.checked })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Photo of ${row.name}`}
+                      checked={row.withPhoto}
+                      disabled={busy || row.submission === undefined || row.photo === undefined}
+                      onChange={(event) => change(row.key, { withPhoto: event.target.checked })}
+                    />
+                  </td>
+                  <td>{row.photo === undefined ? '—' : <Thumbnail photo={row.photo} name={row.name} />}</td>
+                  <td>{row.name}</td>
+                  <td>{row.roaster}</td>
+                  <td>{row.barcode}</td>
+                  <td>
+                    <Notes row={row} outcome={outcomes.get(row.key)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        title={`Upload ${pending.length} coffees as approved?`}
+        confirmLabel="Upload"
+        onClose={() => setConfirming(false)}
+        onConfirm={() => void upload(pending)}
+      />
+    </>
+  );
+}
+
+const coffeeLink = (id: string, name: string) => (
+  <a href={href('coffee', id)} target="_blank" rel="noopener" className="underline">
+    {name}
+  </a>
+);
+
+function Notes({ row, outcome }: { row: Row; outcome: Outcome | undefined }) {
+  const { check } = row;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {outcome === undefined ? null : <span className={outcome.done ? 'text-green-800' : 'text-red-700'}>{outcome.text}</span>}
+      {row.errors.map((error) => (
+        <span key={error} className="text-red-700">
+          {error}
+        </span>
+      ))}
+      {check?.state === 'new' ? <Badge tone="green">new</Badge> : null}
+      {check?.state === 'imported' ? <Badge>already imported</Badge> : null}
+      {check?.state === 'exists' && check.coffee !== undefined ? (
+        <span>
+          <Badge tone="amber">already in catalog</Badge> {coffeeLink(check.coffee.id, check.coffee.name)}
+        </span>
+      ) : null}
+      {check?.similar?.map((similar) => (
+        <span key={similar.id}>similar to {coffeeLink(similar.id, similar.name)}</span>
+      ))}
+      {row.repeats === undefined ? null : <span>repeated in this file ({row.repeats})</span>}
+      {row.mayBeOff ? <span className="text-amber-800">⚠ May come from Open Food Facts: check the data and photo are yours</span> : null}
+    </div>
+  );
+}
+
+/** A `blob:` address: the panel's CSP allows no `data:` images. */
+function Thumbnail({ photo, name }: { photo: BackupPhoto; name: string }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let made: string;
+    try {
+      made = URL.createObjectURL(photoBlob(photo));
+    } catch {
+      return;
+    }
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [photo]);
+  return url === undefined ? <span>—</span> : <img src={url} alt={`Photo of ${name}`} className="h-12 w-12 rounded object-cover" />;
+}
