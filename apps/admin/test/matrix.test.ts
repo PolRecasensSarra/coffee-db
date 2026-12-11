@@ -148,7 +148,7 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     bad: async () => ({ path: '/v1/admin/export/file?path=data/../private/state.json' }),
     badStatus: 400,
   },
-  'GET /v1/admin/roasters': { ok: async () => ({ path: '/v1/admin/roasters?q=Fixture' }), bad: async () => ({ path: '/v1/admin/roasters' }), badStatus: 400 },
+  'GET /v1/admin/roasters': { ok: async () => ({ path: '/v1/admin/roasters?q=Fixture' }), bad: async () => ({ path: '/v1/admin/roasters?q=' }), badStatus: 400 },
   'GET /v1/admin/roasters/:id': { ok: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}` }), bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}` }), badStatus: 404 },
   'PUT /v1/admin/roasters/:id': {
     ok: async () => {

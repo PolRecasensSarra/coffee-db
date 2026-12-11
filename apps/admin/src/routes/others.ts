@@ -17,7 +17,21 @@ interface RoasterRow extends Record<string, unknown> {
 
 // ---------------------------------------------------------------- roasters
 
-const roasterSearch = z.strictObject({ q: z.string().min(1).max(120), limit: z.coerce.number().int().min(1).max(50).optional() });
+const roasterSearch = z.strictObject({
+  q: z.string().min(1).max(120).optional(),
+  cursor: z.string().min(37).max(160).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+/** The A-to-Z cursor: the last id (36 characters) followed by its name_key. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function roasterCursor(raw: string | undefined): [string, string] {
+  if (raw === undefined) return ['', ''];
+  const id = raw.slice(0, 36);
+  if (!UUID.test(id)) throw badRequest(['cursor']);
+  return [raw.slice(36), id];
+}
 
 /**
  * The stored name_key drops generic words ("coffee"), so one that is still half
@@ -31,14 +45,29 @@ function withoutHalfTyped(typed: string): string | null {
   return words.join(' ');
 }
 
-/** GET /v1/admin/roasters?q=: roasters whose name starts like this. */
+/**
+ * GET /v1/admin/roasters?q=: roasters whose name starts like this. Without
+ * `q` (block 22): every roaster A to Z, 20 at a time, paged by `cursor`.
+ */
 export async function listRoasters(c: AdminCtx) {
   const query = readQuery(c, roasterSearch);
+  const limit = query.limit ?? 20;
+  if (query.q === undefined) {
+    const [afterKey, afterId] = roasterCursor(query.cursor);
+    const rows = await c.get('db').all<{ id: string; name: string; name_key: string; status: string }>({
+      sql: ADMIN_QUERIES.roastersPage,
+      params: [afterKey, afterId, limit + 1],
+    });
+    const items = rows.slice(0, limit);
+    const last = items.at(-1);
+    const more = rows.length > limit && last !== undefined;
+    return c.json({ items: items.map((r) => view(r, ['name_key'])), cursor: more ? `${last.id}${last.name_key}` : null, more });
+  }
+  if (query.cursor !== undefined) throw badRequest(['cursor']);
   const typed = normalizeText(query.q);
   const shorter = withoutHalfTyped(typed);
   const prefix = roasterNameKey(shorter ?? query.q);
   if (prefix === '') throw badRequest(['q']);
-  const limit = query.limit ?? 20;
   const rows = await c.get('db').all<{ name: string; name_key: string }>({
     sql: CATALOG_QUERIES.similarRoasters,
     // A shortened prefix matches more than was typed: read extra, then filter.

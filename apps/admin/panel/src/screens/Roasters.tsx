@@ -3,12 +3,37 @@ import { AdminApiError, type Roaster, type RoasterListItem } from '@coffee-db/da
 import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader, SafeLink, Section, TextField } from '@coffee-db/ui';
 import { useState, type FormEvent } from 'react';
 import { useAction } from '../action.ts';
+import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
 import { Loading, ROW_LINK } from '../ui.tsx';
 
-function RoasterSearch({ label, onPick, without }: { label: string; onPick?: (roaster: RoasterListItem) => void; without?: string }) {
+function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((roaster: RoasterListItem) => void) | undefined }) {
+  return (
+    <ul className="flex flex-col divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white text-sm shadow-xs">
+      {items.map((roaster) => (
+        <li key={roaster.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50">
+          <a className={`${ROW_LINK} break-all`} href={href('roasters', roaster.id)}>
+            {roaster.name}
+          </a>
+          {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
+          {onPick === undefined ? null : (
+            <Button className="ml-auto" onClick={() => onPick(roaster)}>
+              Pick
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Search by the start of the name. With `all` (the Roasters screen), every
+ * roaster is listed A to Z until the admin searches, 20 at a time.
+ */
+function RoasterSearch({ label, onPick, without, all = false }: { label: string; onPick?: (roaster: RoasterListItem) => void; without?: string; all?: boolean }) {
   const { client } = usePanel();
   const { busy, message, run } = useAction();
   const [text, setText] = useState('');
@@ -22,44 +47,66 @@ function RoasterSearch({ label, onPick, without }: { label: string; onPick?: (ro
   const items = found?.filter((roaster) => roaster.id !== without && roaster.status !== 'merged');
   return (
     <div className="flex flex-col gap-3">
-      <form className="flex items-end gap-2" onSubmit={search}>
-        <div className="max-w-sm flex-1">
+      <form className="flex flex-wrap items-end gap-2" onSubmit={search}>
+        <div className="max-w-sm min-w-56 flex-1">
           <TextField label={label} value={text} onChange={(event) => setText(event.target.value)} />
         </div>
         <Button type="submit" disabled={busy}>
           <Icon name="search" />
           Search
         </Button>
+        {all && found !== undefined ? (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setFound(undefined);
+              setText('');
+            }}
+          >
+            Show all A–Z
+          </Button>
+        ) : null}
       </form>
       {message === undefined ? null : <Notice kind="error">{message}</Notice>}
       {items?.length === 0 ? <Empty>No roasters found.</Empty> : null}
-      {items === undefined || items.length === 0 ? null : (
-        <ul className="flex flex-col divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white text-sm shadow-xs">
-          {items.map((roaster) => (
-            <li key={roaster.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50">
-              <a className={`${ROW_LINK} break-all`} href={href('roasters', roaster.id)}>
-                {roaster.name}
-              </a>
-              {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
-              {onPick === undefined ? null : (
-                <Button className="ml-auto" onClick={() => onPick(roaster)}>
-                  Pick
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {items === undefined || items.length === 0 ? null : <RoasterList items={items} onPick={onPick} />}
+      {all && found === undefined ? <AllRoasters /> : null}
     </div>
+  );
+}
+
+/** Every roaster A to Z: one request when the screen opens, one more per "Load more". */
+function AllRoasters() {
+  const { client } = usePanel();
+  const list = usePages<RoasterListItem>((cursor) => client.listRoasters(cursor === undefined ? {} : { cursor }));
+  return (
+    <>
+      <h3 className="text-sm font-semibold text-stone-700">All roasters, A to Z</h3>
+      {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
+      {list.items === undefined ? (
+        list.error === undefined ? (
+          <Loading />
+        ) : null
+      ) : list.items.length === 0 ? (
+        <Empty>There are no roasters yet.</Empty>
+      ) : (
+        <RoasterList items={list.items} />
+      )}
+      {list.more ? (
+        <Button className="self-start" disabled={list.busy} onClick={list.loadMore}>
+          Load more
+        </Button>
+      ) : null}
+    </>
   );
 }
 
 export function Roasters() {
   return (
     <>
-      <PageHeader title="Roasters" description="Find a roaster to fix its name, country or website, or to merge two that are the same." />
+      <PageHeader title="Roasters" description="Every roaster A to Z. Open one to fix its name, country or website, or to merge two that are the same." />
       <Section>
-        <RoasterSearch label="Roaster name starts with" />
+        <RoasterSearch label="Roaster name starts with" all />
       </Section>
     </>
   );

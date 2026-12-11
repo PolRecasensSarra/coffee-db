@@ -23,6 +23,35 @@ describe('roasters', () => {
     expect(((await res.json()) as { items: { id: string }[] }).items.map((r) => r.id)).toContain(id);
   });
 
+  it('lists every roaster A to Z without q, 20 at a time, leaving merged ones out', async () => {
+    const names = ['Zeta Roasters', 'Alpha Beans', 'Mocca Lab', 'Beta Brew', 'Kafe Uno'];
+    const ids = await Promise.all(names.map((name) => roasterFixture({ name })));
+    const gone = await roasterFixture({ name: 'Aaa Merged Away' });
+    await sql("UPDATE roasters SET status = 'merged', merged_into = ? WHERE id = ?", ids[0], gone);
+    const pages: { items: { id: string; name: string; status: string; nameKey?: string }[]; cursor: string | null; more: boolean }[] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await h.call('GET', `/v1/admin/roasters?limit=2${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`);
+      expect(res.status).toBe(200);
+      const page = (await res.json()) as (typeof pages)[number];
+      pages.push(page);
+      cursor = page.cursor;
+    } while (cursor !== null);
+    const all = pages.flatMap((page) => page.items);
+    expect(new Set(all.map((r) => r.id)).size).toBe(all.length);
+    expect(pages[0]?.items).toHaveLength(Math.min(2, all.length));
+    expect(all.map((r) => r.id)).not.toContain(gone);
+    expect(pages.at(-1)?.more).toBe(false);
+    expect(all.every((r) => r.nameKey === undefined && typeof r.status === 'string')).toBe(true);
+    const mine = all.filter((r) => ids.includes(r.id)).map((r) => r.name);
+    expect(mine).toEqual([...names].sort());
+  });
+
+  it('refuses a broken A-to-Z cursor, and a cursor with q', async () => {
+    expect((await h.call('GET', `/v1/admin/roasters?cursor=${'x'.repeat(40)}`)).status).toBe(400);
+    expect((await h.call('GET', `/v1/admin/roasters?q=nomad&cursor=${'0'.repeat(40)}`)).status).toBe(400);
+  });
+
   it('keeps finding a roaster while a generic word of its name is half typed', async () => {
     const id = await roasterFixture({ name: 'Syra Coffee' });
     const other = await roasterFixture({ name: 'Syra Cultivo' });
