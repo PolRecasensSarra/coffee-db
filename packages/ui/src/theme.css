@@ -1,0 +1,38 @@
+/*
+ * The look shared by the admin panel and the web (block 22): warm greys
+ * (Tailwind's stone), an espresso brand colour and the system font, so
+ * nothing loads from a CDN (strict CSP). Import it after `tailwindcss`.
+ */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --color-brand-50: #faf6f2;
+  --color-brand-100: #f3ece6;
+  --color-brand-200: #e7d8cc;
+  --color-brand-300: #d3b9a4;
+  --color-brand-600: #84522f;
+  --color-brand-700: #6b3f24;
+  --color-brand-800: #4a2a17;
+  --color-brand-900: #331c0f;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-stone-50 text-stone-900;
+  }
+  a {
+    @apply text-brand-700 decoration-brand-300 underline-offset-2 hover:text-brand-800;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-600;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    @apply size-4 accent-brand-700;
+  }
+  kbd {
+    @apply rounded border border-stone-300 bg-white px-1 font-mono text-[0.75em] text-stone-600;
+  }
+}
