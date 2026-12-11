@@ -206,14 +206,25 @@ export async function jobReport(c: Ctx, deps: ApiDeps) {
 
 const eventsSchema = z.strictObject({ cursor: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(500).optional() });
 
-/** GET /v1/internal/events: notices not sent yet (block 8), oldest first. */
+interface NoticeRow {
+  id: string;
+  created_at: number;
+  notify: number | null;
+  duplicates: number | null;
+}
+
+/**
+ * GET /v1/internal/events: notices not sent yet (block 8), oldest first, each
+ * with the current state of its coffee and what the email needs.
+ */
 export async function events(c: Ctx) {
   const query = readQuery(c, eventsSchema);
   const after = position(query.cursor);
   const limit = query.limit ?? 200;
-  const rows = await c.get('db').all<{ id: string; created_at: number }>({ sql: INTERNAL_QUERIES.pendingEvents, params: [after[0], after[1], limit] });
+  const rows = await c.get('db').all<NoticeRow>({ sql: INTERNAL_QUERIES.pendingNotices, params: [after[0], after[1], limit] });
   const last = rows.at(-1);
-  return c.json({ items: rows, cursor: last === undefined ? (query.cursor ?? '') : `${last.created_at}_${last.id}`, more: rows.length === limit });
+  const items = rows.map((row) => ({ ...row, notify: row.notify === null ? null : row.notify === 1, duplicates: (row.duplicates ?? 0) > 0 }));
+  return c.json({ items, cursor: last === undefined ? (query.cursor ?? '') : `${last.created_at}_${last.id}`, more: rows.length === limit });
 }
 
 const ackSchema = z.strictObject({ ids: z.array(uuidV7Schema).min(1).max(500) });

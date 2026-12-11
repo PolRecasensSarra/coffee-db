@@ -14,9 +14,24 @@ export const INTERNAL_QUERIES = {
   barcodesOf: 'SELECT barcode, coffee_id FROM barcodes WHERE coffee_id IN (SELECT value FROM json_each(?)) LIMIT 2000',
   /** Pending photos to re-encode. Param: JSON array of coffee ids (≤ 10). */
   pendingPhotosOf: 'SELECT coffee_id, side, webp FROM pending_photos WHERE coffee_id IN (SELECT value FROM json_each(?)) LIMIT 20',
-  /** Notices not sent yet, oldest first. Params: after created_at, after id, limit. */
-  pendingEvents:
-    'SELECT id, type, coffee_id, uid, created_at FROM events WHERE notified_at IS NULL AND (created_at, id) > (?, ?) ORDER BY created_at, id LIMIT ?',
+  /**
+   * Notices not sent yet, oldest first (block 8), with what the email needs:
+   * the coffee as it is now, its author and, for the daily summary, the two
+   * counters. Names are cut here. Params: after created_at, after id, limit.
+   */
+  pendingNotices:
+    'SELECT e.id, e.type, e.coffee_id, e.uid, e.created_at, ' +
+    'substr(c.name, 1, 80) AS coffeeName, substr(r.name, 1, 80) AS roasterName, c.status AS status, m.status AS mergedIntoStatus, ' +
+    "CASE WHEN e.type = 'coffee_submitted' THEN e.uid ELSE c.created_by END AS author, u.notify_by_email AS notify, " +
+    'json_array_length(c.possible_duplicates) AS duplicates, p.value AS pendingCoffees, o.value AS openReports ' +
+    'FROM events e ' +
+    'LEFT JOIN coffees c ON c.id = e.coffee_id ' +
+    'LEFT JOIN roasters r ON r.id = c.roaster_id ' +
+    'LEFT JOIN coffees m ON m.id = c.merged_into ' +
+    "LEFT JOIN users u ON u.uid = CASE WHEN e.type = 'coffee_submitted' THEN e.uid ELSE c.created_by END " +
+    "LEFT JOIN stats p ON p.key = CASE WHEN e.type = 'digest.daily' THEN 'coffees.pending' END " +
+    "LEFT JOIN stats o ON o.key = CASE WHEN e.type = 'digest.daily' THEN 'reports.open' END " +
+    'WHERE e.notified_at IS NULL AND (e.created_at, e.id) > (?, ?) ORDER BY e.created_at, e.id LIMIT ?',
   metaByKey: 'SELECT key, value, updated_at FROM meta WHERE key = ? LIMIT 1',
 } as const;
 

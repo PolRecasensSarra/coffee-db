@@ -251,6 +251,57 @@ describe('daily and weekly', () => {
   });
 });
 
+describe('notices', () => {
+  const day = Date.UTC(2026, 11, 8, 3);
+  const due = () => settled(day, { dailyDay: Math.floor(day / DAY) - 1 });
+  const on = () => cronEnv({ NOTIFY_EVENTS: 'true' }).env;
+  const digests = async () => (await row<{ n: number }>("SELECT count(*) AS n FROM events WHERE type = 'digest.daily'"))?.n;
+  const stat = (key: string, value: number) => sql('INSERT INTO stats (key, value, updated_at) VALUES (?, ?, 1)', key, value);
+  const event = (id: number, at: number) =>
+    sql("INSERT INTO events (id, type, created_at) VALUES (?, 'coffee_approved', ?)", `0199eeee-0000-7000-8000-00000000000${id}`, at);
+
+  it.each(['coffees.pending', 'reports.open'])('queues one summary a day while %s is above zero', async (key) => {
+    await stat(key, 2);
+    await due();
+    await run(on(), day);
+    expect(await digests()).toBe(1);
+    // Even if the daily run is repeated the same day.
+    await due();
+    await run(on(), day + HOUR);
+    expect(await digests()).toBe(1);
+    await settled(day + DAY, { dailyDay: Math.floor(day / DAY) });
+    await run(on(), day + DAY);
+    expect(await digests()).toBe(2);
+  });
+
+  it('queues no summary with nothing to review, or with notices off', async () => {
+    await stat('coffees.pending', 0);
+    await due();
+    await run(on(), day);
+    await sql("UPDATE stats SET value = 3 WHERE key = 'coffees.pending'");
+    await due();
+    await run(cronEnv().env, day);
+    expect(await digests()).toBe(0);
+  });
+
+  it('gives up notices unsent for over 3 days and says so', async () => {
+    await event(1, day - 3 * DAY - 1);
+    await event(2, day - 3 * DAY + 1);
+    await due();
+    expect((await run(on(), day)).alerts).toEqual(['notify_failed']);
+    expect(await row("SELECT group_concat(id) AS ids FROM events WHERE type = 'coffee_approved' AND notified_at IS NULL")).toEqual({
+      ids: '0199eeee-0000-7000-8000-000000000002',
+    });
+    expect(await alertCount('notify_failed')).toBe(1);
+  });
+
+  it('says nothing when every notice is recent', async () => {
+    await event(1, day - DAY);
+    await due();
+    expect((await run(on(), day)).alerts).toEqual([]);
+  });
+});
+
 describe('failures', () => {
   it('a refused dispatch is tried again next time and alerts once a day', async () => {
     await settled(MONDAY);

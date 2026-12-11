@@ -74,6 +74,19 @@ export const JOBS_WRITES = {
     "INSERT INTO events (id, type, created_at) SELECT json_extract(j.value, '$.id'), 'alert.' || json_extract(j.value, '$.code'), ?2 " +
     "FROM json_each(?1) j WHERE NOT EXISTS (SELECT 1 FROM meta WHERE key = 'alerts' " +
     "AND json_extract(meta.value, '$.' || json_extract(j.value, '$.code')) = ?3)",
+  /**
+   * The daily summary notice (block 8): only while the counters say something
+   * waits for review, at most one per UTC day (`meta.alerts.digest`, marked
+   * with markAlerts in the same batch()). Params: id, now, day.
+   */
+  insertDigest:
+    "INSERT INTO events (id, type, created_at) SELECT ?1, 'digest.daily', ?2 " +
+    "WHERE (EXISTS (SELECT 1 FROM stats WHERE key = 'coffees.pending' AND value > 0) " +
+    "OR EXISTS (SELECT 1 FROM stats WHERE key = 'reports.open' AND value > 0)) " +
+    "AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'alerts' AND json_extract(meta.value, '$.digest') = ?3)",
+  /** Notices nobody could send in time are given up. Params: created before, now. */
+  expireEvents:
+    'UPDATE events SET notified_at = ?2 WHERE id IN (SELECT id FROM events WHERE notified_at IS NULL AND created_at < ?1 LIMIT 1000)',
   /** Params: JSON {code: day}, now. */
   markAlerts:
     "INSERT INTO meta (key, value, updated_at) VALUES ('alerts', ?1, ?2) " +
@@ -97,5 +110,6 @@ export const ALERT_CODES = [
   'reconcile_blocked',
   'auth_hashes_missing',
   'signup_spike',
+  'notify_failed',
 ] as const;
 export type AlertCode = (typeof ALERT_CODES)[number];

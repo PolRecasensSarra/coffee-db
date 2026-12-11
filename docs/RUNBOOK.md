@@ -92,3 +92,11 @@ Each one appears at most once a day in the panel.
 | `reconcile_blocked` | Auth answered too few accounts; none was deleted from D1 | Check the accounts in the Firebase console |
 | `auth_hashes_missing` | The backup has no password hashes | Give the service account `firebaseauth.configs.getHashConfig` with a custom role |
 | `signup_spike` | Many accounts created in a day | Check them; if it is abuse, run `lockdown.yml` |
+| `notify_failed` | A notice stayed unsent for 3 days and was given up | Check the Gmail app password and the last `publish.yml` runs |
+
+## Emails
+
+Every action writes an `events` row in the same batch; the notices step of
+`publish.yml` turns the unsent ones into emails and marks them. The cron adds
+one `digest.daily` row a day while coffees or reports wait for review. Notices
+only count as work for the cron with `NOTIFY_EVENTS = "true"`.

@@ -61,6 +61,8 @@ const STUCK_AFTER = { publish: 2 * HOUR, daily: 26 * HOUR } as const;
 const REJECTED_KEPT = 90 * DAY;
 const AUDIT_KEPT = 2 * 365 * DAY;
 const NOTIFIED_KEPT = 90 * DAY;
+/** A notice still unsent after this long is given up (`alert.notify_failed`). */
+const NOTICE_GIVE_UP = 3 * DAY;
 const SUBMISSION_DAYS_KEPT = 30;
 const BATCH = 1000;
 const REJECTED_BATCH = 100;
@@ -196,10 +198,22 @@ export async function runCron(env: Env, deps: CronDeps = {}): Promise<CronResult
     failed('publish', error);
   }
 
-  // 3. Daily.
+  // 3. Daily. With notices on, the same run gives up the old unsent ones and
+  // queues the daily summary when something waits for review.
+  const writes: Query[] = [];
   try {
     if (jobs.has('daily') && hour >= 3 && state.dailyDay !== today) {
-      if (await launch('daily', 'daily.yml', { environment: env.ENV })) state.dailyDay = today;
+      if (await launch('daily', 'daily.yml', { environment: env.ENV })) {
+        state.dailyDay = today;
+        if (env.NOTIFY_EVENTS === 'true') {
+          const given = await db.run({ sql: JOBS_WRITES.expireEvents, params: [now - NOTICE_GIVE_UP, now] }, { idempotent: true });
+          if (given > 0) alerts.add('notify_failed');
+          writes.push(
+            { sql: JOBS_WRITES.insertDigest, params: [newUuidV7(now), now, today] },
+            { sql: JOBS_WRITES.markAlerts, params: [JSON.stringify({ digest: today }), now] },
+          );
+        }
+      }
     }
   } catch (error) {
     failed('daily', error);
@@ -223,7 +237,6 @@ export async function runCron(env: Env, deps: CronDeps = {}): Promise<CronResult
   }
 
   // 6 and 7. Once an hour: quota use and stuck jobs.
-  const writes: Query[] = [];
   if (now - (state.healthAt ?? 0) >= HOUR) {
     state.healthAt = now;
     try {
