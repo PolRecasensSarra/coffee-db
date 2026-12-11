@@ -12,6 +12,13 @@ export const ADMIN_QUERIES = {
     'SELECT c.id, c.name, c.created_by, c.created_at, c.updated_at, c.possible_duplicates, r.name AS roaster_name, ' +
     "r.status AS roaster_status FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.status = 'pending' " +
     'AND (c.created_at, c.id) > (?, ?) ORDER BY c.created_at, c.id LIMIT ?',
+  /**
+   * Roasters A to Z (block 22), merged ones left out, paged by (name_key, id).
+   * Params: after name_key, after id, limit.
+   */
+  roastersPage:
+    'SELECT id, name, name_key, status FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ' +
+    'ORDER BY name_key, id LIMIT ?',
   /** Up to 50 coffees by id, with their roaster's status. Param: JSON array of ids. */
   coffeesByIds:
     'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, r.status AS roaster_status ' +

@@ -47,6 +47,8 @@ const ROUTES: Case[] = [
   ['importCoffee', (c) => c.importCoffee(coffee), 'POST', '/v1/admin/import', { body: coffee }],
   ['publishedFile', (c) => c.publishedFile('data/version.json'), 'GET', '/v1/admin/export/file?path=data%2Fversion.json', {}],
   ['searchRoasters', (c) => c.searchRoasters('ro'), 'GET', '/v1/admin/roasters?q=ro', {}],
+  ['listRoasters', (c) => c.listRoasters(), 'GET', '/v1/admin/roasters', {}],
+  ['listRoasters with a cursor', (c) => c.listRoasters({ cursor: 'abc' }), 'GET', '/v1/admin/roasters?cursor=abc', {}],
   ['getRoaster', (c) => c.getRoaster('r1'), 'GET', '/v1/admin/roasters/r1', {}],
   ['updateRoaster', (c) => c.updateRoaster('r1', { name: 'N' }, 8), 'PUT', '/v1/admin/roasters/r1', { body: { name: 'N' }, ifMatch: '8' }],
   ['mergeRoaster', (c) => c.mergeRoaster('r1', 'r2', 9), 'POST', '/v1/admin/roasters/r1/merge', { body: { into: 'r2' }, ifMatch: '9' }],

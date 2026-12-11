@@ -144,6 +144,8 @@ export function createAdminClient(options: AdminClientOptions) {
     publishedFile: async (path: string) => (await raw('GET', `/v1/admin/export/file?path=${seg(path)}`)).blob(),
     // Roasters
     searchRoasters: (q: string) => call<{ items: RoasterListItem[] }>('GET', '/v1/admin/roasters', { query: { q } }),
+    /** Every roaster A to Z, 20 at a time (block 22). */
+    listRoasters: (query: PageQuery = {}) => call<Page<RoasterListItem>>('GET', '/v1/admin/roasters', { query: page(query) }),
     getRoaster: (id: string) => call<Roaster>('GET', `/v1/admin/roasters/${seg(id)}`),
     updateRoaster: (id: string, fields: RoasterFields, updatedAt: number) =>
       call<{ id: string; updatedAt: number }>('PUT', `/v1/admin/roasters/${seg(id)}`, { json: fields, updatedAt }),

@@ -118,6 +118,35 @@ describe('roasters', () => {
     expect(screen.getByText('pending')).toBeTruthy();
   });
 
+  it('lists every roaster A to Z on opening, loads more, and comes back after a search', async () => {
+    const client = fakeClient();
+    client.listRoasters
+      .mockResolvedValueOnce({ items: [{ id: A, name: 'Alpha', status: 'approved' }], cursor: 'next', more: true })
+      .mockResolvedValueOnce({ items: [{ id: B, name: 'Beta', status: 'pending' }], cursor: null, more: false })
+      .mockResolvedValueOnce({ items: [], cursor: null, more: false });
+    client.searchRoasters.mockResolvedValue({ items: [] });
+    open('#/roasters', client);
+    expect((await screen.findByRole('link', { name: 'Alpha' })).getAttribute('href')).toBe(`#/roasters/${A}`);
+    await click('Load more');
+    await screen.findByRole('link', { name: 'Beta' });
+    expect(client.listRoasters).toHaveBeenLastCalledWith({ cursor: 'next' });
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    await type('Roaster name starts with', 'zz');
+    await click('Search');
+    await screen.findByText('No roasters found.');
+    expect(screen.queryByRole('link', { name: 'Alpha' })).toBeNull();
+    await click('Show all A–Z');
+    await screen.findByText('There are no roasters yet.');
+    expect(client.listRoasters).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows why the A-to-Z list failed', async () => {
+    const client = fakeClient();
+    client.listRoasters.mockRejectedValue(apiError('internal', 500));
+    open('#/roasters', client);
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
   it('edits with If-Match and reloads on a conflict', async () => {
     const client = fakeClient();
     client.getRoaster.mockResolvedValue(roaster);
