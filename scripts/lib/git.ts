@@ -27,9 +27,9 @@ export type Checkout = 'checkedOut' | 'created' | 'absent';
  * does not exist yet is made empty when `create`; otherwise nothing was ever
  * published there.
  */
-export function checkoutBranch(dir: string, branch: 'dev' | 'prod', create: boolean): Checkout {
+export function checkoutBranch(dir: string, branch: 'dev' | 'prod', create: boolean, history = false): Checkout {
   if (remoteHas(dir, branch)) {
-    git(dir, ['fetch', '--depth', '1', 'origin', branch]);
+    git(dir, ['fetch', ...(history ? [] : ['--depth', '1']), 'origin', branch]);
     git(dir, ['checkout', '-B', branch, 'FETCH_HEAD']);
     return 'checkedOut';
   }
@@ -51,6 +51,13 @@ export function commitAll(dir: string, message: string): boolean {
   git(dir, [...AUTHOR, 'commit', '--quiet', '-m', message]);
   git(dir, ['push', '--quiet', 'origin', 'HEAD']);
   return true;
+}
+
+export const headOf = (dir: string) => git(dir, ['rev-parse', 'HEAD']);
+
+/** False when `commit` is no longer part of the branch: its history was rewritten. */
+export function isAncestor(dir: string, commit: string): boolean {
+  return spawnSync('git', ['-C', dir, 'merge-base', '--is-ancestor', commit, 'HEAD'], { stdio: 'ignore' }).status === 0;
 }
 
 /** Forgets the deploy key the checkout left in the repository's config. */

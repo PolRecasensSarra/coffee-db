@@ -44,3 +44,51 @@ photos only live there**, so restore the branch rather than starting over.
   comes at 16,000. R2 would need a card, so the next step is to spread `img/`
   over more content Workers, each with its own 20,000.
 - The alert `catalog_size` comes when the compressed catalog passes 15 MB.
+
+## Backups
+
+`daily.yml` keeps one commit a day per environment in `coffee-db-backups`:
+`catalog.json.age`, `library-NNN.json.age`, `auth.json.age` and a readable
+`manifest.json` (date, counts, sizes, checksums). Git history is the daily
+series.
+
+Once a year, remove what is older than a year (rewrite the branch with
+`git filter-repo` or start it again from the last commit, then force-push). The
+next run raises `backup_history` once: that is expected.
+
+To restore passwords you also need the **password hash parameters** of each
+Firebase project (console → Authentication → Users → ⋮). Keep them in the
+password manager: they are not in the backups.
+
+## Restore dev from a backup
+
+Only `dev` for now. It overwrites the dev databases; D1 Time Travel can undo it.
+
+1. Clone `coffee-db-backups`, branch `dev` (or the commit of the day you want).
+2. Save the age private key to a file outside any repository.
+3. `node scripts/restore.ts --env dev --from <clone> --identity <key file>`
+4. Run the two `wrangler d1 execute` commands it prints, from `apps/api`.
+5. Publish with `mode=rebuild`, and delete the key file and the folder with the
+   plain files.
+
+The accounts file imports into the Auth emulator
+(`FIREBASE_AUTH_EMULATOR_HOST`); to check it:
+`pnpm exec firebase emulators:exec --only auth --project demo-remembrew --config firebase/firebase.json "pnpm --filter @coffee-db/scripts exec vitest run test/emulator.test.ts"`
+
+## Alerts
+
+Each one appears at most once a day in the panel.
+
+| Alert | What happened | What to do |
+|---|---|---|
+| `quota` | A daily limit of the free plan passed 70 % | Look at Cloudflare's analytics; if it is abuse, run `lockdown.yml` |
+| `publish_stuck` | A job was started and never reported success | Open its last run in GitHub Actions |
+| `dispatch_failed` | The cron could not start a workflow | Check the GitHub App and its private key secret |
+| `publish_conflict` | Two coffees share a barcode or a name; the newer is not published | Merge or fix them in the panel |
+| `files_80` | 16,000 of 20,000 static files | See "Limits" below |
+| `catalog_size` | The compressed catalog is over 15 MB | Plan to split the full file |
+| `backup_failed` | A backup run failed | Open the last `daily.yml` run |
+| `backup_history` | An earlier backup commit is no longer in the branch | If you did not rewrite it, check who has the deploy key and replace it |
+| `reconcile_blocked` | Auth answered too few accounts; none was deleted from D1 | Check the accounts in the Firebase console |
+| `auth_hashes_missing` | The backup has no password hashes | Give the service account `firebaseauth.configs.getHashConfig` with a custom role |
+| `signup_spike` | Many accounts created in a day | Check them; if it is abuse, run `lockdown.yml` |
