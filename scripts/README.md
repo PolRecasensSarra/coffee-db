@@ -13,3 +13,5 @@ admin tools Pol runs on his PC:
 - `admin-totp.mjs dev|prod`: the admin panel's 6-digit second factor (block 3).
 - `unsubscribe-secret.mjs dev|prod`: the key of the one-click unsubscribe
   links, set in the API Worker and in the GitHub environment (block 5/8).
+- `notices.ts --env dev|prod`: the emails of block 8 (notices to the admin and
+  to authors), from the unsent events.

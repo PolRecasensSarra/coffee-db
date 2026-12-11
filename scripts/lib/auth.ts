@@ -53,3 +53,28 @@ export function goneAccounts(stored: ReadonlySet<string>, users: readonly AuthUs
   if (stored.size > 0 && users.length === 0) return null;
   return gone.length > Math.max(5, stored.size * 0.05) ? null : gone;
 }
+
+/** What an email to an author needs, and nothing else. Never stored. */
+export interface AuthContact {
+  email: string;
+  emailVerified: boolean;
+  disabled: boolean;
+}
+
+/** The accounts behind some uids, 100 per call. A uid that is gone is not in the answer. */
+export async function lookupAuthUsers(project: string, token: string, uids: readonly string[], fetcher: Fetcher = fetch): Promise<Map<string, AuthContact>> {
+  const contacts = new Map<string, AuthContact>();
+  for (let i = 0; i < uids.length; i += 100) {
+    const response = await fetcher(`https://identitytoolkit.googleapis.com/v1/projects/${project}/accounts:lookup`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ localId: uids.slice(i, i + 100) }),
+    });
+    if (!response.ok) throw new Error(`Looking up accounts answered HTTP ${response.status}`);
+    const body = (await response.json()) as { users?: Array<{ localId: string; email?: string; emailVerified?: boolean; disabled?: boolean }> };
+    for (const user of body.users ?? []) {
+      contacts.set(user.localId, { email: user.email ?? '', emailVerified: user.emailVerified === true, disabled: user.disabled === true });
+    }
+  }
+  return contacts;
+}

@@ -101,8 +101,6 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
   const startedAt = now();
   const until = startedAt - SAFETY_WINDOW;
 
-  // Telling people about events is block 8.
-  log('notices: block 8');
   const remote = await api.get<ApiState>('/v1/internal/state');
   const stored = readJson<State>(statePath(assets));
   const old = stored ?? emptyState();
