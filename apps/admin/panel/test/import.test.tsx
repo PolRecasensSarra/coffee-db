@@ -115,6 +115,30 @@ describe('the Import screen', () => {
     await screen.findByText(/Publication requested/);
   });
 
+  it('shows in "Details" what would be uploaded, with the photo large once opened', async () => {
+    const full = coffee({
+      name: 'Full',
+      form: 'ground',
+      barcode: CODE,
+      roast_level: 'light',
+      best_for: 'filter',
+      arabica_percent: 100,
+      is_decaf: 1,
+      is_specialty: 1,
+      sca_score: 86,
+      roaster_notes: '["Cherry"]',
+      ...photo,
+    });
+    const origin = { coffee_id: full.id, country_code: 'KE', region: 'Nyeri', altitude_min: 1500, altitude_max: 1700, process: 'washed', percent: 100 };
+    const { user } = await open(backup([full], { coffee_origins: [origin] }));
+    await screen.findByText('0 selected, 0 with photo');
+    expect(screen.getByText('Kenya · Nyeri · 1500–1700 masl · Washed · 100%')).toBeTruthy();
+    for (const text of [`Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'Photo of Full, large' })).toBeNull();
+    await user.click(screen.getByText('Details'));
+    expect(await screen.findByRole('img', { name: 'Photo of Full, large' })).toBeTruthy();
+  });
+
   it('checks 20 rows per request', async () => {
     const { client } = await open(backup(Array.from({ length: 45 }, () => coffee())));
     await screen.findByText('45 selected, 0 with photo');
