@@ -1,13 +1,15 @@
 /** Every coffee in any state, searched by the start of its name. */
 import type { CoffeeStatus } from '@coffee-db/data';
-import { Button, Notice, Select, StatusBadge, TextField } from '@coffee-db/ui';
+import { Button, Empty, Notice, PageHeader, Select, StatusBadge, TextField } from '@coffee-db/ui';
 import { useState } from 'react';
 import { useAction } from '../action.ts';
 import { download, exportCatalog } from '../export.ts';
 import { date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
+import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
+import { Loading, ROW_LINK } from '../ui.tsx';
 
 const STATUSES: CoffeeStatus[] = ['approved', 'pending', 'rejected', 'deleted', 'merged'];
 
@@ -35,52 +37,64 @@ export function Catalog() {
   );
   return (
     <>
-      <div className="flex items-center gap-2">
-        <h2 className="text-lg font-semibold">Catalog</h2>
-        <Button className="ml-auto" disabled={exporting.busy} onClick={exportAll}>
-          Export catalog
-        </Button>
-        <Button variant="primary" onClick={() => go('new')}>
-          New coffee
-        </Button>
-      </div>
-      <p className="text-xs text-stone-600">
+      <PageHeader
+        title="Catalog"
+        description="Every coffee in any state. Search by the start of its name."
+        actions={
+          <>
+            <Button disabled={exporting.busy} onClick={exportAll}>
+              <Icon name="download" />
+              Export catalog
+            </Button>
+            <Button variant="primary" onClick={() => go('new')}>
+              <Icon name="plus" />
+              New coffee
+            </Button>
+          </>
+        }
+      />
+      <p className="-mt-2 text-xs text-stone-600">
         The export holds what is published (approved coffees and their front photo). Changed something? “Publish now” in System first.
       </p>
-      {progress === undefined ? null : <p role="status">{progress}</p>}
+      {progress === undefined ? null : <Loading>{progress}</Loading>}
       {exporting.message === undefined ? null : <Notice>{exporting.message}</Notice>}
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
         onSubmit={(event) => {
           event.preventDefault();
           setSearch({ q: text.trim(), status, round: search.round + 1 });
         }}
       >
-        <TextField label="Name starts with" value={text} onChange={(event) => setText(event.target.value)} />
+        <div className="min-w-56 flex-1">
+          <TextField label="Name starts with" placeholder="e.g. Ethiopia" value={text} onChange={(event) => setText(event.target.value)} />
+        </div>
         <Select
           label="State"
           options={STATUSES.map((value) => ({ value, label: value }))}
           value={status}
           onChange={(event) => setStatus(event.target.value as CoffeeStatus)}
         />
-        <Button type="submit">Search</Button>
+        <Button type="submit" variant="primary">
+          <Icon name="search" />
+          Search
+        </Button>
       </form>
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
         list.error === undefined ? (
-          <p>Loading…</p>
+          <Loading />
         ) : null
       ) : list.items.length === 0 ? (
-        <p className="text-sm">No coffees found.</p>
+        <Empty>No coffees found.</Empty>
       ) : (
-        <ul className="flex flex-col gap-1 text-sm">
+        <ul className="flex flex-col divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white text-sm shadow-xs">
           {list.items.map((coffee) => (
-            <li key={coffee.id} className="flex flex-wrap items-center gap-2 border-b border-stone-200 py-1">
-              <a className="break-all underline" href={href('coffee', coffee.id)}>
+            <li key={coffee.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-stone-50">
+              <a className={`${ROW_LINK} break-all`} href={href('coffee', coffee.id)}>
                 {coffee.name}
               </a>
               <StatusBadge status={coffee.status} />
-              <span className="ml-auto text-xs text-stone-600">{date(coffee.updatedAt)}</span>
+              <span className="ml-auto text-xs text-stone-500">Changed {date(coffee.updatedAt)}</span>
             </li>
           ))}
         </ul>

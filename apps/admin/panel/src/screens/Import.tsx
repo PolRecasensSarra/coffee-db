@@ -5,13 +5,15 @@
  */
 import { catalog, enumLabel, isCatalogBarcode, type CoffeeSubmission, type EnumName } from '@coffee-db/core-ts';
 import { AdminApiError, type ImportCheck, type ImportItem } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, Notice } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, Notice, PageHeader, Section } from '@coffee-db/ui';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { BackupError, MAX_COFFEES, MAX_FILE_BYTES, parseBackup, type BackupPhoto, type BackupRow } from '../import/parse.ts';
 import { photoBlob, toWebp } from '../import/webp.ts';
 import { describeError } from '../messages.ts';
 import { usePanel } from '../panel.ts';
+import { Icon } from '../icons.tsx';
 import { href } from '../router.ts';
+import { FileButton, Loading, TABLE, TABLE_BOX } from '../ui.tsx';
 
 const CHECK_SIZE = 20;
 
@@ -162,45 +164,38 @@ export function Import() {
 
   return (
     <>
-      <h2 className="text-lg font-semibold">Import</h2>
-      <Notice>Only upload data you wrote from the bag and photos you took. Nothing copied from Open Food Facts or roaster websites.</Notice>
-      <label className="flex flex-col gap-1 text-xs text-stone-600">
-        Remembrew backup (.json)
-        <span>A catalog exported from this panel (Catalog → Export catalog) works too.</span>
-        <input
-          type="file"
-          accept=".json,application/json"
-          disabled={loading || busy}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file !== undefined) void load(file);
-          }}
-        />
-      </label>
-      {loading ? <p role="status">Reading and checking…</p> : null}
+      <PageHeader title="Import" description="Adds coffees from a Remembrew backup as approved. Pick the file, check each row, then upload." />
+      <Notice kind="warning">Only upload data you wrote from the bag and photos you took. Nothing copied from Open Food Facts or roaster websites.</Notice>
+      <Section>
+        <div className="flex flex-wrap items-center gap-3">
+          <FileButton label="Choose a Remembrew backup (.json)" accept=".json,application/json" disabled={loading || busy} onPick={(file) => void load(file)} />
+          <span className="text-sm text-stone-600">A catalog exported from this panel (Catalog → Export catalog) works too.</span>
+        </div>
+      </Section>
+      {loading ? <Loading>Reading and checking…</Loading> : null}
       {message === undefined ? null : <Notice kind="error">{message}</Notice>}
       {truncated ? <Notice>The file has more than {MAX_COFFEES} coffees: only the first {MAX_COFFEES} are listed.</Notice> : null}
       {rows === undefined ? null : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur">
             <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, uploadable(row))))}>
               Select all
             </Button>
             <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, false)))}>
               Select none
             </Button>
-            <span className="text-sm">
+            <span className="text-sm font-medium text-stone-700">
               {selected.length} selected, {selected.filter((row) => row.withPhoto).length} with photo
             </span>
             <Button variant="primary" className="ml-auto" disabled={busy || pending.length === 0} onClick={() => setConfirming(true)}>
+              <Icon name="upload" />
               Upload selected
             </Button>
           </div>
           <p className="text-xs text-stone-600">“Select all” also ticks rows with ⚠: check them. It leaves out repeated ones and those already in the catalog.</p>
           {progress === undefined ? null : (
-            <div className="flex items-center gap-2 text-sm">
-              <progress aria-label="Upload progress" value={progress.done} max={progress.total} className="flex-1" />
+            <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm shadow-xs">
+              <progress aria-label="Upload progress" value={progress.done} max={progress.total} className="h-2 flex-1 accent-brand-700" />
               {progress.done} / {progress.total}
               <Button
                 onClick={() => {
@@ -212,14 +207,17 @@ export function Import() {
             </div>
           )}
           {!busy && [...outcomes.values()].some((outcome) => outcome.done) ? (
-            <div className="flex items-center gap-2 text-sm">
-              <Button onClick={publish}>Publish now</Button>
+            <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm">
+              <Button variant="primary" onClick={publish}>
+                Publish now
+              </Button>
               {published === undefined ? null : <span role="status">{published}</span>}
             </div>
           ) : null}
-          <table className="w-full text-left text-sm">
+          <div className={TABLE_BOX}>
+          <table className={`${TABLE} min-w-[56rem] [&_td]:align-top`}>
             <thead>
-              <tr className="border-b border-stone-300 text-xs text-stone-600">
+              <tr>
                 <th>Upload</th>
                 <th>Photo</th>
                 <th>Picture</th>
@@ -231,7 +229,7 @@ export function Import() {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.key} className="border-b border-stone-200 align-top">
+                <tr key={row.key} className={row.upload ? 'bg-brand-50' : undefined}>
                   <td>
                     <input
                       type="checkbox"
@@ -251,7 +249,7 @@ export function Import() {
                     />
                   </td>
                   <td>{row.photo === undefined ? '—' : <Thumbnail photo={row.photo} name={row.name} />}</td>
-                  <td>
+                  <td className="font-medium">
                     {row.name}
                     {row.submission === undefined ? null : <Details coffee={row.submission} photo={row.photo} />}
                   </td>
@@ -264,6 +262,7 @@ export function Import() {
               ))}
             </tbody>
           </table>
+          </div>
         </>
       )}
       <ConfirmDialog
@@ -291,7 +290,7 @@ function Notes({ row, outcome }: { row: Row; outcome: Outcome | undefined }) {
   const { check } = row;
   return (
     <div className="flex flex-col items-start gap-1">
-      {outcome === undefined ? null : <span className={outcome.done ? 'text-green-800' : 'text-red-700'}>{outcome.text}</span>}
+      {outcome === undefined ? null : <span className={`font-medium ${outcome.done ? 'text-emerald-800' : 'text-red-700'}`}>{outcome.text}</span>}
       {row.errors.map((error) => (
         <span key={error} className="text-red-700">
           {error}
@@ -354,8 +353,8 @@ function Details({ coffee, photo }: { coffee: CoffeeSubmission; photo: BackupPho
   ];
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-xs underline">Details</summary>
-      <dl className="mt-1 grid max-w-sm grid-cols-[auto_1fr] gap-x-2 text-xs">
+      <summary className="cursor-pointer text-xs font-normal text-brand-700 hover:underline">Details</summary>
+      <dl className="mt-2 grid max-w-sm grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-stone-50 p-2.5 text-xs font-normal">
         {fields.map(([name, value]) =>
           value === undefined || value === '' ? null : (
             <Fragment key={name}>
@@ -383,5 +382,5 @@ function Thumbnail({ photo, name, large = false }: { photo: BackupPhoto; name: s
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [photo]);
-  return url === undefined ? <span>—</span> : <img src={url} alt={`Photo of ${name}`} className={large ? 'mt-1 max-h-96 max-w-sm rounded' : 'h-12 w-12 rounded object-cover'} />;
+  return url === undefined ? <span>—</span> : <img src={url} alt={`Photo of ${name}`} className={large ? 'mt-2 max-h-96 max-w-sm rounded-lg border border-stone-200' : 'size-12 rounded-md border border-stone-200 object-cover'} />;
 }

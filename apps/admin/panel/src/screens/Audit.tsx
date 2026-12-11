@@ -1,10 +1,11 @@
 /** What the admins did, newest first. */
 import type { AuditRow } from '@coffee-db/data';
-import { Button, Notice } from '@coffee-db/ui';
+import { Button, Notice, PageHeader } from '@coffee-db/ui';
 import { asText, date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
 import { href } from '../router.ts';
+import { Loading, TABLE, TABLE_BOX } from '../ui.tsx';
 
 function Target({ row }: { row: AuditRow }) {
   const uid = (row.after as { uid?: unknown } | null)?.uid;
@@ -29,37 +30,41 @@ export function Audit() {
   const list = usePages<AuditRow>((cursor) => client.audit(cursor === undefined ? {} : { cursor }));
   return (
     <>
-      <h2 className="text-lg font-semibold">Audit</h2>
+      <PageHeader title="Audit" description="Everything the admins did, newest first." />
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
         list.error === undefined ? (
-          <p>Loading…</p>
+          <Loading />
         ) : null
       ) : (
-        <table className="w-full table-fixed text-left text-xs">
-          <thead>
-            <tr className="border-b border-stone-300">
-              <th className="w-40">When</th>
-              <th className="w-36">Action</th>
-              <th className="w-20">Object</th>
-              <th>Before → after</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.items.map((row) => (
-              <tr key={row.id} className="border-b border-stone-200 align-top">
-                <td className="py-1">{date(row.createdAt)}</td>
-                <td>{row.action}</td>
-                <td>
-                  <Target row={row} />
-                </td>
-                <td className="break-all">
-                  {asText(row.before)} → {asText(row.after)}
-                </td>
+        <div className={TABLE_BOX}>
+          <table className={`${TABLE} min-w-[48rem] table-fixed [&_td]:align-top`}>
+            <thead>
+              <tr>
+                <th className="w-44">When</th>
+                <th className="w-40">Action</th>
+                <th className="w-24">Object</th>
+                <th>Before → after</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.items.map((row) => (
+                <tr key={row.id}>
+                  <td className="text-stone-600">{date(row.createdAt)}</td>
+                  <td>
+                    <code className="rounded bg-stone-100 px-1.5 py-0.5 text-xs">{row.action}</code>
+                  </td>
+                  <td>
+                    <Target row={row} />
+                  </td>
+                  <td className="font-mono text-xs break-all text-stone-700">
+                    {asText(row.before)} → {asText(row.after)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {list.more ? (
         <Button className="self-start" disabled={list.busy} onClick={list.loadMore}>

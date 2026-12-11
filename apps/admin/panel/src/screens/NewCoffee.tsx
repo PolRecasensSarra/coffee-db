@@ -1,12 +1,12 @@
 /** A coffee the admin adds, approved at once. Its id is the key that makes retrying safe. */
 import { newUuidV7 } from '@coffee-db/core-ts';
 import { AdminApiError } from '@coffee-db/data';
-import { Button, CoffeeForm, Notice } from '@coffee-db/ui';
+import { Button, CoffeeForm, Notice, PageHeader, Section } from '@coffee-db/ui';
 import { useState } from 'react';
 import { useAction } from '../action.ts';
 import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
 import { usePanel } from '../panel.ts';
-import { go } from '../router.ts';
+import { go, href } from '../router.ts';
 
 export function NewCoffee() {
   const { client } = usePanel();
@@ -19,8 +19,12 @@ export function NewCoffee() {
   });
   return (
     <>
-      <h2 className="text-lg font-semibold">New coffee</h2>
+      <nav aria-label="Breadcrumb" className="-mb-2 flex items-center gap-1.5 text-sm text-stone-600">
+        <a href={href('catalog')}>Catalog</a>
+      </nav>
+      <PageHeader title="New coffee" description="It is created already approved and goes out with the next publication." />
       {duplicate !== undefined ? <DuplicateNotice duplicate={duplicate} /> : message === undefined ? null : <Notice kind="error">{message}</Notice>}
+      <Section>
       <CoffeeForm
         defaultValues={{ id }}
         errors={refused}
@@ -37,6 +41,7 @@ export function NewCoffee() {
           Create approved coffee
         </Button>
       </CoffeeForm>
+      </Section>
     </>
   );
 }

@@ -1,10 +1,12 @@
 /** Roasters: search, edit and merge two that are the same. */
 import { AdminApiError, type Roaster, type RoasterListItem } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, Notice, SafeLink, TextField } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader, SafeLink, Section, TextField } from '@coffee-db/ui';
 import { useState, type FormEvent } from 'react';
 import { useAction } from '../action.ts';
 import { useLoad, usePanel } from '../panel.ts';
+import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
+import { Loading, ROW_LINK } from '../ui.tsx';
 
 function RoasterSearch({ label, onPick, without }: { label: string; onPick?: (roaster: RoasterListItem) => void; without?: string }) {
   const { client } = usePanel();
@@ -19,26 +21,35 @@ function RoasterSearch({ label, onPick, without }: { label: string; onPick?: (ro
   };
   const items = found?.filter((roaster) => roaster.id !== without && roaster.status !== 'merged');
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <form className="flex items-end gap-2" onSubmit={search}>
-        <TextField label={label} value={text} onChange={(event) => setText(event.target.value)} />
+        <div className="max-w-sm flex-1">
+          <TextField label={label} value={text} onChange={(event) => setText(event.target.value)} />
+        </div>
         <Button type="submit" disabled={busy}>
+          <Icon name="search" />
           Search
         </Button>
       </form>
       {message === undefined ? null : <Notice kind="error">{message}</Notice>}
-      {items?.length === 0 ? <p className="text-sm">No roasters found.</p> : null}
-      <ul className="flex flex-col gap-1 text-sm">
-        {items?.map((roaster) => (
-          <li key={roaster.id} className="flex items-center gap-2">
-            {onPick === undefined ? null : <Button onClick={() => onPick(roaster)}>Pick</Button>}
-            <a className="break-all underline" href={href('roasters', roaster.id)}>
-              {roaster.name}
-            </a>
-            {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
-          </li>
-        ))}
-      </ul>
+      {items?.length === 0 ? <Empty>No roasters found.</Empty> : null}
+      {items === undefined || items.length === 0 ? null : (
+        <ul className="flex flex-col divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white text-sm shadow-xs">
+          {items.map((roaster) => (
+            <li key={roaster.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50">
+              <a className={`${ROW_LINK} break-all`} href={href('roasters', roaster.id)}>
+                {roaster.name}
+              </a>
+              {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
+              {onPick === undefined ? null : (
+                <Button className="ml-auto" onClick={() => onPick(roaster)}>
+                  Pick
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -46,8 +57,10 @@ function RoasterSearch({ label, onPick, without }: { label: string; onPick?: (ro
 export function Roasters() {
   return (
     <>
-      <h2 className="text-lg font-semibold">Roasters</h2>
-      <RoasterSearch label="Roaster name starts with" />
+      <PageHeader title="Roasters" description="Find a roaster to fix its name, country or website, or to merge two that are the same." />
+      <Section>
+        <RoasterSearch label="Roaster name starts with" />
+      </Section>
     </>
   );
 }
@@ -56,7 +69,7 @@ export function RoasterPage({ id }: { id: string }) {
   const { client } = usePanel();
   const card = useLoad(() => client.getRoaster(id), id);
   if (card.data === undefined) {
-    return card.error === undefined ? <p>Loading…</p> : <Notice kind="error">{card.error}</Notice>;
+    return card.error === undefined ? <Loading /> : <Notice kind="error">{card.error}</Notice>;
   }
   return <RoasterCard roaster={card.data} reload={card.reload} />;
 }
@@ -100,11 +113,19 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="break-all text-lg font-semibold">{roaster.name}</h2>
-        <Badge tone={roaster.status === 'pending' ? 'amber' : 'neutral'}>{roaster.status}</Badge>
-        <span className="text-sm">{roaster.coffeeCount} coffees</span>
-      </div>
+      <nav aria-label="Breadcrumb" className="-mb-2 flex items-center gap-1.5 text-sm text-stone-600">
+        <a href={href('roasters')}>Roasters</a>
+        <Icon name="right" className="size-3.5" />
+      </nav>
+      <PageHeader
+        title={roaster.name}
+        badges={
+          <>
+            <Badge tone={roaster.status === 'pending' ? 'amber' : 'neutral'}>{roaster.status}</Badge>
+            <span className="text-sm text-stone-600">{roaster.coffeeCount} coffees</span>
+          </>
+        }
+      />
       {message === undefined || twins ? null : <Notice>{message}</Notice>}
       {twins ? (
         <Notice kind="error">
@@ -119,24 +140,31 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
           Merged into another roaster
         </a>
       )}
-      {roaster.website === null ? null : <SafeLink url={roaster.website} />}
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+      <Section title="Details">
+      {roaster.website === null ? null : (
+        <p className="-mt-2 text-sm">
+          <SafeLink url={roaster.website} />
+        </p>
+      )}
       {/* Remounted after a reload so the fields show what is stored. */}
-      <form key={roaster.updatedAt} className="flex max-w-md flex-col gap-2" onSubmit={save}>
+      <form key={roaster.updatedAt} className="flex max-w-md flex-col gap-3" onSubmit={save}>
         <TextField label="Name" name="name" required maxLength={120} defaultValue={roaster.name} />
         {/* Any ISO country: roasters are not only in producing countries. */}
         <TextField label="Country code (2 letters)" name="countryCode" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={roaster.countryCode ?? ''} />
         <TextField label="Website (https)" name="website" maxLength={500} defaultValue={roaster.website ?? ''} />
-        <Button type="submit" className="self-start" disabled={busy || merged}>
+        <Button type="submit" variant="primary" className="self-start" disabled={busy || merged}>
           Save
         </Button>
       </form>
+      </Section>
       {merged ? null : (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">Merge into…</h3>
-          <p className="text-sm">All its coffees move to the roaster you pick, and this one disappears.</p>
+        <Section title="Merge into…">
+          <p className="-mt-2 text-sm text-stone-600">All its coffees move to the roaster you pick, and this one disappears.</p>
           <RoasterSearch label="Roaster to keep" without={roaster.id} onPick={setInto} />
-        </section>
+        </Section>
       )}
+      </div>
       <ConfirmDialog
         open={into !== undefined}
         title={`Merge into “${into?.name ?? ''}”?`}
