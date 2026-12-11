@@ -52,6 +52,16 @@ export const ADMIN_QUERIES = {
   auditPage:
     'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
     'WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
+  /** Audit of one coffee / roaster / admin (block 22), same order and params as auditPage after the first. */
+  auditOfCoffee:
+    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
+    'WHERE coffee_id = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
+  auditOfRoaster:
+    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
+    'WHERE roaster_id = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
+  auditOfAdmin:
+    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
+    'WHERE admin_uid = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
   /** Search by name prefix in any state, paged by (name_key, id). Params: status, from, to, after key, after id, limit. */
   coffeesByNamePrefix:
     'SELECT id, name, status, updated_at, name_key FROM coffees WHERE status = ? AND name_key >= ? AND name_key < ? ' +

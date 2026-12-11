@@ -47,6 +47,12 @@ export interface PageQuery {
   limit?: number | undefined;
 }
 
+export interface AuditFilter {
+  coffee?: string | undefined;
+  roaster?: string | undefined;
+  admin?: string | undefined;
+}
+
 export interface RoasterFields {
   name: string;
   countryCode?: string | null;
@@ -164,7 +170,9 @@ export function createAdminClient(options: AdminClientOptions) {
     health: () => call<Health>('GET', '/v1/admin/health'),
     setLockdown: (enabled: boolean) => call<{ lockdown: boolean }>('POST', '/v1/admin/lockdown', { json: { enabled } }),
     publish: () => call<{ requestedAt: number }>('POST', '/v1/admin/publish'),
-    audit: (query: PageQuery = {}) => call<Page<AuditRow>>('GET', '/v1/admin/audit', { query: page(query) }),
+    /** Optionally of one coffee, roaster or admin (block 22). */
+    audit: (query: PageQuery & AuditFilter = {}) =>
+      call<Page<AuditRow>>('GET', '/v1/admin/audit', { query: { ...page(query), coffee: query.coffee, roaster: query.roaster, admin: query.admin } }),
   };
 }
 

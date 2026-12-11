@@ -371,6 +371,25 @@ describe('audit', () => {
     ...change,
   });
 
+  it('narrows to one coffee, roaster or admin, and back to everything', async () => {
+    const client = fakeClient();
+    client.audit.mockResolvedValue(page([row('coffee_approve', { coffeeId: A })]));
+    open('#/audit', client);
+    await screen.findByText('coffee_approve');
+    expect(client.audit).toHaveBeenLastCalledWith({});
+    expect(screen.queryByLabelText('Coffee id')).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'coffee');
+    await type('Coffee id', ` ${A} `);
+    await click('Apply');
+    await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({ coffee: A }));
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'admin');
+    await click('Apply');
+    await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({ admin: A }));
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'all');
+    await click('Apply');
+    await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({}));
+  });
+
   it('shows each action with a link to its object, and pages', async () => {
     const client = fakeClient();
     client.audit.mockResolvedValueOnce(

@@ -63,6 +63,7 @@ const ROUTES: Case[] = [
   ['setLockdown', (c) => c.setLockdown(true), 'POST', '/v1/admin/lockdown', { body: { enabled: true } }],
   ['publish', (c) => c.publish(), 'POST', '/v1/admin/publish', {}],
   ['audit', (c) => c.audit({ cursor: '3_x' }), 'GET', '/v1/admin/audit?cursor=3_x', {}],
+  ['audit of a coffee', (c) => c.audit({ coffee: 'c1' }), 'GET', '/v1/admin/audit?coffee=c1', {}],
 ];
 
 describe('admin client', () => {

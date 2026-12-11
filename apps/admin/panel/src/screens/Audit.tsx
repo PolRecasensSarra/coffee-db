@@ -1,6 +1,7 @@
 /** What the admins did, newest first. */
-import type { AuditRow } from '@coffee-db/data';
-import { Button, Notice, PageHeader } from '@coffee-db/ui';
+import type { AuditFilter, AuditRow } from '@coffee-db/data';
+import { Button, Notice, PageHeader, Select, TextField } from '@coffee-db/ui';
+import { useState } from 'react';
 import { asText, date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
@@ -25,12 +26,47 @@ function Target({ row }: { row: AuditRow }) {
   );
 }
 
+type Kind = 'all' | keyof AuditFilter;
+const KINDS: { value: Kind; label: string; field: string }[] = [
+  { value: 'all', label: 'Everything', field: '' },
+  { value: 'coffee', label: 'One coffee', field: 'Coffee id' },
+  { value: 'roaster', label: 'One roaster', field: 'Roaster id' },
+  { value: 'admin', label: 'One admin', field: 'Admin UID' },
+];
+
 export function Audit() {
   const { client } = usePanel();
-  const list = usePages<AuditRow>((cursor) => client.audit(cursor === undefined ? {} : { cursor }));
+  const [kind, setKind] = useState<Kind>('all');
+  const [text, setText] = useState('');
+  const [filter, setFilter] = useState<{ query: AuditFilter; round: number }>({ query: {}, round: 0 });
+  const list = usePages<AuditRow>((cursor) => client.audit({ ...filter.query, ...(cursor === undefined ? {} : { cursor }) }), `${filter.round}`);
+  const field = KINDS.find((k) => k.value === kind)?.field ?? '';
   return (
     <>
-      <PageHeader title="Audit" description="Everything the admins did, newest first." />
+      <PageHeader title="Audit" description="Everything the admins did, newest first. Narrow it to one coffee, roaster or admin." />
+      <form
+        className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = text.trim();
+          setFilter({ query: kind === 'all' || value === '' ? {} : { [kind]: value }, round: filter.round + 1 });
+        }}
+      >
+        <Select
+          label="Show"
+          options={KINDS.map(({ value, label }) => ({ value, label }))}
+          value={kind}
+          onChange={(event) => setKind(event.target.value as Kind)}
+        />
+        {kind === 'all' ? null : (
+          <div className="min-w-72 flex-1">
+            <TextField label={field} value={text} onChange={(event) => setText(event.target.value)} />
+          </div>
+        )}
+        <Button type="submit" variant="primary">
+          Apply
+        </Button>
+      </form>
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
         list.error === undefined ? (
