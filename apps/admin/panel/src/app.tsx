@@ -61,6 +61,32 @@ export function environment(projectId: string): 'prod' | 'dev' | 'local' {
   return projectId.endsWith('-dev') ? 'dev' : 'local';
 }
 
+/** How many wait in the queue and in reports, beside their links (block 22). Never in the way: a failure shows nothing. */
+function useCounts(client: AdminClient, page: string, signedIn: boolean): Record<string, number | undefined> {
+  const [counts, setCounts] = useState<Record<string, number | undefined>>({});
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    client
+      .stats()
+      .then((stats) => live && setCounts({ queue: stats.coffees.pending, reports: stats.reportsOpen }))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, page, signedIn]);
+  return counts;
+}
+
+function Count({ value }: { value: number | undefined }) {
+  if (value === undefined || value <= 0) return null;
+  return (
+    <span aria-hidden="true" className="ml-auto rounded-full bg-stone-200/80 px-1.5 py-px text-xs font-semibold text-stone-700 tabular-nums">
+      {value > 999 ? '999+' : value}
+    </span>
+  );
+}
+
 export function App({ auth, client, projectId }: { auth: AdminAuth; client: AdminClient; projectId: string }) {
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [state, setState] = useState<State>({ is: 'loading' });
@@ -70,6 +96,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   const [lockdown, setLockdown] = useState(false);
   const queue = useRef<QueuePage | null>(null);
   const [page, id] = useRoute();
+  const counts = useCounts(client, page, state.is === 'ready');
 
   const failed = useCallback((error: unknown): State => {
     const code = error instanceof AdminApiError ? error.code : undefined;
@@ -185,6 +212,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
                   >
                     <Icon name={icon} />
                     {label}
+                    <Count value={counts[id]} />
                   </a>
                 ))}
               </div>

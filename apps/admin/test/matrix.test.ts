@@ -7,7 +7,7 @@ import { totpCode } from '@coffee-db/auth';
 import { newUuidV7 } from '@coffee-db/core-ts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ROUTES, routeKey, type AdminRouteKey } from '../src/routes.ts';
-import { CALLERS, SECRET, coffeeBody, coffeeFixture, harness, roasterFixture, sql, webp, type CallInit, type Caller, type Harness } from './helpers.ts';
+import { CALLERS, SECRET, coffeeBody, coffeeFixture, harness, roasterFixture, rows, sql, webp, type CallInit, type Caller, type Harness } from './helpers.ts';
 
 let h: Harness;
 
@@ -166,6 +166,15 @@ const MATRIX: Record<AdminRouteKey, Row> = {
       return { path: `/v1/admin/roasters/${a}/merge`, json: { into: b }, ifMatch: at.updatedAt };
     },
     bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}/merge`, json: { into: await roasterFixture() }, ifMatch: 1 }),
+    badStatus: 404,
+  },
+  'GET /v1/admin/barcodes/:code': {
+    ok: async () => {
+      const held = await rows('SELECT 1 FROM barcodes WHERE barcode = ?', '5000112637922');
+      if (held.length === 0) await coffeeFixture({ barcode: '5000112637922' });
+      return { path: '/v1/admin/barcodes/5000112637922' };
+    },
+    bad: async () => ({ path: '/v1/admin/barcodes/not-a-code' }),
     badStatus: 404,
   },
   'GET /v1/admin/users/:uid': {

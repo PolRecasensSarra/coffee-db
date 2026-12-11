@@ -172,7 +172,14 @@ export function setBanned(banned: boolean) {
 
 // ---------------------------------------------------------------- reports
 
-const auditSchema = z.strictObject({ cursor: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
+const auditSchema = z.strictObject({
+  cursor: z.string().max(60).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  // Block 22: at most one filter.
+  coffee: z.string().min(1).max(128).optional(),
+  roaster: z.string().min(1).max(128).optional(),
+  admin: z.string().min(1).max(128).optional(),
+});
 const pageSchema = z.strictObject({ cursor: z.string().max(20).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
 /** GET /v1/admin/reports: open reports, oldest first. */
@@ -265,10 +272,15 @@ export async function listAudit(c: AdminCtx) {
     if (match === null) throw badRequest(['cursor']);
     before = [Number(match[1]), match[2] as string];
   }
-  const rows = await c.get('db').all<{ created_at: number; id: string } & Record<string, unknown>>({
-    sql: ADMIN_QUERIES.auditPage,
-    params: [before[0], before[1], limit],
-  });
+  const filters = (['coffee', 'roaster', 'admin'] as const).filter((key) => query[key] !== undefined);
+  if (filters.length > 1) throw badRequest(filters);
+  const filter = filters[0];
+  const sql = { coffee: ADMIN_QUERIES.auditOfCoffee, roaster: ADMIN_QUERIES.auditOfRoaster, admin: ADMIN_QUERIES.auditOfAdmin };
+  const rows = await c.get('db').all<{ created_at: number; id: string } & Record<string, unknown>>(
+    filter === undefined
+      ? { sql: ADMIN_QUERIES.auditPage, params: [before[0], before[1], limit] }
+      : { sql: sql[filter], params: [query[filter] as string, before[0], before[1], limit] },
+  );
   const last = rows.at(-1);
   return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.created_at}_${last.id}`, more: rows.length === limit });
 }

@@ -48,6 +48,7 @@ const ROUTES: Case[] = [
   ['publishedFile', (c) => c.publishedFile('data/version.json'), 'GET', '/v1/admin/export/file?path=data%2Fversion.json', {}],
   ['searchRoasters', (c) => c.searchRoasters('ro'), 'GET', '/v1/admin/roasters?q=ro', {}],
   ['listRoasters', (c) => c.listRoasters(), 'GET', '/v1/admin/roasters', {}],
+  ['coffeeByBarcode', (c) => c.coffeeByBarcode('8412345678905'), 'GET', '/v1/admin/barcodes/8412345678905', {}],
   ['listRoasters with a cursor', (c) => c.listRoasters({ cursor: 'abc' }), 'GET', '/v1/admin/roasters?cursor=abc', {}],
   ['getRoaster', (c) => c.getRoaster('r1'), 'GET', '/v1/admin/roasters/r1', {}],
   ['updateRoaster', (c) => c.updateRoaster('r1', { name: 'N' }, 8), 'PUT', '/v1/admin/roasters/r1', { body: { name: 'N' }, ifMatch: '8' }],
@@ -62,6 +63,7 @@ const ROUTES: Case[] = [
   ['setLockdown', (c) => c.setLockdown(true), 'POST', '/v1/admin/lockdown', { body: { enabled: true } }],
   ['publish', (c) => c.publish(), 'POST', '/v1/admin/publish', {}],
   ['audit', (c) => c.audit({ cursor: '3_x' }), 'GET', '/v1/admin/audit?cursor=3_x', {}],
+  ['audit of a coffee', (c) => c.audit({ coffee: 'c1' }), 'GET', '/v1/admin/audit?coffee=c1', {}],
 ];
 
 describe('admin client', () => {

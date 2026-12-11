@@ -72,6 +72,36 @@ describe('catalog', () => {
   });
 });
 
+describe('opening a coffee by id or barcode', () => {
+  it('goes to the coffee of an id or of a barcode, and says why when it cannot', async () => {
+    const client = fakeClient();
+    client.getCoffee.mockReturnValue(new Promise(() => undefined));
+    client.coffeeByBarcode.mockResolvedValueOnce({ barcode: '8412345678905', coffeeId: B }).mockRejectedValueOnce(apiError('not_found', 404)).mockRejectedValueOnce(apiError('internal', 500));
+    open('#/catalog', client);
+    await userEvent.type(await screen.findByLabelText('Coffee id or barcode'), A.toUpperCase());
+    await click('Open');
+    await waitFor(() => expect(window.location.hash).toBe(`#/coffee/${A}`));
+    window.location.hash = '#/catalog';
+    const field = await screen.findByLabelText('Coffee id or barcode');
+    await userEvent.type(field, 'nope');
+    await click('Open');
+    await screen.findByText('Paste a coffee id, or the 8 to 14 digits of a barcode.');
+    expect(client.coffeeByBarcode).not.toHaveBeenCalled();
+    await userEvent.clear(field);
+    await userEvent.type(field, '8412345 678905');
+    await click('Open');
+    await waitFor(() => expect(window.location.hash).toBe(`#/coffee/${B}`));
+    window.location.hash = '#/catalog';
+    const again = await screen.findByLabelText('Coffee id or barcode');
+    await userEvent.type(again, '12345670');
+    await click('Open');
+    await screen.findByText('No coffee has this barcode.');
+    await click('Open');
+    await waitFor(() => expect(screen.queryByText('No coffee has this barcode.')).toBeNull());
+    expect(client.coffeeByBarcode).toHaveBeenLastCalledWith('12345670');
+  });
+});
+
 describe('replacing a photo', () => {
   const card = {
     coffee: { id: A, name: 'Kenya', status: 'approved', updatedAt: 7, createdAt: 1, createdBy: null, hasFrontPhoto: false, hasBackPhoto: false, productUrl: null, mergedInto: null, composition: 'singleOrigin' },
@@ -266,8 +296,19 @@ describe('system', () => {
     await screen.findByText('cron_at');
     expect(screen.getByText('catalog_version').nextSibling?.textContent).toBe('—');
     expect(screen.getByText('Coffees approved').nextSibling?.textContent).toBe('12');
-    expect(client.stats).toHaveBeenCalledTimes(1);
+    // Once for the screen and once for the counts beside Queue and Reports in the menu.
+    expect(client.stats).toHaveBeenCalledTimes(2);
     expect(client.health).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows how many wait beside Queue and Reports in the menu, without changing the links', async () => {
+    const client = fakeClient();
+    client.stats.mockResolvedValue({ coffees: { pending: 3 }, roastersPending: 0, reportsOpen: 1500, submissionsToday: 0 });
+    open('#/catalog', client);
+    const queue = await screen.findByRole('link', { name: 'Queue' });
+    await waitFor(() => expect(queue.textContent).toContain('3'));
+    expect(screen.getByRole('link', { name: 'Reports' }).textContent).toContain('999+');
+    expect(screen.getByRole('link', { name: 'Roasters' }).textContent).toBe('Roasters');
   });
 
   it('puts the cron, the jobs and the quota use in a few words (block 7)', async () => {
@@ -328,6 +369,25 @@ describe('audit', () => {
     after: null,
     createdAt: 1,
     ...change,
+  });
+
+  it('narrows to one coffee, roaster or admin, and back to everything', async () => {
+    const client = fakeClient();
+    client.audit.mockResolvedValue(page([row('coffee_approve', { coffeeId: A })]));
+    open('#/audit', client);
+    await screen.findByText('coffee_approve');
+    expect(client.audit).toHaveBeenLastCalledWith({});
+    expect(screen.queryByLabelText('Coffee id')).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'coffee');
+    await type('Coffee id', ` ${A} `);
+    await click('Apply');
+    await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({ coffee: A }));
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'admin');
+    await click('Apply');
+    await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({ admin: A }));
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'all');
+    await click('Apply');
+    await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({}));
   });
 
   it('shows each action with a link to its object, and pages', async () => {

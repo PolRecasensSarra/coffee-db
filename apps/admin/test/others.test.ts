@@ -180,4 +180,21 @@ describe('system', () => {
     expect(seen).toHaveLength(total as number);
     expect(seen.filter((a) => ids.includes(a.coffeeId)).map((a) => a.adminUid)).toEqual([ADMIN, ADMIN, ADMIN]);
   });
+
+  it('filters the audit log by one coffee, one roaster or one admin (block 22)', async () => {
+    const roaster = await roasterFixture();
+    const { id } = await coffeeFixture({ roaster });
+    const insert = 'INSERT INTO audit_log (id, admin_uid, action, coffee_id, roaster_id, created_at) VALUES (?, ?, ?, ?, ?, ?)';
+    await sql(insert, '0199aaaa-0000-7000-8000-0000000000a0', ADMIN, 'coffee_approve', id, null, h.clock.now);
+    await sql(insert, '0199aaaa-0000-7000-8000-0000000000a1', 'someone-else', 'roaster_edit', null, roaster, h.clock.now);
+    const get = async (query: string) =>
+      ((await (await h.call('GET', `/v1/admin/audit?${query}`)).json()) as { items: { action: string; adminUid: string; coffeeId: string | null; roasterId: string | null }[] }).items;
+    const ofCoffee = await get(`coffee=${id}`);
+    expect(ofCoffee.length).toBeGreaterThan(0);
+    expect(ofCoffee.every((a) => a.coffeeId === id)).toBe(true);
+    expect((await get(`roaster=${roaster}`)).map((a) => a.action)).toContain('roaster_edit');
+    expect((await get('admin=someone-else')).map((a) => a.adminUid)).toEqual(['someone-else']);
+    expect(await get('coffee=0199aaaa-0000-7000-8000-0000000000ff')).toEqual([]);
+    expect((await h.call('GET', `/v1/admin/audit?coffee=${id}&admin=x`)).status).toBe(400);
+  });
 });

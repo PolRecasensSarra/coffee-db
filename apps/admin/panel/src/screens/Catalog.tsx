@@ -1,5 +1,5 @@
 /** Every coffee in any state, searched by the start of its name. */
-import type { CoffeeStatus } from '@coffee-db/data';
+import { AdminApiError, type CoffeeStatus } from '@coffee-db/data';
 import { Button, Empty, Notice, PageHeader, Select, StatusBadge, TextField } from '@coffee-db/ui';
 import { useState } from 'react';
 import { useAction } from '../action.ts';
@@ -10,6 +10,49 @@ import { usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
 import { Loading, ROW_LINK } from '../ui.tsx';
+
+const COFFEE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Block 22: straight to a coffee from its id (as in a report or the audit) or the code on its bag. */
+function OpenCoffee() {
+  const { client } = usePanel();
+  const { busy, message, run } = useAction();
+  const [text, setText] = useState('');
+  const open = () =>
+    run(async () => {
+      const typed = text.trim();
+      if (COFFEE_ID.test(typed)) return go('coffee', typed.toLowerCase());
+      const digits = typed.replace(/[\s-]/g, '');
+      if (!/^\d{8,14}$/.test(digits)) return 'Paste a coffee id, or the 8 to 14 digits of a barcode.';
+      try {
+        go('coffee', (await client.coffeeByBarcode(digits)).coffeeId);
+      } catch (error) {
+        if (error instanceof AdminApiError && error.status === 404) return 'No coffee has this barcode.';
+        throw error;
+      }
+    });
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
+      onSubmit={(event) => {
+        event.preventDefault();
+        open();
+      }}
+    >
+      <div className="min-w-56 flex-1">
+        <TextField label="Coffee id or barcode" placeholder="e.g. 8412345678905" value={text} onChange={(event) => setText(event.target.value)} />
+      </div>
+      <Button type="submit" disabled={busy || text.trim() === ''}>
+        Open
+      </Button>
+      {message === undefined ? null : (
+        <div className="basis-full">
+          <Notice kind="error">{message}</Notice>
+        </div>
+      )}
+    </form>
+  );
+}
 
 const STATUSES: CoffeeStatus[] = ['approved', 'pending', 'rejected', 'deleted', 'merged'];
 
@@ -79,6 +122,7 @@ export function Catalog() {
           Search
         </Button>
       </form>
+      <OpenCoffee />
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
         list.error === undefined ? (
