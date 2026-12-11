@@ -1,6 +1,7 @@
 /** Principle 1 with 10,000 sample coffees: what the busiest admin screens cost. */
 import { env } from 'cloudflare:workers';
-import { seedCatalog, seedCoffeeId } from '@coffee-db/db/testing';
+import { newUuidV7 } from '@coffee-db/core-ts';
+import { seedCatalog, seedCoffeeId, seedEan } from '@coffee-db/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { harness, type Harness } from './helpers.ts';
 
@@ -40,6 +41,21 @@ describe('budgets (10,000 coffees)', () => {
     expect(res.status, await res.clone().text()).toBe(200);
     expect(h.lastLog().queries).toBeLessThanOrEqual(10);
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(1500);
+  });
+
+  it('checking 20 rows of an import, each of another roaster with 20 coffees', async () => {
+    const items = [];
+    for (let i = 0; i < 20; i++) {
+      const found = await env.DB.prepare('SELECT r.name FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id = ?')
+        .bind(seedCoffeeId(i * 20 + 10))
+        .first<{ name: string }>();
+      items.push({ key: String(i), id: newUuidV7(i + 1), name: `Coffee ${i}`, roaster: found!.name, barcodes: [seedEan(i)] });
+    }
+    const res = await h.call('POST', '/v1/admin/import/check', { json: { items } });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(h.lastLog().queries).toBeLessThanOrEqual(24);
+    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(1500);
+    expect(h.lastLog().rowsWritten).toBe(0);
   });
 
   it('stats and health do not count rows', async () => {

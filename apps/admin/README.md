@@ -29,6 +29,14 @@ approve / reject / delete / restore, approve a batch of 50, merge field by
 field (block 6.4) and photos. Roasters (search, edit, merge), users (ban,
 unban), reports (resolve), stats, health, audit, lockdown and "Publish now".
 
+Import of a backup file (block 13): `POST /v1/admin/import/check` takes up
+to 20 `{ key, id, name, roaster, barcodes[] }` and answers for each `key`
+`new`, `similar`, `exists` (same code, or same roaster and name) or
+`imported` (that id was already imported); it writes nothing.
+`POST /v1/admin/import` takes one coffee, like `POST /v1/admin/coffees`, and
+creates it approved with `created_via = 'import'` and a `coffee_import` audit
+row; repeating the same id answers `200`.
+
 - Every write is one `batch()` that ends with its `audit_log` row, its
   event (outbox) and the counters it moves.
 - Editing a coffee or a roaster needs `If-Match: <updated_at>`: `428`
