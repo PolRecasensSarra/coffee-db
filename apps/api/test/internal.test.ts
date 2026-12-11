@@ -159,6 +159,85 @@ describe('events', () => {
   });
 });
 
+describe('what a notice carries', () => {
+  type Item = Record<string, unknown> & { id: string };
+  let n = 0;
+  const event = async (type: string, coffee: string | null, uid: string | null = null): Promise<string> => {
+    const id = `0199abab-0000-7000-8000-${String(++n).padStart(12, '0')}`;
+    await sql('INSERT INTO events (id, type, coffee_id, uid, created_at) VALUES (?, ?, ?, ?, ?)', id, type, coffee, uid, n);
+    return id;
+  };
+  const list = async (query = '') =>
+    ok<{ items: Item[]; cursor: string; more: boolean }>(await as('publish.yml', 'GET', `/v1/internal/events${query}`));
+  const of = async (id: string) => (await list('?limit=500')).items.find((item) => item.id === id);
+
+  beforeEach(async () => {
+    await sql('DELETE FROM events');
+  });
+
+  it('the coffee as it is now, with its author', async () => {
+    const coffee = await coffeeFixture({ author: 'notice-author' });
+    const submitted = await event('coffee_submitted', coffee, 'notice-author');
+    const approved = await event('coffee_approved', coffee);
+    await sql("UPDATE coffees SET status = 'approved', name = ?, possible_duplicates = ? WHERE id = ?", 'n'.repeat(120), '["x"]', coffee);
+    for (const id of [submitted, approved]) {
+      expect(await of(id)).toMatchObject({
+        coffeeName: 'n'.repeat(80),
+        roasterName: expect.any(String),
+        status: 'approved',
+        mergedIntoStatus: null,
+        author: 'notice-author',
+        notify: true,
+        duplicates: true,
+        pendingCoffees: null,
+        openReports: null,
+      });
+    }
+  });
+
+  it('merged, rejected, without notices and with the account deleted', async () => {
+    const good = await coffeeFixture({ author: 'notice-good' });
+    const merged = await coffeeFixture({ author: 'notice-quiet' });
+    await sql("UPDATE coffees SET status = 'approved' WHERE id = ?", good);
+    await sql("UPDATE coffees SET status = 'merged', merged_into = ? WHERE id = ?", good, merged);
+    await sql("UPDATE users SET notify_by_email = 0 WHERE uid = 'notice-quiet'");
+    expect(await of(await event('coffee_merged', merged))).toMatchObject({
+      status: 'merged',
+      mergedIntoStatus: 'approved',
+      notify: false,
+      duplicates: false,
+    });
+
+    const rejected = await coffeeFixture({ author: 'notice-gone' });
+    await sql("UPDATE coffees SET status = 'rejected' WHERE id = ?", rejected);
+    const id = await event('coffee_rejected', rejected);
+    await sql("DELETE FROM users WHERE uid = 'notice-gone'");
+    expect(await of(id)).toMatchObject({ status: 'rejected', author: null, notify: null });
+  });
+
+  it('alerts without a coffee, and the summary with its counters', async () => {
+    await sql("DELETE FROM stats WHERE key IN ('coffees.pending', 'reports.open')");
+    await sql("INSERT INTO stats (key, value, updated_at) VALUES ('coffees.pending', 4, 1), ('reports.open', 1, 1)");
+    expect(await of(await event('alert.quota', null))).toMatchObject({
+      coffeeName: null,
+      status: null,
+      author: null,
+      notify: null,
+      pendingCoffees: null,
+    });
+    expect(await of(await event('digest.daily', null))).toMatchObject({ pendingCoffees: 4, openReports: 1 });
+  });
+
+  it('pages oldest first', async () => {
+    const ids = [await event('alert.quota', null), await event('alert.quota', null), await event('alert.quota', null)];
+    const first = await list('?limit=2');
+    expect(first).toMatchObject({ more: true });
+    const second = await list(`?limit=2&cursor=${first.cursor}`);
+    expect(second).toMatchObject({ more: false });
+    expect([...first.items, ...second.items].map((item) => item.id)).toEqual(ids);
+  });
+});
+
 describe('GET /v1/internal/export', () => {
   it('pages a table by its key, whole and without repeats', async () => {
     for (let i = 0; i < 5; i++) await coffeeFixture({ author: `export-user-${i}` });

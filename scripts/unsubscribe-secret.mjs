@@ -9,7 +9,8 @@
 // It makes a new random key and stores it, without printing it, in the two
 // places that need the same value: the UNSUBSCRIBE_SECRET secret of
 // coffee-db-api-<env> (checks the links) and the UNSUBSCRIBE_SECRET secret of
-// the GitHub environment <env> (the email step of block 8 signs the links).
+// the GitHub environment where publish.yml runs, which signs the links in the
+// emails: dev, or prod-jobs (and also prod) for prod.
 // Running it again replaces the key: links in emails already sent stop
 // working (they lead to a page that says to change it in Account).
 import { spawn } from 'node:child_process';
@@ -41,8 +42,12 @@ try {
     [wrangler, 'secret', 'put', 'UNSUBSCRIBE_SECRET', '--env', env, '--config', 'apps/api/wrangler.jsonc'],
     'wrangler',
   );
-  await run('gh', ['secret', 'set', 'UNSUBSCRIBE_SECRET', '--env', env, '--repo', 'PolRecasensSarra/coffee-db'], 'gh');
-  console.log(`\nDone: UNSUBSCRIBE_SECRET set in coffee-db-api-${env} and in the GitHub environment ${env}.`);
+  // The prod workflows run in prod-jobs (no approval click), not in prod.
+  const targets = env === 'prod' ? ['prod', 'prod-jobs'] : [env];
+  for (const target of targets) {
+    await run('gh', ['secret', 'set', 'UNSUBSCRIBE_SECRET', '--env', target, '--repo', 'PolRecasensSarra/coffee-db'], 'gh');
+  }
+  console.log(`\nDone: UNSUBSCRIBE_SECRET set in coffee-db-api-${env} and in the GitHub environment(s) ${targets.join(' and ')}.`);
 } catch (error) {
   console.error(`\n${error.message} If only GitHub failed, run the script again: it makes a new key for both.`);
   process.exit(1);

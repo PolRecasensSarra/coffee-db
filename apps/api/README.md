@@ -47,7 +47,10 @@ from its own workflow (`workflows` in `src/routes.ts`), among the ones
   `POST publish/complete` (slugs, published photos out, cursor, version and
   `until` as `last_publish_at` in one batch; the same version again writes the
   same, an older one is `409`), `GET events`,
-  `POST events/ack`.
+  `POST events/ack`. Each event comes with the current state of its coffee:
+  `coffeeName`, `roasterName` (both cut to 80), `status`, `mergedIntoStatus`,
+  `author`, `notify` (the author wants emails) and `duplicates`;
+  `digest.daily` also brings `pendingCoffees` and `openReports`.
 - `daily.yml`: `GET export?db=&table=&cursor=` (one page of an allowlisted
   table, by primary key) and `POST accounts/reconcile` (uids gone from Auth:
   same as `DELETE /v1/me` in D1; `done: false` = call again).
@@ -72,6 +75,9 @@ from its own workflow (`workflows` in `src/routes.ts`), among the ones
   (`CF_ANALYTICS_TOKEN`, `CF_ACCOUNT_ID`), and jobs without a successful
   report (publication 2 h, backup 26 h).
 - Alerts are `events` rows `alert.<code>`, at most one of each per day.
+- With `NOTIFY_EVENTS=true`, in the run that starts `daily.yml`: notices unsent
+  for over 3 days are given up (`alert.notify_failed`), and a `digest.daily`
+  event is added if coffees or reports are waiting.
 
 `CRON_JOBS` (`publish`, `daily`) says what it may start. It reads 3 rows and
 writes nothing on most runs; ≤ 20 queries and ≤ 6 outgoing requests per run.
