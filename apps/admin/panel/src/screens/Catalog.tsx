@@ -66,7 +66,7 @@ export function Catalog() {
         }}
       >
         <div className="min-w-56 flex-1">
-          <TextField label="Name starts with" placeholder="e.g. Ethiopia" value={text} onChange={(event) => setText(event.target.value)} />
+          <TextField label="Name starts with" placeholder="e.g. Ethiopia, or Nomad Ethiopia" value={text} onChange={(event) => setText(event.target.value)} />
         </div>
         <Select
           label="State"

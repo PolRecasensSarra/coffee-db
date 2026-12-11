@@ -107,26 +107,86 @@ const listSchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
-/** GET /v1/admin/coffees?status=&q=&cursor=: any state, by name prefix or newest change first. */
+/**
+ * The stored name_key drops "café de", weights and forms (plan 6.1), so the
+ * typed text goes through the same rules. A trailing sentinel word keeps
+ * what was all dropped ("250g") from coming back whole; '' then means "any".
+ */
+function searchKey(text: string): string {
+  const key = coffeeNameKey(`${text} zzsearchzz`);
+  return key === 'zzsearchzz' ? '' : key.replace(/ ?zzsearchzz$/, '');
+}
+
+/** "Nomad Ethiopia", "Ethiopia Nomad Coffee": the roaster name keys the first or last 1 to 3 words could be. */
+function roasterCandidates(words: readonly string[]): { key: string; rest: string }[] {
+  const out: { key: string; rest: string }[] = [];
+  for (let n = Math.min(3, words.length); n >= 1; n--) {
+    out.push({ key: roasterNameKey(words.slice(0, n).join(' ')), rest: words.slice(n).join(' ') });
+    if (n < words.length) out.push({ key: roasterNameKey(words.slice(-n).join(' ')), rest: words.slice(0, -n).join(' ') });
+  }
+  return out.filter((c) => c.key !== '');
+}
+
+/** GET /v1/admin/coffees?status=&q=&cursor=: any state, by name (and roaster) or newest change first. */
 export async function listCoffees(c: AdminCtx) {
   const query = readQuery(c, listSchema);
   const limit = query.limit ?? 50;
   const db = c.get('db');
   if (query.q !== undefined && query.q.trim() !== '') {
-    const prefix = normalizeText(query.q);
-    if (prefix === '') throw badRequest(['q']);
+    const typed = normalizeText(query.q);
+    if (typed === '') throw badRequest(['q']);
+    // The cursor says which way of searching found the first page: "key|id" (the
+    // name as typed), "1:key|id" (with "café de", weights and forms dropped) or
+    // "2:key|id" (inside the roaster named at the start or end). Keys never hold ':'.
+    let mode: number | undefined;
     let after: [string, string] = ['', ''];
     if (query.cursor !== undefined && query.cursor !== '') {
-      const cut = query.cursor.lastIndexOf('|');
+      const tagged = /^([12]):/.exec(query.cursor);
+      mode = tagged === null ? 0 : Number(tagged[1]);
+      const raw = tagged === null ? query.cursor : query.cursor.slice(2);
+      const cut = raw.lastIndexOf('|');
       if (cut < 0) throw badRequest(['cursor']);
-      after = [query.cursor.slice(0, cut), query.cursor.slice(cut + 1)];
+      after = [raw.slice(0, cut), raw.slice(cut + 1)];
     }
-    const rows = await db.all<{ id: string; name_key: string } & Record<string, unknown>>({
-      sql: ADMIN_QUERIES.coffeesByNamePrefix,
-      params: [query.status, prefix, `${prefix}￿`, after[0], after[1], limit],
-    });
+    const own = searchKey(typed);
+    const byName = (prefix: string) =>
+      db.all<{ id: string; name_key: string } & Record<string, unknown>>({
+        sql: ADMIN_QUERIES.coffeesByNamePrefix,
+        params: [query.status, prefix, `${prefix}￿`, after[0], after[1], limit],
+      });
+    /** Block 22: what was found before is found the same way; the other ways only run when it finds nothing. */
+    const stages: (() => Promise<({ id: string; name_key: string } & Record<string, unknown>)[]>)[] = [
+      () => byName(typed),
+      () => (own === '' || own === typed ? Promise.resolve([]) : byName(own)),
+      async () => {
+        const candidates = roasterCandidates(typed.split(' '));
+        const roasters = await db.all<{ id: string; name_key: string }>({
+          sql: ADMIN_QUERIES.importRoasters,
+          params: [JSON.stringify([...new Set(candidates.map((c) => c.key))])],
+        });
+        const hit = candidates.flatMap((c) => {
+          const roaster = roasters.find((r) => r.name_key === c.key);
+          return roaster === undefined ? [] : [{ roaster: roaster.id, prefix: searchKey(c.rest) }];
+        })[0];
+        if (hit === undefined) return [];
+        return db.all<{ id: string; name_key: string } & Record<string, unknown>>({
+          sql: ADMIN_QUERIES.coffeesOfRoasterByNamePrefix,
+          params: [hit.roaster, query.status, hit.prefix, `${hit.prefix}￿`, after[0], after[1], limit],
+        });
+      },
+    ];
+    let rows: ({ id: string; name_key: string } & Record<string, unknown>)[] = [];
+    let used = mode ?? 0;
+    if (mode === undefined) {
+      for (const [index, stage] of stages.entries()) {
+        used = index;
+        rows = await stage();
+        if (rows.length > 0) break;
+      }
+    } else rows = await (stages[mode] as () => Promise<typeof rows>)();
     const last = rows.at(-1);
-    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.name_key}|${last.id}`, more: rows.length === limit });
+    const tag = used === 0 ? '' : `${String(used)}:`;
+    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${tag}${last.name_key}|${last.id}`, more: rows.length === limit });
   }
   let before: [number, string] = [Number.MAX_SAFE_INTEGER, ''];
   if (query.cursor !== undefined && query.cursor !== '') {
