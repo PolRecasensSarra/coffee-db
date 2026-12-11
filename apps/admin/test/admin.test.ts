@@ -300,6 +300,12 @@ describe('wrangler.jsonc', () => {
     expect(config.assets.run_worker_first).toBe(true);
   });
 
+  it.each(['dev', 'prod'] as const)('%s reads the published files of its own content Worker', (name) => {
+    expect((config.env[name] as unknown as { services: unknown }).services).toEqual([
+      { binding: 'CONTENT', service: `coffee-db-content-${name}`, entrypoint: 'PublishedFiles' },
+    ]);
+  });
+
   it.each(['dev', 'prod'] as const)('%s binds only the catalog DB, never LIBRARY', (name) => {
     expect(config.env[name].d1_databases).toEqual([expect.objectContaining({ binding: 'DB', database_name: `coffee-db-${name}` })]);
     expect(config.env[name].vars.ENV).toBe(name);

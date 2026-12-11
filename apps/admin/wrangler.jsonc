@@ -31,6 +31,8 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "coffee-db-local", "database_id": "local-catalog" }
   ],
+  // The published catalog, for the export: read from coffee-db-content.
+  "services": [{ "binding": "CONTENT", "service": "coffee-db-content", "entrypoint": "PublishedFiles" }],
   "env": {
     "dev": {
       "vars": {
@@ -44,7 +46,8 @@
       ],
       "d1_databases": [
         { "binding": "DB", "database_name": "coffee-db-dev", "database_id": "1c952e97-7ca0-4d9f-adcd-639926194c2c" }
-      ]
+      ],
+      "services": [{ "binding": "CONTENT", "service": "coffee-db-content-dev", "entrypoint": "PublishedFiles" }]
     },
     "prod": {
       "vars": {
@@ -58,7 +61,8 @@
       ],
       "d1_databases": [
         { "binding": "DB", "database_name": "coffee-db-prod", "database_id": "d0c1f221-13a6-41c1-b2e9-b2ea58fa9a2e" }
-      ]
+      ],
+      "services": [{ "binding": "CONTENT", "service": "coffee-db-content-prod", "entrypoint": "PublishedFiles" }]
     }
   }
 }

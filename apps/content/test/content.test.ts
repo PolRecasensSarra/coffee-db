@@ -4,6 +4,7 @@ import { createTestSigner, nowSeconds, type TestSigner } from '@coffee-db/auth/t
 import { parse } from 'jsonc-parser';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createContentWorker, handleContent, type ContentEnv } from '../worker/handler.ts';
+import { servePublished } from '../worker/published.ts';
 
 let signer: TestSigner;
 let deps: { appCheckKeys: ReturnType<typeof staticKeys> };
@@ -153,6 +154,21 @@ describe('worker entry', () => {
     )) as unknown as Response;
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain('secret');
+  });
+});
+
+describe('the files for coffee-db-admin (service binding)', () => {
+  it.each(['/data/version.json', '/img/a-1/front.webp'])('serves %s without a token', async (path) => {
+    served.length = 0;
+    expect((await servePublished(get(path), env())).status).toBe(200);
+    expect(served).toEqual([path]);
+  });
+
+  it('serves nothing but the published files, and only to GET', async () => {
+    served.length = 0;
+    expect((await servePublished(get('/index.html'), env())).status).toBe(404);
+    expect((await servePublished(get('/data/version.json', {}, 'POST'), env())).status).toBe(404);
+    expect(served).toEqual([]);
   });
 });
 

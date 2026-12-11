@@ -9,7 +9,8 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },
-        miniflare: { bindings: { CATALOG_MIGRATIONS: catalog } },
+        // CONTENT is another Worker: here it has nothing, and the tests that need it pass their own.
+        miniflare: { bindings: { CATALOG_MIGRATIONS: catalog }, serviceBindings: { CONTENT: () => new Response(null, { status: 404 }) } },
       }),
     ],
     test: { include: ['test/**/*.test.ts'], exclude: ['test/admin.test.ts'] },

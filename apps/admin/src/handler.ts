@@ -45,6 +45,7 @@ import {
   mergeCoffee,
   putPhoto,
 } from './routes/coffees.ts';
+import { getPublishedFile } from './routes/export.ts';
 import { checkImport } from './routes/import.ts';
 import {
   editRoaster,
@@ -66,6 +67,8 @@ export interface AdminEnv {
   ENV: string;
   DB: D1Database;
   ASSETS: { fetch(request: Request): Promise<Response> };
+  /** The published files of coffee-db-content (entrypoint `PublishedFiles`). */
+  CONTENT?: { fetch(request: Request): Promise<Response> } | undefined;
   /** Public Firebase web config of the "Coffee DB admin" app. */
   FIREBASE_PROJECT_ID: string;
   FIREBASE_API_KEY: string;
@@ -252,6 +255,7 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'PUT /v1/admin/coffees/:id/photos/:side': putPhoto,
   'POST /v1/admin/import/check': (c) => checkImport(c),
   'POST /v1/admin/import': importCoffee,
+  'GET /v1/admin/export/file': (c) => getPublishedFile(c),
   'GET /v1/admin/roasters': (c) => listRoasters(c),
   'GET /v1/admin/roasters/:id': (c) => getRoaster(c),
   'PUT /v1/admin/roasters/:id': editRoaster,

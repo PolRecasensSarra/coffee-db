@@ -140,6 +140,8 @@ export function createAdminClient(options: AdminClientOptions) {
     // Import of a backup file
     checkImport: (items: ImportItem[]) => call<{ items: ImportCheck[] }>('POST', '/v1/admin/import/check', { json: { items } }),
     importCoffee: (body: CoffeeSubmissionInput) => call<Imported>('POST', '/v1/admin/import', { json: body }),
+    /** A published file, e.g. `data/version.json` or a photo. */
+    publishedFile: async (path: string) => (await raw('GET', `/v1/admin/export/file?path=${seg(path)}`)).blob(),
     // Roasters
     searchRoasters: (q: string) => call<{ items: RoasterListItem[] }>('GET', '/v1/admin/roasters', { query: { q } }),
     getRoaster: (id: string) => call<Roaster>('GET', `/v1/admin/roasters/${seg(id)}`),

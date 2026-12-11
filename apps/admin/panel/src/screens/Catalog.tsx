@@ -2,6 +2,8 @@
 import type { CoffeeStatus } from '@coffee-db/data';
 import { Button, Notice, Select, StatusBadge, TextField } from '@coffee-db/ui';
 import { useState } from 'react';
+import { useAction } from '../action.ts';
+import { download, exportCatalog } from '../export.ts';
 import { date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
@@ -14,6 +16,19 @@ export function Catalog() {
   const [text, setText] = useState('');
   const [status, setStatus] = useState<CoffeeStatus>('approved');
   const [search, setSearch] = useState<{ q: string; status: CoffeeStatus; round: number }>({ q: '', status: 'approved', round: 0 });
+  const exporting = useAction();
+  const [progress, setProgress] = useState<string>();
+  const exportAll = () =>
+    exporting.run(async () => {
+      setProgress('Reading the published catalog…');
+      try {
+        const { file, count } = await exportCatalog(client, (done, total) => setProgress(`Exporting ${done} of ${total}…`));
+        download(file, `remembrew-catalog-${new Date().toISOString().slice(0, 10)}.json`);
+        return `Exported ${count} coffees.`;
+      } finally {
+        setProgress(undefined);
+      }
+    });
   const list = usePages(
     (cursor) => client.searchCoffees({ status: search.status, q: search.q, ...(cursor === undefined ? {} : { cursor }) }),
     `${search.round}`,
@@ -22,10 +37,18 @@ export function Catalog() {
     <>
       <div className="flex items-center gap-2">
         <h2 className="text-lg font-semibold">Catalog</h2>
-        <Button className="ml-auto" variant="primary" onClick={() => go('new')}>
+        <Button className="ml-auto" disabled={exporting.busy} onClick={exportAll}>
+          Export catalog
+        </Button>
+        <Button variant="primary" onClick={() => go('new')}>
           New coffee
         </Button>
       </div>
+      <p className="text-xs text-stone-600">
+        The export holds what is published (approved coffees and their front photo). Changed something? “Publish now” in System first.
+      </p>
+      {progress === undefined ? null : <p role="status">{progress}</p>}
+      {exporting.message === undefined ? null : <Notice>{exporting.message}</Notice>}
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {

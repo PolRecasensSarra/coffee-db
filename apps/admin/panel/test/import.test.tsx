@@ -38,7 +38,7 @@ async function open(content: string, answers: Record<string, Partial<ImportCheck
   checking(client, answers);
   const view = start({ client });
   const user = userEvent.setup();
-  await user.upload(await screen.findByLabelText('Remembrew backup (.json)'), new File([content], 'backup.json', { type: 'application/json' }));
+  await user.upload(await screen.findByLabelText(/Remembrew backup/), new File([content], 'backup.json', { type: 'application/json' }));
   return { ...view, user, client };
 }
 
@@ -198,9 +198,9 @@ describe('the Import screen', () => {
     const { user } = await open('{}');
     await screen.findByText('This is not a Remembrew backup.');
     const huge = new File(['x'], 'big.json');
-    Object.defineProperty(huge, 'size', { value: 51 * 1024 * 1024 });
-    await user.upload(screen.getByLabelText('Remembrew backup (.json)'), huge);
-    await screen.findByText('The file is larger than 50 MB.');
+    Object.defineProperty(huge, 'size', { value: 201 * 1024 * 1024 });
+    await user.upload(screen.getByLabelText(/Remembrew backup/), huge);
+    await screen.findByText('The file is larger than 200 MB.');
   });
 
   it('says when the file has more than 500 coffees', async () => {
