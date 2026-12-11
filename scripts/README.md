@@ -11,6 +11,8 @@ admin tools Pol runs on his PC:
 - `restore.ts --env dev --from <folder> --identity <age key file>`: turns a
   backup into SQL and an accounts file; applies nothing.
 - `admin-totp.mjs dev|prod`: the admin panel's 6-digit second factor (block 3).
+- `email-secrets.mjs`: the Gmail account, app password and admin address of
+  the email notices, stored in GitHub (block 8).
 - `unsubscribe-secret.mjs dev|prod`: the key of the one-click unsubscribe
   links, set in the API Worker and in the GitHub environment (block 5/8).
 - `notices.ts --env dev|prod`: the emails of block 8 (notices to the admin and

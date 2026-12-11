@@ -74,7 +74,7 @@ private key lives only in the admin's password manager.
   can be generated at any time.
 - Environment variables: `API_URL`, `CONTENT_URL`, `FIREBASE_PROJECT_ID`,
   `FIREBASE_WEB_APP_ID`, `FIREBASE_WEB_API_KEY`, `GCP_WORKLOAD_PROVIDER`,
-  `GCP_SA_EMAIL`. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+  `GCP_SA_EMAIL`, `ADMIN_URL`. Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
   `APP_CHECK_DEBUG_TOKEN` (dev only).
 
 ## Google Cloud (per Firebase project)
@@ -84,10 +84,25 @@ private key lives only in the admin's password manager.
 - Workload Identity pool `github`, provider `coffee-db`: issuer
   `https://token.actions.githubusercontent.com`, condition = owner id,
   repository `PolRecasensSarra/coffee-db`, ref `refs/heads/main` and the
-  listed workflow files only (`gcp-ping.yml`, `daily.yml`). The pool may impersonate the service account
+  listed workflow files only (`gcp-ping.yml`, `daily.yml`, `publish.yml`). The pool may impersonate the service account
   (`roles/iam.workloadIdentityUser`). No keys are stored anywhere.
 - Changing permissions (admin uid, disabling a user) is done by hand by Pol,
   never by a workflow.
+
+## Email notices (block 8)
+
+`publish.yml` sends them over Gmail SMTP from an account used only for this,
+with 2-step verification and an app password (kept in the password manager).
+
+- Secrets of `dev` and `prod-jobs`: `SMTP_USER`, `SMTP_APP_PASSWORD`,
+  `ADMIN_EMAIL` (where the admin notices arrive) and `UNSUBSCRIBE_SECRET`
+  (same value as in the API Worker). Variable `ADMIN_URL`.
+- `node scripts/email-secrets.mjs` asks for the first three and stores them
+  with `ADMIN_URL`; `node scripts/unsubscribe-secret.mjs dev|prod` makes the
+  last one.
+- Authors' addresses are read from Auth with the job's Workload Identity
+  token, so the provider condition lists `publish.yml`.
+- Without these secrets the step says "not configured" and marks nothing.
 
 ## Admin (block 3)
 
