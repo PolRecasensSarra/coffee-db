@@ -16,6 +16,19 @@ export const ADMIN_QUERIES = {
   coffeesByIds:
     'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, r.status AS roaster_status ' +
     'FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id IN (SELECT value FROM json_each(?)) LIMIT 50',
+  /** Import check (block 13): which of these ids exist. Param: JSON array of at most 20 ids. */
+  importIds: 'SELECT id, name, status, created_via FROM coffees WHERE id IN (SELECT value FROM json_each(?)) LIMIT 20',
+  /** Import check: the coffee behind each code. Param: JSON array of codes (20 coffees × 10 at most). */
+  importBarcodes:
+    'SELECT b.barcode, b.coffee_id, c.name, c.status FROM barcodes b CROSS JOIN coffees c ON c.id = b.coffee_id ' +
+    'WHERE b.barcode IN (SELECT value FROM json_each(?)) LIMIT 200',
+  /** Import check: the roasters of these name keys, the one a typed name resolves to first. Param: JSON array of keys. */
+  importRoasters:
+    "SELECT id, name, name_key FROM roasters WHERE name_key IN (SELECT value FROM json_each(?)) AND status <> 'merged' " +
+    "ORDER BY status = 'approved' DESC, created_at LIMIT 100",
+  /** Import check: exact duplicates by roaster and name. Param: JSON array of dedupe keys. */
+  importTwins:
+    "SELECT id, name, status, dedupe_key FROM coffees WHERE dedupe_key IN (SELECT value FROM json_each(?)) AND status IN ('pending', 'approved') LIMIT 20",
   barcodesOfCoffee: 'SELECT barcode FROM barcodes WHERE coffee_id = ? ORDER BY barcode LIMIT 20',
   /** Who holds each of these codes now. Param: JSON array of codes. */
   barcodeOwners: 'SELECT barcode, coffee_id FROM barcodes WHERE barcode IN (SELECT value FROM json_each(?)) ORDER BY barcode LIMIT 20',
@@ -101,7 +114,7 @@ export const ADMIN_WRITES = {
     'importer, roast_level, best_for, species, arabica_percent, is_decaf, decaf_method, is_specialty, sca_score, roaster_notes, ' +
     'certifications, name_key, dedupe_key, status, created_by, created_via, created_at, updated_at, reviewed_by, reviewed_at) ' +
     'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ' +
-    "'approved', NULL, 'admin', ?24, ?24, ?23, ?24)",
+    "'approved', NULL, ?25, ?24, ?24, ?23, ?24)",
   /** Editing (If-Match). Params: id, the same 21 fields as insertApprovedCoffee (name … dedupe_key), now, expected updated_at. */
   updateCoffee:
     'UPDATE coffees SET name = ?2, roaster_id = ?3, description = ?4, product_url = ?5, edition = ?6, limited_edition = ?7, ' +

@@ -40,10 +40,12 @@ import {
   getCoffee,
   getPhoto,
   getQueue,
+  importCoffee,
   listCoffees,
   mergeCoffee,
   putPhoto,
 } from './routes/coffees.ts';
+import { checkImport } from './routes/import.ts';
 import {
   editRoaster,
   getHealth,
@@ -248,6 +250,8 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'POST /v1/admin/coffees/:id/merge': mergeCoffee,
   'GET /v1/admin/coffees/:id/photos/:side': (c) => getPhoto(c),
   'PUT /v1/admin/coffees/:id/photos/:side': putPhoto,
+  'POST /v1/admin/import/check': (c) => checkImport(c),
+  'POST /v1/admin/import': importCoffee,
   'GET /v1/admin/roasters': (c) => listRoasters(c),
   'GET /v1/admin/roasters/:id': (c) => getRoaster(c),
   'PUT /v1/admin/roasters/:id': editRoaster,

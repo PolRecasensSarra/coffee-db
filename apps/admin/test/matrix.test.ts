@@ -137,6 +137,12 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     },
     badStatus: 428,
   },
+  'POST /v1/admin/import/check': {
+    ok: async () => ({ path: '/v1/admin/import/check', json: { items: [{ key: 'a', id: newUuidV7(1), name: 'x', roaster: 'y', barcodes: [] }] } }),
+    bad: async () => ({ path: '/v1/admin/import/check', json: { items: [] } }),
+    badStatus: 400,
+  },
+  'POST /v1/admin/import': { ok: async () => ({ path: '/v1/admin/import', json: coffeeBody() }), okStatus: 201, bad: async () => ({ path: '/v1/admin/import', json: {} }), badStatus: 400 },
   'GET /v1/admin/roasters': { ok: async () => ({ path: '/v1/admin/roasters?q=Fixture' }), bad: async () => ({ path: '/v1/admin/roasters' }), badStatus: 400 },
   'GET /v1/admin/roasters/:id': { ok: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}` }), bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}` }), badStatus: 404 },
   'PUT /v1/admin/roasters/:id': {

@@ -280,7 +280,16 @@ function newRoasterWrites(resolved: Resolved, now: number): Query[] {
 }
 
 /** POST /v1/admin/coffees: a coffee made by the admin, approved at once. Idempotent by its id. */
-export async function createCoffee(c: AdminCtx, deps: AdminDeps) {
+export function createCoffee(c: AdminCtx, deps: AdminDeps) {
+  return addApproved(c, deps, 'admin', 'coffee_create');
+}
+
+/** POST /v1/admin/import: the same, for one coffee of a backup file the admin reviewed (block 13). */
+export function importCoffee(c: AdminCtx, deps: AdminDeps) {
+  return addApproved(c, deps, 'import', 'coffee_import');
+}
+
+async function addApproved(c: AdminCtx, deps: AdminDeps, via: 'admin' | 'import', action: string) {
   const coffee = await readJson(c, coffeeSubmissionSchema);
   const now = deps.nowMs();
   const db = c.get('db');
@@ -291,17 +300,17 @@ export async function createCoffee(c: AdminCtx, deps: AdminDeps) {
   ];
   const already = existing[0];
   if (already !== undefined) {
-    if (already.created_via === 'admin') return c.json({ id: already.id, status: already.status, updatedAt: already.updated_at }, 200);
+    if (already.created_via === via) return c.json({ id: already.id, status: already.status, updatedAt: already.updated_at }, 200);
     throw new AdminError(409, 'id_taken');
   }
   const resolved = resolve(coffee, roasters, taken, [], () => newUuidV7(now));
   await write(c, [
     ...newRoasterWrites(resolved, now),
     { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [resolved.roaster.id, 1, now] },
-    { sql: ADMIN_WRITES.insertApprovedCoffee, params: [coffee.id, ...fieldParams(coffee, resolved.roaster.id, resolved.nameKey), c.get('token').uid, now] },
+    { sql: ADMIN_WRITES.insertApprovedCoffee, params: [coffee.id, ...fieldParams(coffee, resolved.roaster.id, resolved.nameKey), c.get('token').uid, now, via] },
     ...partsOf(coffee.id, coffee, resolved.barcodes),
     ...tail(c, now, {
-      audits: [{ action: 'coffee_create', coffee: coffee.id, roaster: resolved.roaster.id, after: coffee }],
+      audits: [{ action, coffee: coffee.id, roaster: resolved.roaster.id, after: coffee }],
       events: [{ type: 'coffee_created', coffee: coffee.id }],
       stats: { [STAT_KEYS.coffees('approved')]: 1 },
       catalogChanged: true,
