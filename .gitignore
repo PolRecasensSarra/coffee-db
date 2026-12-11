@@ -24,3 +24,4 @@ coverage/
 
 # Written by scripts/publish.ts in a workflow run
 publish-result.json
+backup-result.json

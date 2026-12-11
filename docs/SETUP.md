@@ -19,14 +19,21 @@ All on Firebase Spark and Cloudflare Workers Free, with no payment method.
 
 `publish.yml` runs in prod from a third GitHub Environment, `prod-jobs`
 (branch `main` only, **no** reviewer, or every publication would wait for an
-approval). It has the variable `API_URL` and the secrets
-`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `ASSETS_DEPLOY_KEY`.
+approval). It has the variables of `prod` the jobs use (`API_URL`,
+`CONTENT_URL`, `FIREBASE_PROJECT_ID`, `GCP_WORKLOAD_PROVIDER`, `GCP_SA_EMAIL`)
+and `AGE_RECIPIENT`, and the secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts:
+Edit), `CLOUDFLARE_ACCOUNT_ID`, `ASSETS_DEPLOY_KEY` and `BACKUPS_DEPLOY_KEY`.
 
 ## Private repositories
 
 `coffee-db-assets` holds the published files, one branch per environment. The
 workflows use a deploy key of that repository only (with write access), stored
 as the secret `ASSETS_DEPLOY_KEY` of `dev`, `prod` and `prod-jobs`.
+
+`coffee-db-backups` works the same way with `BACKUPS_DEPLOY_KEY` in `dev` and
+`prod-jobs`. Its files are encrypted with [age](https://age-encryption.org):
+the public key is the variable `AGE_RECIPIENT` (`dev`, `prod-jobs`), and the
+private key lives only in the admin's password manager.
 
 ## Firebase (per project)
 
@@ -77,7 +84,7 @@ as the secret `ASSETS_DEPLOY_KEY` of `dev`, `prod` and `prod-jobs`.
 - Workload Identity pool `github`, provider `coffee-db`: issuer
   `https://token.actions.githubusercontent.com`, condition = owner id,
   repository `PolRecasensSarra/coffee-db`, ref `refs/heads/main` and the
-  listed workflow files only. The pool may impersonate the service account
+  listed workflow files only (`gcp-ping.yml`, `daily.yml`). The pool may impersonate the service account
   (`roles/iam.workloadIdentityUser`). No keys are stored anywhere.
 - Changing permissions (admin uid, disabling a user) is done by hand by Pol,
   never by a workflow.

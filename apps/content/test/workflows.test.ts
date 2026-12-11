@@ -3,6 +3,19 @@ import { describe, expect, it } from 'vitest';
 
 const workflow = (name: string) => readFileSync(`${import.meta.dirname}/../../../.github/workflows/${name}`, 'utf8').replaceAll('\r\n', '\n');
 
+describe('daily.yml and lockdown.yml (block 7)', () => {
+  it('backs up with the full history, in prod without a reviewer', () => {
+    const text = workflow('daily.yml');
+    expect(text).toContain('fetch-depth: 0');
+    expect(text).toContain("inputs.environment == 'prod' && 'prod-jobs' || 'dev'");
+    expect(text.indexOf('scripts/backup-commit.ts')).toBeGreaterThan(text.indexOf('scripts/backup.ts '));
+  });
+
+  it('asks for the approval of prod to switch lockdown', () => {
+    expect(workflow('lockdown.yml')).toContain('environment: ${{ inputs.environment }}\n');
+  });
+});
+
 describe('workflows that deploy the content Worker (block 7)', () => {
   it.each([
     ['publish.yml', 'content-${{ inputs.environment }}'],

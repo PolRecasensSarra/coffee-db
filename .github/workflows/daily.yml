@@ -1,0 +1,78 @@
+name: Daily backup
+
+# Block 7: copies every table and Auth account, encrypted, into
+# coffee-db-backups (one branch per environment), removes from D1 the accounts
+# that no longer exist in Auth and raises alerts. Started by the API's cron
+# once a day, or by hand. docs/RUNBOOK.md has the restore procedure.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to back up
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+concurrency:
+  group: daily-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  backup:
+    name: backup ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # prod-jobs has no reviewer: a backup cannot wait for an approval.
+    environment: ${{ inputs.environment == 'prod' && 'prod-jobs' || 'dev' }}
+    env:
+      TARGET: ${{ inputs.environment }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+          token_format: access_token
+          create_credentials_file: false
+
+      # Full history: the backup checks that no earlier commit was rewritten.
+      - name: Get the backups
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: PolRecasensSarra/coffee-db-backups
+          path: backups
+          ssh-key: ${{ secrets.BACKUPS_DEPLOY_KEY }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Back up
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+        run: |
+          node scripts/assets-checkout.ts --dir backups --env "$TARGET" --create --history
+          node scripts/backup.ts --env "$TARGET" --out backups
+          node scripts/backup-commit.ts --env "$TARGET" --out backups
+
+      - name: Report the failure
+        if: failure() || cancelled()
+        run: node scripts/job-failed.ts --env "$TARGET" --job daily
