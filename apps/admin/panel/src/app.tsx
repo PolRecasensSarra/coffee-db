@@ -160,20 +160,9 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   const env = environment(projectId);
   return (
     <PanelContext.Provider value={panel}>
-      {env === 'prod' ? (
-        <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-red-800 bg-red-700 px-4 py-2 text-sm font-semibold text-white">
-          <Icon name="warning" />
-          <span>PRODUCTION: real users see every change you make here.</span>
-        </header>
-      ) : null}
-      {lockdown ? (
-        <p role="alert" className="flex items-center justify-center gap-2 bg-amber-400 px-4 py-1.5 text-center text-sm font-semibold text-amber-950">
-          LOCKDOWN is on: users cannot write.
-        </p>
-      ) : null}
       <div className="flex min-h-screen flex-col lg:flex-row">
         <aside className="flex shrink-0 flex-col gap-5 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
-          <div className="flex items-center gap-2.5 px-2">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 px-2">
             <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-white">
               R
             </span>
@@ -218,10 +207,23 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
             </div>
           </div>
         </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {env === 'prod' ? (
+            <header className="flex items-center gap-2 border-b border-red-800 bg-red-700 px-4 py-2 text-sm font-semibold text-white">
+              <Icon name="warning" />
+              <span>PRODUCTION: real users see every change you make here.</span>
+            </header>
+          ) : null}
+          {lockdown ? (
+            <p role="alert" className="flex items-center justify-center gap-2 bg-amber-400 px-4 py-1.5 text-center text-sm font-semibold text-amber-950">
+              LOCKDOWN is on: users cannot write.
+            </p>
+          ) : null}
         <main className="flex w-full max-w-7xl min-w-0 flex-1 flex-col gap-5 px-4 py-6 sm:px-8 lg:py-8">
           {notice === undefined ? null : <Notice kind="success">{notice}</Notice>}
           <Screen page={page} id={id} onLockdown={setLockdown} />
         </main>
+        </div>
       </div>
       <ReauthDialog
         open={reauth}
@@ -240,7 +242,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
 function EnvironmentPill({ env }: { env: 'prod' | 'dev' | 'local' }) {
   const colour = env === 'prod' ? 'bg-red-600 text-white ring-red-600' : 'bg-emerald-50 text-emerald-800 ring-emerald-200';
   return (
-    <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-bold uppercase ring-1 ring-inset ${colour}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full lg:basis-full lg:justify-center px-2 py-0.5 text-xs font-bold uppercase ring-1 ring-inset ${colour}`}>
       <span aria-hidden="true" className={`size-1.5 rounded-full ${env === 'prod' ? 'bg-white' : 'bg-emerald-600'}`} />
       <span>{env}</span>
     </span>

@@ -24,7 +24,7 @@ export function Button({ variant = 'secondary', className = '', type = 'button',
 }
 
 const CONTROL =
-  'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-xs placeholder:text-stone-400 focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-200 aria-[invalid=true]:border-red-600 read-only:bg-stone-100 read-only:text-stone-600 disabled:bg-stone-100 disabled:text-stone-500';
+  'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-xs placeholder:text-stone-400 focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-200 aria-[invalid=true]:border-red-600 [&[readonly]]:bg-stone-100 [&[readonly]]:text-stone-600 disabled:bg-stone-100 disabled:text-stone-500';
 
 interface FieldProps {
   label: string;
