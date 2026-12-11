@@ -1,7 +1,7 @@
 // Generated from schema/catalog.json by `pnpm --filter @coffee-db/core-ts generate`.
 // Do not edit: change catalog.json and generate again.
 export const catalog = {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "enums": {
     "form": [
       {
@@ -685,7 +685,7 @@ export const catalog = {
   "limits": {
     "name": 120,
     "edition": 80,
-    "description": 2000,
+    "description": 300,
     "url": 500,
     "importer": 120,
     "region": 120,

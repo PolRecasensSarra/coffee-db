@@ -205,6 +205,17 @@ describe('text limits match catalog.json', () => {
     await rejects(insert('coffees', await coffeeRow({ [column]: 'x'.repeat(max + 1) })), 'CHECK');
   });
 
+  it('coffees.description cannot grow past the limit on update either', async () => {
+    const row = await coffeeRow({ description: 'Short.' });
+    await insert('coffees', row);
+    await rejects(
+      env.DB.prepare('UPDATE coffees SET description = ? WHERE id = ?')
+        .bind('x'.repeat(LIMITS.description + 1), row.id)
+        .run(),
+      'CHECK',
+    );
+  });
+
   it('coffees.name cannot be blank', async () => {
     await rejects(insert('coffees', await coffeeRow({ name: '   ' })), 'CHECK');
   });

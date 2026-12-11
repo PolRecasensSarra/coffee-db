@@ -1,6 +1,6 @@
 {
   "$comment": "Single source of truth for the catalog (plan block 4.1). core-ts and the app generate code from this file. Changes are additive only: a new value never needs a migration (enums are checked by the API, not the DB). Bump schemaVersion and tag schema-vN when it changes.",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "enums": {
     "form": [
       { "value": "wholeBean", "label": "Whole bean" },
@@ -198,7 +198,7 @@
     "$comment": "Maximum sizes: text in characters, lists in items. Zod and the DB CHECKs use the same numbers.",
     "name": 120,
     "edition": 80,
-    "description": 2000,
+    "description": 300,
     "url": 500,
     "importer": 120,
     "region": 120,
