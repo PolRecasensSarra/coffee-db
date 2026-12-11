@@ -56,6 +56,13 @@ export const ADMIN_QUERIES = {
   coffeesByNamePrefix:
     'SELECT id, name, status, updated_at, name_key FROM coffees WHERE status = ? AND name_key >= ? AND name_key < ? ' +
     'AND (name_key, id) > (?, ?) ORDER BY name_key, id LIMIT ?',
+  /**
+   * Search inside one roaster (block 22: "Nomad Ethiopia"), paged by (name_key, id).
+   * Params: roaster id, status, from, to, after key, after id, limit.
+   */
+  coffeesOfRoasterByNamePrefix:
+    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE roaster_id = ? AND status = ? AND name_key >= ? AND name_key < ? ' +
+    'AND (name_key, id) > (?, ?) ORDER BY name_key, id LIMIT ?',
   /** By state, newest change first, paged by (updated_at, id). Params: status, before updated_at, before id, limit. */
   coffeesByStatus:
     'SELECT id, name, status, updated_at FROM coffees WHERE status = ? AND (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?',

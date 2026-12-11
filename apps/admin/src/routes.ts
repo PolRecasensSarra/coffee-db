@@ -28,7 +28,7 @@ export const ROUTES = [
   { method: 'GET', path: '/v1/admin/whoami', level: 'admin', maxQueries: 0, maxBody: 0 },
   // Coffees
   { method: 'GET', path: '/v1/admin/queue', level: 'admin', maxQueries: 4, maxBody: 0 },
-  { method: 'GET', path: '/v1/admin/coffees', level: 'admin', maxQueries: 1, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/coffees', level: 'admin', maxQueries: 4, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees', level: 'admin', maxQueries: 16, maxBody: COFFEE_JSON },
   { method: 'POST', path: '/v1/admin/coffees/approve-batch', level: 'admin', maxQueries: 10, maxBody: 4096 },
   { method: 'GET', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 6, maxBody: 0 },

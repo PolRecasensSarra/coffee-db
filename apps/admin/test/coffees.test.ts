@@ -70,6 +70,43 @@ describe('GET /v1/admin/coffees', () => {
     expect(body.items.map((item) => item.id)).toContain(id);
   });
 
+  it('finds a coffee when "café de", the weight or the form is typed (block 22)', async () => {
+    const roaster = await roasterFixture();
+    const { id } = await coffeeFixture({ roaster, name: 'quillabamba lavado', status: 'rejected' });
+    for (const q of ['Café de Quillabamba', 'quillabamba 250g', 'Quillabamba lavado en grano', 'coffee from quilla']) {
+      const body = await json<{ items: { id: string }[]; cursor: string | null }>(await h.call('GET', `/v1/admin/coffees?status=rejected&q=${encodeURIComponent(q)}`), 200);
+      expect(body.items.map((item) => item.id), q).toContain(id);
+    }
+  });
+
+  it('finds a coffee when its roaster is typed before or after the name, only among that roaster', async () => {
+    const roaster = await roasterFixture({ name: 'Yuzu Roasters' });
+    const other = await roasterFixture({ name: 'Other Place' });
+    const { id } = await coffeeFixture({ roaster, name: 'sidra natural', status: 'rejected' });
+    const { id: elsewhere } = await coffeeFixture({ roaster: other, name: 'sidra honey', status: 'rejected' });
+    const search = async (q: string) =>
+      (await json<{ items: { id: string }[] }>(await h.call('GET', `/v1/admin/coffees?status=rejected&q=${encodeURIComponent(q)}`), 200)).items.map((item) => item.id);
+    expect(await search('Yuzu Sidra')).toEqual([id]);
+    expect(await search('sidra natural yuzu roasters')).toEqual([id]);
+    expect(await search('Yuzu')).toEqual([id]);
+    // What the name alone finds is found as before, from every roaster.
+    expect(await search('sidra')).toEqual(expect.arrayContaining([id, elsewhere]));
+    expect(await search('Nobody Sidra')).toEqual([]);
+  });
+
+  it('pages a search that needed the roaster, keeping the same way of searching', async () => {
+    const roaster = await roasterFixture({ name: 'Paging Tostadores' });
+    const a = await coffeeFixture({ roaster, name: 'pagetest one', status: 'deleted' });
+    const b = await coffeeFixture({ roaster, name: 'pagetest two', status: 'deleted' });
+    const page1 = await json<{ items: { id: string }[]; cursor: string; more: boolean }>(await h.call('GET', '/v1/admin/coffees?status=deleted&limit=1&q=paging%20pagetest'), 200);
+    expect(page1.cursor.startsWith('2:')).toBe(true);
+    const page2 = await json<{ items: { id: string }[] }>(await h.call('GET', `/v1/admin/coffees?status=deleted&limit=1&q=paging%20pagetest&cursor=${encodeURIComponent(page1.cursor)}`), 200);
+    expect([page1.items[0]?.id, page2.items[0]?.id]).toEqual([a.id, b.id]);
+    const dropped = await json<{ cursor: string }>(await h.call('GET', '/v1/admin/coffees?status=deleted&limit=1&q=cafe%20de%20pagetest'), 200);
+    expect(dropped.cursor.startsWith('1:')).toBe(true);
+    expect((await h.call('GET', '/v1/admin/coffees?status=deleted&q=pagetest&cursor=1:nobar')).status).toBe(400);
+  });
+
   it('lists a state newest change first, paged', async () => {
     const first = await coffeeFixture({ status: 'deleted' });
     const second = await coffeeFixture({ status: 'deleted' });
