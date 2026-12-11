@@ -38,8 +38,10 @@ function readFile(file: File): Promise<string> {
 
 /** Already in the catalog, imported before, or repeated in the file. */
 const isThere = (row: Row) => row.repeats !== undefined || row.check?.state === 'exists' || row.check?.state === 'imported';
-/** Ticked by default and by "Select all": never what may come from Open Food Facts. */
-const suggested = (row: Row) => row.submission !== undefined && !row.mayBeOff && !isThere(row);
+/** What "Select all" ticks: everything that can be uploaded and is not there yet. */
+const uploadable = (row: Row) => row.submission !== undefined && !isThere(row);
+/** Ticked by default: never what may come from Open Food Facts. */
+const suggested = (row: Row) => uploadable(row) && !row.mayBeOff;
 
 const tick = (row: Row, value: boolean): Row => ({ ...row, upload: value, withPhoto: value && row.photo !== undefined });
 
@@ -181,7 +183,7 @@ export function Import() {
       {rows === undefined ? null : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, suggested(row))))}>
+            <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, uploadable(row))))}>
               Select all
             </Button>
             <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, false)))}>
@@ -194,7 +196,7 @@ export function Import() {
               Upload selected
             </Button>
           </div>
-          <p className="text-xs text-stone-600">“Select all” leaves out rows with ⚠, repeated ones and those already in the catalog.</p>
+          <p className="text-xs text-stone-600">“Select all” also ticks rows with ⚠: check them. It leaves out repeated ones and those already in the catalog.</p>
           {progress === undefined ? null : (
             <div className="flex items-center gap-2 text-sm">
               <progress aria-label="Upload progress" value={progress.done} max={progress.total} className="flex-1" />
@@ -266,7 +268,11 @@ export function Import() {
         confirmLabel="Upload"
         onClose={() => setConfirming(false)}
         onConfirm={() => void upload(pending)}
-      />
+      >
+        {pending.some((row) => row.mayBeOff) ? (
+          <p className="text-sm">⚠ {pending.filter((row) => row.mayBeOff).length} of them may come from Open Food Facts: upload only data and photos that are yours.</p>
+        ) : null}
+      </ConfirmDialog>
     </>
   );
 }

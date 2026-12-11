@@ -90,7 +90,11 @@ describe('the Import screen', () => {
     await user.click(box('Photo of Scanned'));
     expect(screen.getByText('1 selected, 1 with photo')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Select all' }));
-    expect(screen.getByText('3 selected, 1 with photo')).toBeTruthy();
+    expect(screen.getByText('4 selected, 2 with photo')).toBeTruthy();
+    expect(box('Upload Scanned').checked).toBe(true);
+    for (const name of ['There already', 'Imported before', 'plain', 'Homemade']) expect(box(`Upload ${name}`).checked).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Upload selected' }));
+    expect(screen.getByText(/1 of them may come from Open Food Facts/)).toBeTruthy();
   });
 
   it('sends the ticked rows one by one, nothing personal, with their photos, and publishes', async () => {
