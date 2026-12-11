@@ -3,10 +3,10 @@
  * never sent: only the catalog fields of the ticked rows are, one coffee per
  * request, and the photo only if its box is ticked.
  */
-import { isCatalogBarcode } from '@coffee-db/core-ts';
+import { catalog, enumLabel, isCatalogBarcode, type CoffeeSubmission, type EnumName } from '@coffee-db/core-ts';
 import { AdminApiError, type ImportCheck, type ImportItem } from '@coffee-db/data';
 import { Badge, Button, ConfirmDialog, Notice } from '@coffee-db/ui';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { BackupError, MAX_COFFEES, MAX_FILE_BYTES, parseBackup, type BackupPhoto, type BackupRow } from '../import/parse.ts';
 import { photoBlob, toWebp } from '../import/webp.ts';
 import { describeError } from '../messages.ts';
@@ -250,7 +250,10 @@ export function Import() {
                     />
                   </td>
                   <td>{row.photo === undefined ? '—' : <Thumbnail photo={row.photo} name={row.name} />}</td>
-                  <td>{row.name}</td>
+                  <td>
+                    {row.name}
+                    {row.submission === undefined ? null : <Details coffee={row.submission} photo={row.photo} />}
+                  </td>
                   <td>{row.roaster}</td>
                   <td>{row.barcode}</td>
                   <td>
@@ -309,8 +312,65 @@ function Notes({ row, outcome }: { row: Row; outcome: Outcome | undefined }) {
   );
 }
 
+const label = (name: EnumName, value: string | undefined) => (value === undefined ? undefined : (enumLabel(name, value) ?? value));
+const country = (code: string) => catalog.countries.find((entry) => entry.code === code)?.name ?? code;
+const joined = (parts: readonly (string | undefined)[], by = ', ') => parts.filter((part) => part !== undefined && part !== '').join(by);
+
+function originText(origin: CoffeeSubmission['origins'][number]): string {
+  const { altitudeMin: low, altitudeMax: high } = origin;
+  return joined(
+    [
+      country(origin.countryCode),
+      origin.region,
+      origin.producer,
+      low === undefined && high === undefined ? undefined : `${joined([low?.toString(), high?.toString()], '–')} masl`,
+      joined(origin.varieties),
+      origin.harvest,
+      label('process', origin.process),
+      origin.percent === undefined ? undefined : `${origin.percent}%`,
+    ],
+    ' · ',
+  );
+}
+
+/** Everything that would be uploaded for one row, to check it before ticking. */
+function Details({ coffee, photo }: { coffee: CoffeeSubmission; photo: BackupPhoto | undefined }) {
+  // The picture is only drawn once opened.
+  const [open, setOpen] = useState(false);
+  const fields: [string, string | undefined][] = [
+    ['Package', joined(coffee.packages.map((p) => joined([label('form', p.form), p.barcode], ' · ')))],
+    ['Composition', label('composition', coffee.composition)],
+    ['Origins', joined(coffee.origins.map(originText), ' | ')],
+    ['Roast', label('roastLevel', coffee.roastLevel)],
+    ['Best for', joined(coffee.bestFor.map((value) => label('bestFor', value)))],
+    ['Species', label('species', coffee.species)],
+    ['Arabica', coffee.arabicaPercent === undefined ? undefined : `${coffee.arabicaPercent}%`],
+    ['Decaf', coffee.isDecaf ? 'Yes' : undefined],
+    ['Specialty', coffee.isSpecialty ? 'Yes' : undefined],
+    ['SCA score', coffee.scaScore?.toString()],
+    ['Roaster notes', joined(coffee.roasterNotes)],
+    ['Product link', coffee.productUrl],
+  ];
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-xs underline">Details</summary>
+      <dl className="mt-1 grid max-w-sm grid-cols-[auto_1fr] gap-x-2 text-xs">
+        {fields.map(([name, value]) =>
+          value === undefined || value === '' ? null : (
+            <Fragment key={name}>
+              <dt className="text-stone-500">{name}</dt>
+              <dd className="break-all">{value}</dd>
+            </Fragment>
+          ),
+        )}
+      </dl>
+      {open && photo !== undefined ? <Thumbnail photo={photo} name={`${coffee.name}, large`} large /> : null}
+    </details>
+  );
+}
+
 /** A `blob:` address: the panel's CSP allows no `data:` images. */
-function Thumbnail({ photo, name }: { photo: BackupPhoto; name: string }) {
+function Thumbnail({ photo, name, large = false }: { photo: BackupPhoto; name: string; large?: boolean }) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     let made: string;
@@ -322,5 +382,5 @@ function Thumbnail({ photo, name }: { photo: BackupPhoto; name: string }) {
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [photo]);
-  return url === undefined ? <span>—</span> : <img src={url} alt={`Photo of ${name}`} className="h-12 w-12 rounded object-cover" />;
+  return url === undefined ? <span>—</span> : <img src={url} alt={`Photo of ${name}`} className={large ? 'mt-1 max-h-96 max-w-sm rounded' : 'h-12 w-12 rounded object-cover'} />;
 }
