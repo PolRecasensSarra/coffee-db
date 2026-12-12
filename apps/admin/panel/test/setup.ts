@@ -14,3 +14,18 @@ afterEach(() => {
   window.location.hash = '';
   sessionStorage.clear();
 });
+
+// jsdom has no matchMedia. Tests change the system's mode with setSystemDark.
+const media = Object.assign(new EventTarget(), { matches: false }) as EventTarget & { matches: boolean };
+window.matchMedia = () => media as unknown as MediaQueryList;
+
+export function setSystemDark(dark: boolean): void {
+  media.matches = dark;
+  media.dispatchEvent(new Event('change'));
+}
+
+afterEach(() => {
+  media.matches = false;
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
+});

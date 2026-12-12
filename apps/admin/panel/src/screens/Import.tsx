@@ -350,9 +350,9 @@ function Notes({ row, outcome }: { row: Row; outcome: Outcome | undefined }) {
   const { check } = row;
   return (
     <div className="flex flex-col items-start gap-1">
-      {outcome === undefined ? null : <span className={`font-medium ${outcome.done ? 'text-emerald-800' : 'text-red-700'}`}>{outcome.text}</span>}
+      {outcome === undefined ? null : <span className={`font-medium ${outcome.done ? 'text-emerald-800 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}`}>{outcome.text}</span>}
       {row.errors.map((error) => (
-        <span key={error} className="text-red-700">
+        <span key={error} className="text-red-700 dark:text-red-400">
           {error}
         </span>
       ))}
@@ -367,7 +367,7 @@ function Notes({ row, outcome }: { row: Row; outcome: Outcome | undefined }) {
         <span key={similar.id}>similar to {coffeeLink(similar.id, similar.name)}</span>
       ))}
       {row.repeats === undefined ? null : <span>repeated in this file ({row.repeats})</span>}
-      {row.mayBeOff ? <span className="text-amber-800">⚠ May come from Open Food Facts: check the data and photo are yours</span> : null}
+      {row.mayBeOff ? <span className="text-amber-800 dark:text-amber-400">⚠ May come from Open Food Facts: check the data and photo are yours</span> : null}
     </div>
   );
 }
@@ -413,7 +413,7 @@ function Details({ coffee, photo }: { coffee: CoffeeSubmission; photo: BackupPho
   ];
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-xs font-normal text-brand-700 hover:underline">Details</summary>
+      <summary className="cursor-pointer text-xs font-normal text-brand-700 hover:underline dark:text-brand-400">Details</summary>
       <dl className="mt-2 grid max-w-sm grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-stone-50 p-2.5 text-xs font-normal">
         {fields.map(([name, value]) =>
           value === undefined || value === '' ? null : (

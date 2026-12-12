@@ -1,6 +1,6 @@
 /** The Import screen (block 13) with a fake API: what is ticked, what is sent, stopping and repeating. */
 import type { ImportCheck, ImportItem } from '@coffee-db/data';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODE, PIXEL, PRIVATE, backup, coffee } from './fixtures/backup.ts';
@@ -170,7 +170,7 @@ describe('the Import screen', () => {
     const { user } = await open(backup([full], { coffee_origins: [origin] }));
     await screen.findByText('To upload: 0 new coffees, 0 photos');
     expect(screen.getByText('Kenya · Nyeri · 1500–1700 masl · Washed · 100%')).toBeTruthy();
-    for (const text of [`Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of [`Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) expect(within(screen.getByRole('main')).getByText(text)).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Photo of Full, large' })).toBeNull();
     await user.click(screen.getByText('Details'));
     expect(await screen.findByRole('img', { name: 'Photo of Full, large' })).toBeTruthy();

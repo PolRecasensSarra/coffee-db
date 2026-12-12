@@ -20,7 +20,7 @@ export function CompareTable({ source, target }: { source: CoffeeDetail; target:
         {FIELD_KEYS.map((key) => {
           const differs = show(mine, key) !== show(theirs, key);
           return (
-            <tr key={key} data-differs={differs} className={`align-top ${differs ? 'bg-amber-50 text-amber-950' : ''}`}>
+            <tr key={key} data-differs={differs} className={`align-top ${differs ? 'bg-amber-50 text-amber-950 dark:text-amber-400' : ''}`}>
               <th scope="row" className="font-medium">
                 {FIELDS[key]}
               </th>

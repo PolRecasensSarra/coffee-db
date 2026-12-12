@@ -8,9 +8,9 @@ import { describeError } from './messages.ts';
 export function Card({ step, title, intro, children }: { step?: string; title?: string; intro?: string; children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-start justify-center px-4 py-16 sm:items-center">
-      <div className="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-7 shadow-lg shadow-stone-900/5">
+      <div className="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-7 shadow-lg shadow-black/5">
         <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-white">
+          <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
             R
           </span>
           <h1 className="text-base font-semibold">Remembrew Coffee DB admin</h1>

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { describeError } from './messages.ts';
 import { PanelContext, type Panel } from './panel.ts';
 import { Icon } from './icons.tsx';
+import { ThemeSwitch } from './theme-switch.tsx';
 import { href, useRoute } from './router.ts';
 import { Audit } from './screens/Audit.tsx';
 import { Catalog } from './screens/Catalog.tsx';
@@ -190,7 +191,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
       <div className="flex min-h-screen flex-col lg:flex-row">
         <aside className="flex shrink-0 flex-col gap-5 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 px-2">
-            <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-white">
+            <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
               R
             </span>
             <div className="flex min-w-0 flex-col leading-tight">
@@ -208,7 +209,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
                     key={id}
                     href={href(id)}
                     aria-current={current(page) === id ? 'page' : undefined}
-                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-stone-700 no-underline hover:bg-stone-100 hover:text-stone-900 aria-[current=page]:bg-brand-100 aria-[current=page]:text-brand-800"
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-stone-700 no-underline hover:bg-stone-100 hover:text-stone-900 aria-[current=page]:bg-brand-100 aria-[current=page]:text-brand-800 dark:aria-[current=page]:text-brand-400"
                   >
                     <Icon name={icon} />
                     {label}
@@ -219,6 +220,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
             ))}
           </nav>
           <div className="flex flex-col gap-2.5 border-t border-stone-200 px-2 pt-4 lg:mt-auto">
+            <ThemeSwitch />
             <div className="flex min-w-0 flex-col">
               <span className="text-xs text-stone-500">Signed in as</span>
               <span className="truncate text-sm font-medium" title={user.email ?? user.uid}>
@@ -237,7 +239,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           {env === 'prod' ? (
-            <header className="flex items-center gap-2 border-b border-red-800 bg-red-700 px-4 py-2 text-sm font-semibold text-white">
+            <header className="flex items-center gap-2 border-b border-red-800 bg-red-700 px-4 py-2 text-sm font-semibold text-on-fill">
               <Icon name="warning" />
               <span>PRODUCTION: real users see every change you make here.</span>
             </header>
@@ -268,10 +270,10 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
 }
 
 function EnvironmentPill({ env }: { env: 'prod' | 'dev' | 'local' }) {
-  const colour = env === 'prod' ? 'bg-red-600 text-white ring-red-600' : 'bg-emerald-50 text-emerald-800 ring-emerald-200';
+  const colour = env === 'prod' ? 'bg-red-600 text-on-fill ring-red-600' : 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:text-emerald-400';
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full lg:basis-full lg:justify-center px-2 py-0.5 text-xs font-bold uppercase ring-1 ring-inset ${colour}`}>
-      <span aria-hidden="true" className={`size-1.5 rounded-full ${env === 'prod' ? 'bg-white' : 'bg-emerald-600'}`} />
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${env === 'prod' ? 'bg-on-fill' : 'bg-emerald-600'}`} />
       <span>{env}</span>
     </span>
   );
