@@ -6,8 +6,8 @@
 import { AdminError, notFound, readQuery, type AdminCtx } from '../http.ts';
 import { z } from 'zod';
 
-/** Only the files the export needs. */
-const PUBLISHED = /^(data\/version\.json|data\/(coffees|roasters)-\d+\.json\.gz|img\/[0-9a-f-]{36}-[0-9a-f]{10}\/front\.webp)$/;
+/** Only the files the export and the Catalog thumbnails need. */
+const PUBLISHED = /^(data\/version\.json|data\/(coffees|roasters)-\d+\.json\.gz|img\/[0-9a-f-]{36}-[0-9a-f]{10}\/(front|thumb)\.webp)$/;
 
 const schema = z.strictObject({ path: z.string().regex(PUBLISHED) });
 

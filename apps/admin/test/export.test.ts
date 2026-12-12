@@ -15,7 +15,7 @@ describe('GET /v1/admin/export/file', () => {
     },
   });
 
-  it.each(['data/version.json', 'data/coffees-3.json.gz', 'data/roasters-3.json.gz', `img/${COFFEE}-0123456789/front.webp`])('gives %s', async (path) => {
+  it.each(['data/version.json', 'data/coffees-3.json.gz', 'data/roasters-3.json.gz', `img/${COFFEE}-0123456789/front.webp`, `img/${COFFEE}-0123456789/thumb.webp`])('gives %s', async (path) => {
     const h = await harness(content(200));
     const res = await h.call('GET', `/v1/admin/export/file?path=${path}`);
     expect(res.status).toBe(200);
