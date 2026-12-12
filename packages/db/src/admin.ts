@@ -62,16 +62,20 @@ export const ADMIN_QUERIES = {
   auditOfAdmin:
     'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
     'WHERE admin_uid = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
-  /** Search by name prefix in any state, paged by (name_key, id). Params: status, from, to, after key, after id, limit. */
-  coffeesByNamePrefix:
-    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE status = ? AND name_key >= ? AND name_key < ? ' +
+  /**
+   * Search by text anywhere in the name ("cerro" finds "El Cerro Azul"), any state,
+   * paged by (name_key, id). Params: status, text, after key, after id, limit.
+   */
+  coffeesByNameText:
+    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE status = ? AND instr(name_key, ?) > 0 ' +
     'AND (name_key, id) > (?, ?) ORDER BY name_key, id LIMIT ?',
   /**
-   * Search inside one roaster (block 22: "Nomad Ethiopia"), paged by (name_key, id).
-   * Params: roaster id, status, from, to, after key, after id, limit.
+   * Search inside one roaster (block 22: "Nomad Ethiopia"), text anywhere in the
+   * name ('' = all of them), paged by (name_key, id).
+   * Params: roaster id, status, text, after key, after id, limit.
    */
-  coffeesOfRoasterByNamePrefix:
-    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE roaster_id = ? AND status = ? AND name_key >= ? AND name_key < ? ' +
+  coffeesOfRoasterByNameText:
+    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE roaster_id = ? AND status = ? AND instr(name_key, ?) > 0 ' +
     'AND (name_key, id) > (?, ?) ORDER BY name_key, id LIMIT ?',
   /** By state, newest change first, paged by (updated_at, id). Params: status, before updated_at, before id, limit. */
   coffeesByStatus:

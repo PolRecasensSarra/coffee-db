@@ -78,6 +78,15 @@ describe('GET /v1/admin/coffees', () => {
     expect(body.items.map((item) => item.id)).toContain(id);
   });
 
+  it('finds the text anywhere in the name, not only at the start', async () => {
+    const roaster = await roasterFixture();
+    const { id } = await coffeeFixture({ roaster, name: 'El Cerro Azul', status: 'rejected' });
+    for (const q of ['cerro', 'Cerro Azul', 'azul', 'erro']) {
+      const body = await json<{ items: { id: string }[] }>(await h.call('GET', `/v1/admin/coffees?status=rejected&q=${encodeURIComponent(q)}`), 200);
+      expect(body.items.map((item) => item.id), q).toContain(id);
+    }
+  });
+
   it('finds a coffee when "café de", the weight or the form is typed (block 22)', async () => {
     const roaster = await roasterFixture();
     const { id } = await coffeeFixture({ roaster, name: 'quillabamba lavado', status: 'rejected' });
