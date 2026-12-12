@@ -7,11 +7,13 @@
 import type { AdminClient } from '@coffee-db/data';
 import { versionFileSchema, coffeesFileSchema } from '@coffee-db/core-ts';
 import { useEffect, useRef, useState } from 'react';
+import { json as readJson } from './export.ts';
 import { Icon } from './icons.tsx';
 
 /** Coffee id → path of its published thumbnail, read once from the published catalog. */
 export function publishedThumbs(client: AdminClient): Promise<Map<string, string>> {
-  const json = async (path: string) => JSON.parse(await (await client.publishedFile(path)).text()) as unknown;
+  // The data files are gzip.
+  const json = async (path: string) => readJson(await client.publishedFile(path));
   return (async () => {
     const version = versionFileSchema.parse(await json('data/version.json'));
     const { coffees } = coffeesFileSchema.parse(await json(`data/${version.full.file}`));

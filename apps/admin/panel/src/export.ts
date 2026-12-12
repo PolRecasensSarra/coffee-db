@@ -24,7 +24,7 @@ async function bytesOf(blob: Blob): Promise<Uint8Array> {
 }
 
 /** The data files are gzip; a browser that already unzipped one is fine too. */
-async function json(blob: Blob): Promise<unknown> {
+export async function json(blob: Blob): Promise<unknown> {
   let bytes = await bytesOf(blob);
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
     const stream = new Response(bytes as BodyInit).body!.pipeThrough(new DecompressionStream('gzip'));
