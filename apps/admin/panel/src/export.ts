@@ -63,6 +63,34 @@ export async function exportCatalog(client: AdminClient, onProgress: (done: numb
   return { file: new Blob([content], { type: 'application/json' }), count: coffees.length };
 }
 
+/** Where each published coffee's front photo is, read once a minute at most. */
+const photoPaths = new WeakMap<AdminClient, { at: number; paths: Promise<ReadonlyMap<string, string>> }>();
+const PATHS_FOR_MS = 60_000;
+
+function publishedPaths(client: AdminClient): Promise<ReadonlyMap<string, string>> {
+  const cached = photoPaths.get(client);
+  if (cached !== undefined && Date.now() - cached.at < PATHS_FOR_MS) return cached.paths;
+  const paths = (async () => {
+    const file = async (path: string) => json(await client.publishedFile(path));
+    const version = versionFileSchema.parse(await file('data/version.json'));
+    const coffees = coffeesFileSchema.parse(await file(`data/${version.full.file}`)).coffees;
+    return new Map(coffees.flatMap((coffee) => (coffee.photo === undefined ? [] : [[coffee.id, coffee.photo.front.slice(1)] as const])));
+  })();
+  // A failure is not kept: the next photo asks again.
+  paths.catch(() => photoPaths.delete(client));
+  photoPaths.set(client, { at: Date.now(), paths });
+  return paths;
+}
+
+/**
+ * A coffee's published front photo, or null if it has none. Publishing moves a
+ * photo out of the pending ones, so the panel looks for it here after that.
+ */
+export async function publishedPhoto(client: AdminClient, id: string): Promise<Blob | null> {
+  const path = (await publishedPaths(client)).get(id);
+  return path === undefined ? null : client.publishedFile(path);
+}
+
 /** Saves a file made in the browser. */
 export function download(file: Blob, name: string): void {
   const url = URL.createObjectURL(file);
