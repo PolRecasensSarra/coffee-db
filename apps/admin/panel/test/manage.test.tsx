@@ -37,7 +37,7 @@ describe('catalog', () => {
     const coffee = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false };
     client.searchCoffees.mockResolvedValueOnce(page([coffee], 'c1'));
     client.searchCoffees.mockResolvedValueOnce(page([{ ...coffee, id: B, name: 'Kenya 2' }]));
-    client.searchCoffees.mockResolvedValueOnce(page([]));
+    client.searchCoffees.mockResolvedValue(page([]));
     open('#/catalog', client);
     await screen.findByRole('link', { name: 'Kenya' });
     expect(client.searchCoffees).toHaveBeenCalledTimes(1);
@@ -51,6 +51,20 @@ describe('catalog', () => {
     expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'rejected', q: 'zz' });
     await click('New coffee');
     await screen.findByRole('heading', { name: 'New coffee' });
+  });
+
+  it('searches while typing, after a short pause, and keeps the search after opening one', async () => {
+    const client = fakeClient();
+    const kenya = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false };
+    client.searchCoffees.mockImplementation(async ({ q }) => page(q === 'ke' ? [kenya] : []));
+    open('#/catalog', client);
+    await screen.findByText('No coffees found.');
+    expect(client.searchCoffees).toHaveBeenCalledTimes(1);
+    await type('Name contains', 'ke');
+    await screen.findByRole('link', { name: 'Kenya' });
+    expect(client.searchCoffees).toHaveBeenCalledTimes(2);
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', q: 'ke' });
+    expect(JSON.parse(sessionStorage.getItem('catalog.search') ?? '{}')).toMatchObject({ q: 'ke' });
   });
 
   it('shows the roaster and the front photo of each coffee, and keeps the search after opening one', async () => {
