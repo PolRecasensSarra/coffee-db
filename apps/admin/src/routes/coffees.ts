@@ -103,6 +103,8 @@ export async function getQueue(c: AdminCtx, deps: AdminDeps) {
 const listSchema = z.strictObject({
   status: z.enum(STATUSES),
   q: z.string().max(120).optional(),
+  /** Only this roaster's coffees, A to Z by name (its page in the panel). */
+  roaster: uuidV7Schema.optional(),
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
@@ -127,11 +129,32 @@ function roasterCandidates(words: readonly string[]): { key: string; rest: strin
   return out.filter((c) => c.key !== '');
 }
 
-/** GET /v1/admin/coffees?status=&q=&cursor=: any state, by text anywhere in the name (and roaster) or newest change first. */
+/** "key|id" after the last row of a page sorted by name. */
+function nameCursor(raw: string | undefined): [string, string] {
+  if (raw === undefined || raw === '') return ['', ''];
+  const cut = raw.lastIndexOf('|');
+  if (cut < 0) throw badRequest(['cursor']);
+  return [raw.slice(0, cut), raw.slice(cut + 1)];
+}
+
+/**
+ * GET /v1/admin/coffees?status=&q=&roaster=&cursor=: any state, by text anywhere
+ * in the name (and roaster), every coffee of one roaster A to Z, or newest change first.
+ */
 export async function listCoffees(c: AdminCtx) {
   const query = readQuery(c, listSchema);
   const limit = query.limit ?? 50;
   const db = c.get('db');
+  if (query.roaster !== undefined) {
+    const text = query.q === undefined ? '' : searchKey(normalizeText(query.q));
+    const after = nameCursor(query.cursor);
+    const rows = await db.all<{ id: string; name_key: string } & Record<string, unknown>>({
+      sql: ADMIN_QUERIES.coffeesOfRoasterByNameText,
+      params: [query.roaster, query.status, text, after[0], after[1], limit],
+    });
+    const last = rows.at(-1);
+    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.name_key}|${last.id}`, more: rows.length === limit });
+  }
   if (query.q !== undefined && query.q.trim() !== '') {
     const typed = normalizeText(query.q);
     if (typed === '') throw badRequest(['q']);

@@ -1,16 +1,16 @@
 /** Every coffee in any state, searched by any part of its name. */
 import { AdminApiError, type CoffeeStatus } from '@coffee-db/data';
-import { Button, Empty, Notice, PageHeader, Select, StatusBadge, TextField } from '@coffee-db/ui';
+import { Button, Empty, Notice, PageHeader, Select, TextField } from '@coffee-db/ui';
 import { useMemo, useState } from 'react';
 import { useAction } from '../action.ts';
 import { download, exportCatalog } from '../export.ts';
-import { date } from '../format.ts';
+import { CoffeeRows, STATUSES } from '../coffee-rows.tsx';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
-import { go, href } from '../router.ts';
-import { publishedThumbs, Thumb } from '../thumb.tsx';
-import { Loading, ROW_LINK } from '../ui.tsx';
+import { go } from '../router.ts';
+import { publishedThumbs } from '../thumb.tsx';
+import { Loading } from '../ui.tsx';
 
 const COFFEE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -54,8 +54,6 @@ function OpenCoffee() {
     </form>
   );
 }
-
-const STATUSES: CoffeeStatus[] = ['approved', 'pending', 'rejected', 'deleted', 'merged'];
 
 /** The last search, kept for the session so it is still there after opening a coffee and coming back. */
 const SAVED = 'catalog.search';
@@ -157,23 +155,7 @@ export function Catalog() {
       ) : list.items.length === 0 ? (
         <Empty>No coffees found.</Empty>
       ) : (
-        <ul className="flex flex-col divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white text-sm shadow-xs">
-          {list.items.map((coffee) => (
-            <li key={coffee.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50">
-              <a href={href('coffee', coffee.id)} tabIndex={-1} aria-hidden="true">
-                <Thumb client={client} thumbs={thumbs} id={coffee.id} version={coffee.updatedAt} present={coffee.hasFrontPhoto} />
-              </a>
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-                <a className={`${ROW_LINK} break-all`} href={href('coffee', coffee.id)}>
-                  {coffee.name}
-                </a>
-                {coffee.roasterName === null ? null : <span className="text-stone-600">{coffee.roasterName}</span>}
-                <StatusBadge status={coffee.status} />
-                <span className="ml-auto text-xs text-stone-500">Changed {date(coffee.updatedAt)}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <CoffeeRows client={client} thumbs={thumbs} items={list.items} />
       )}
       {list.more ? (
         <Button className="self-start" disabled={list.busy} onClick={list.loadMore}>

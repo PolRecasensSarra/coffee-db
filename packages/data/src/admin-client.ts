@@ -127,8 +127,8 @@ export function createAdminClient(options: AdminClientOptions) {
     endSession: () => call<{ ok: true }>('DELETE', '/v1/admin/session'),
     // Coffees
     queue: (query: PageQuery = {}) => call<QueuePage>('GET', '/v1/admin/queue', { query: page(query) }),
-    searchCoffees: (query: PageQuery & { status: CoffeeStatus; q?: string }) =>
-      call<Page<CoffeeListItem>>('GET', '/v1/admin/coffees', { query: { status: query.status, q: query.q, ...page(query) } }),
+    searchCoffees: (query: PageQuery & { status: CoffeeStatus; q?: string; roaster?: string }) =>
+      call<Page<CoffeeListItem>>('GET', '/v1/admin/coffees', { query: { status: query.status, q: query.q, roaster: query.roaster, ...page(query) } }),
     getCoffee: (id: string) => call<CoffeeDetail>('GET', coffee(id)),
     createCoffee: (body: CoffeeSubmissionInput) => call<Saved>('POST', '/v1/admin/coffees', { json: body }),
     updateCoffee: (id: string, body: CoffeeSubmissionInput, updatedAt: number) =>

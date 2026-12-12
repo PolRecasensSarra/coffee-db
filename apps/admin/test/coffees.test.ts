@@ -135,6 +135,22 @@ describe('GET /v1/admin/coffees', () => {
     expect((await h.call('GET', '/v1/admin/coffees?status=deleted&q=pagetest&cursor=1:nobar')).status).toBe(400);
   });
 
+  it("lists one roaster's coffees in a state A to Z, paged, and no other roaster's", async () => {
+    const roaster = await roasterFixture({ name: 'Ownlist Roasters' });
+    const other = await roasterFixture({ name: 'Someone Else' });
+    const b = await coffeeFixture({ roaster, name: 'ownlist bravo', status: 'rejected' });
+    const a = await coffeeFixture({ roaster, name: 'ownlist alfa', status: 'rejected' });
+    await coffeeFixture({ roaster, name: 'ownlist charlie', status: 'deleted' });
+    await coffeeFixture({ roaster: other, name: 'ownlist delta', status: 'rejected' });
+    const url = `/v1/admin/coffees?status=rejected&limit=1&roaster=${roaster}`;
+    const page1 = await json<{ items: { id: string }[]; cursor: string; more: boolean }>(await h.call('GET', url), 200);
+    expect(page1.items.map((item) => item.id)).toEqual([a.id]);
+    expect(page1.more).toBe(true);
+    const page2 = await json<{ items: { id: string }[]; more: boolean }>(await h.call('GET', `${url}&cursor=${encodeURIComponent(page1.cursor)}`), 200);
+    expect(page2.items.map((item) => item.id)).toEqual([b.id]);
+    expect((await h.call('GET', '/v1/admin/coffees?status=rejected&roaster=nope')).status).toBe(400);
+  });
+
   it('lists a state newest change first, paged', async () => {
     const first = await coffeeFixture({ status: 'deleted' });
     const second = await coffeeFixture({ status: 'deleted' });

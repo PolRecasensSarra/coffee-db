@@ -207,6 +207,27 @@ describe('roasters', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
+  it("lists the roaster's coffees A to Z in a state, without repeating the roaster, and loads more", async () => {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue(roaster);
+    const kenya = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false };
+    client.searchCoffees
+      .mockResolvedValueOnce({ items: [kenya], cursor: 'k1', more: true })
+      .mockResolvedValueOnce({ items: [{ ...kenya, id: B, name: 'Peru' }], cursor: null, more: false })
+      .mockResolvedValueOnce({ items: [], cursor: null, more: false });
+    open(`#/roasters/${A}`, client);
+    expect((await screen.findByRole('link', { name: 'Kenya' })).getAttribute('href')).toBe(`#/coffee/${A}`);
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', roaster: A });
+    expect(screen.queryByText('Nomad', { selector: 'span' })).toBeNull();
+    await click('Load more');
+    await screen.findByRole('link', { name: 'Peru' });
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', roaster: A, cursor: 'k1' });
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('State'), 'pending');
+    await screen.findByText('No pending coffees.');
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'pending', roaster: A });
+  });
+
   it('edits with If-Match and reloads on a conflict', async () => {
     const client = fakeClient();
     client.getRoaster.mockResolvedValue(roaster);
