@@ -6,6 +6,11 @@
  * Lists of ids go in as one JSON parameter (json_each), so approving 50
  * coffees is still one statement per step.
  */
+/** A row of the Catalog list: the coffee, its roaster's name and whether it has a front photo. */
+const LIST_COLUMNS =
+  'c.id, c.name, c.status, c.updated_at, c.name_key, c.has_front_photo, r.name AS roaster_name ' +
+  'FROM coffees c LEFT JOIN roasters r ON r.id = c.roaster_id';
+
 export const ADMIN_QUERIES = {
   /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
   pendingPage:
@@ -67,19 +72,19 @@ export const ADMIN_QUERIES = {
    * paged by (name_key, id). Params: status, text, after key, after id, limit.
    */
   coffeesByNameText:
-    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE status = ? AND instr(name_key, ?) > 0 ' +
-    'AND (name_key, id) > (?, ?) ORDER BY name_key, id LIMIT ?',
+    `SELECT ${LIST_COLUMNS} WHERE c.status = ? AND instr(c.name_key, ?) > 0 ` +
+    'AND (c.name_key, c.id) > (?, ?) ORDER BY c.name_key, c.id LIMIT ?',
   /**
    * Search inside one roaster (block 22: "Nomad Ethiopia"), text anywhere in the
    * name ('' = all of them), paged by (name_key, id).
    * Params: roaster id, status, text, after key, after id, limit.
    */
   coffeesOfRoasterByNameText:
-    'SELECT id, name, status, updated_at, name_key FROM coffees WHERE roaster_id = ? AND status = ? AND instr(name_key, ?) > 0 ' +
-    'AND (name_key, id) > (?, ?) ORDER BY name_key, id LIMIT ?',
+    `SELECT ${LIST_COLUMNS} WHERE c.roaster_id = ? AND c.status = ? AND instr(c.name_key, ?) > 0 ` +
+    'AND (c.name_key, c.id) > (?, ?) ORDER BY c.name_key, c.id LIMIT ?',
   /** By state, newest change first, paged by (updated_at, id). Params: status, before updated_at, before id, limit. */
   coffeesByStatus:
-    'SELECT id, name, status, updated_at FROM coffees WHERE status = ? AND (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?',
+    `SELECT ${LIST_COLUMNS} WHERE c.status = ? AND (c.updated_at, c.id) < (?, ?) ORDER BY c.updated_at DESC, c.id DESC LIMIT ?`,
 } as const;
 
 export const ADMIN_WRITES = {

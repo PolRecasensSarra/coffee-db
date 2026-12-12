@@ -1,7 +1,7 @@
 /** Every coffee in any state, searched by any part of its name. */
 import { AdminApiError, type CoffeeStatus } from '@coffee-db/data';
 import { Button, Empty, Notice, PageHeader, Select, StatusBadge, TextField } from '@coffee-db/ui';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useAction } from '../action.ts';
 import { download, exportCatalog } from '../export.ts';
 import { date } from '../format.ts';
@@ -9,6 +9,7 @@ import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
+import { publishedThumbs, Thumb } from '../thumb.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
 
 const COFFEE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -56,11 +57,34 @@ function OpenCoffee() {
 
 const STATUSES: CoffeeStatus[] = ['approved', 'pending', 'rejected', 'deleted', 'merged'];
 
+/** The last search, kept for the session so it is still there after opening a coffee and coming back. */
+const SAVED = 'catalog.search';
+
+function savedSearch(): { q: string; status: CoffeeStatus } {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SAVED) ?? 'null') as { q?: unknown; status?: unknown } | null;
+    if (saved !== null && typeof saved.q === 'string' && STATUSES.includes(saved.status as CoffeeStatus)) return { q: saved.q, status: saved.status as CoffeeStatus };
+  } catch {
+    // A broken or blocked storage: start empty.
+  }
+  return { q: '', status: 'approved' };
+}
+
+function saveSearch(search: { q: string; status: CoffeeStatus }): void {
+  try {
+    sessionStorage.setItem(SAVED, JSON.stringify(search));
+  } catch {
+    // Not kept, but the search still runs.
+  }
+}
+
 export function Catalog() {
   const { client } = usePanel();
-  const [text, setText] = useState('');
-  const [status, setStatus] = useState<CoffeeStatus>('approved');
-  const [search, setSearch] = useState<{ q: string; status: CoffeeStatus; round: number }>({ q: '', status: 'approved', round: 0 });
+  const [initial] = useState(savedSearch);
+  const [text, setText] = useState(initial.q);
+  const [status, setStatus] = useState<CoffeeStatus>(initial.status);
+  const [search, setSearch] = useState<{ q: string; status: CoffeeStatus; round: number }>({ ...initial, round: 0 });
+  const thumbs = useMemo(() => publishedThumbs(client), [client]);
   const exporting = useAction();
   const [progress, setProgress] = useState<string>();
   const exportAll = () =>
@@ -105,7 +129,9 @@ export function Catalog() {
         className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
         onSubmit={(event) => {
           event.preventDefault();
-          setSearch({ q: text.trim(), status, round: search.round + 1 });
+          const next = { q: text.trim(), status };
+          saveSearch(next);
+          setSearch({ ...next, round: search.round + 1 });
         }}
       >
         <div className="min-w-56 flex-1">
@@ -133,12 +159,18 @@ export function Catalog() {
       ) : (
         <ul className="flex flex-col divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white text-sm shadow-xs">
           {list.items.map((coffee) => (
-            <li key={coffee.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-stone-50">
-              <a className={`${ROW_LINK} break-all`} href={href('coffee', coffee.id)}>
-                {coffee.name}
+            <li key={coffee.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-stone-50">
+              <a href={href('coffee', coffee.id)} tabIndex={-1} aria-hidden="true">
+                <Thumb client={client} thumbs={thumbs} id={coffee.id} version={coffee.updatedAt} present={coffee.hasFrontPhoto} />
               </a>
-              <StatusBadge status={coffee.status} />
-              <span className="ml-auto text-xs text-stone-500">Changed {date(coffee.updatedAt)}</span>
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <a className={`${ROW_LINK} break-all`} href={href('coffee', coffee.id)}>
+                  {coffee.name}
+                </a>
+                {coffee.roasterName === null ? null : <span className="text-stone-600">{coffee.roasterName}</span>}
+                <StatusBadge status={coffee.status} />
+                <span className="ml-auto text-xs text-stone-500">Changed {date(coffee.updatedAt)}</span>
+              </div>
             </li>
           ))}
         </ul>
