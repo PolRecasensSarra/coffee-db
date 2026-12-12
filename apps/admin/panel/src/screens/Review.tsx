@@ -247,7 +247,7 @@ export function Review({ id }: { id: string }) {
           </Button>
         ) : null}
         {status === 'pending' || status === 'approved' || status === 'rejected' ? (
-          <Button variant="ghost" className="ml-auto text-red-700 hover:bg-red-50 hover:text-red-800" disabled={busy} onClick={() => setDialog('delete')}>
+          <Button variant="ghost" className="ml-auto text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:text-red-400" disabled={busy} onClick={() => setDialog('delete')}>
             <Icon name="trash" />
             Delete
           </Button>
@@ -335,7 +335,7 @@ export function Review({ id }: { id: string }) {
                         {found.dismissed ? <span>the author said it is another one</span> : null}
                       </span>
                     </div>
-                    <Button disabled={busy} aria-pressed={other?.coffee.id === found.id} className="aria-pressed:border-brand-700 aria-pressed:bg-brand-100 aria-pressed:text-brand-800" onClick={() => compare(found.id)}>
+                    <Button disabled={busy} aria-pressed={other?.coffee.id === found.id} className="aria-pressed:border-brand-700 aria-pressed:bg-brand-100 aria-pressed:text-brand-800 dark:aria-pressed:text-brand-400" onClick={() => compare(found.id)}>
                       Compare
                     </Button>
                   </li>

@@ -5,11 +5,11 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'success' | 'dangerOutline' | 'ghost';
 
 const BUTTON: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-700 text-white border-brand-700 hover:bg-brand-800 shadow-xs',
+  primary: 'bg-brand-700 text-on-fill border-brand-700 hover:bg-brand-800 shadow-xs dark:bg-brand-600 dark:border-brand-600 dark:hover:bg-brand-500',
   secondary: 'bg-white text-stone-900 border-stone-300 hover:bg-stone-50 hover:border-stone-400 shadow-xs',
-  danger: 'bg-red-700 text-white border-red-700 hover:bg-red-800 shadow-xs',
-  success: 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800 shadow-xs',
-  dangerOutline: 'bg-white text-red-700 border-red-300 hover:bg-red-50 hover:border-red-400 shadow-xs',
+  danger: 'bg-red-700 text-on-fill border-red-700 hover:bg-red-800 shadow-xs',
+  success: 'bg-emerald-700 text-on-fill border-emerald-700 hover:bg-emerald-800 shadow-xs',
+  dangerOutline: 'bg-white text-red-700 border-red-300 hover:bg-red-50 hover:border-red-400 shadow-xs dark:text-red-400',
   ghost: 'bg-transparent text-stone-700 border-transparent hover:bg-stone-100',
 };
 
@@ -39,7 +39,7 @@ function Field({ id, label, error, children }: FieldProps & { id: string; childr
       </label>
       {children}
       {error === undefined ? null : (
-        <span id={`${id}-error`} className="text-xs font-medium text-red-700">
+        <span id={`${id}-error`} className="text-xs font-medium text-red-700 dark:text-red-400">
           {error}
         </span>
       )}
@@ -113,12 +113,12 @@ export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'orange' | '
 
 const TONE: Record<Tone, string> = {
   neutral: 'bg-stone-100 text-stone-700 ring-stone-300',
-  green: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-  amber: 'bg-amber-50 text-amber-800 ring-amber-200',
-  red: 'bg-red-50 text-red-800 ring-red-200',
-  blue: 'bg-blue-50 text-blue-800 ring-blue-200',
-  orange: 'bg-orange-50 text-orange-800 ring-orange-200',
-  brand: 'bg-brand-700 text-white ring-brand-700',
+  green: 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:text-emerald-400',
+  amber: 'bg-amber-50 text-amber-800 ring-amber-200 dark:text-amber-400',
+  red: 'bg-red-50 text-red-800 ring-red-200 dark:text-red-400',
+  blue: 'bg-blue-50 text-blue-800 ring-blue-200 dark:text-blue-400',
+  orange: 'bg-orange-50 text-orange-800 ring-orange-200 dark:text-orange-400',
+  brand: 'bg-brand-700 text-on-fill ring-brand-700 dark:bg-brand-600 dark:ring-brand-600',
 };
 
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
@@ -129,9 +129,9 @@ export type NoticeKind = 'info' | 'error' | 'warning' | 'success';
 
 const NOTICE: Record<NoticeKind, { colour: string; icon: string }> = {
   info: { colour: 'border-stone-200 bg-white text-stone-800', icon: 'M12 16v-4M12 8h.01' },
-  error: { colour: 'border-red-200 bg-red-50 text-red-900', icon: 'M15 9l-6 6M9 9l6 6' },
-  warning: { colour: 'border-amber-200 bg-amber-50 text-amber-900', icon: 'M12 8v4M12 16h.01' },
-  success: { colour: 'border-emerald-200 bg-emerald-50 text-emerald-900', icon: 'M8 12l3 3 5-6' },
+  error: { colour: 'border-red-200 bg-red-50 text-red-900 dark:text-red-400', icon: 'M15 9l-6 6M9 9l6 6' },
+  warning: { colour: 'border-amber-200 bg-amber-50 text-amber-900 dark:text-amber-400', icon: 'M12 8v4M12 16h.01' },
+  success: { colour: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:text-emerald-400', icon: 'M8 12l3 3 5-6' },
 };
 
 /** A message in the page. Errors are alerts; the rest are polite status messages. */

@@ -9,7 +9,7 @@ export const TABLE =
   'w-full border-separate border-spacing-0 text-left text-sm [&_tbody_td]:border-b [&_tbody_td]:border-stone-100 [&_tbody_td]:px-4 [&_tbody_td]:py-3 [&_tbody_th]:border-b [&_tbody_th]:border-stone-100 [&_tbody_th]:px-4 [&_tbody_th]:py-2 [&_tbody_tr:hover]:bg-stone-50 [&_tbody_tr:last-child>*]:border-b-0 [&_thead_th]:border-b [&_thead_th]:border-stone-200 [&_thead_th]:bg-stone-50 [&_thead_th]:px-4 [&_thead_th]:py-2.5 [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:whitespace-nowrap [&_thead_th]:text-stone-600';
 
 /** A link to a coffee, roaster or user inside a list. */
-export const ROW_LINK = 'font-medium text-stone-900 no-underline hover:text-brand-700 hover:underline';
+export const ROW_LINK = 'font-medium text-stone-900 no-underline hover:text-brand-700 hover:underline dark:hover:text-brand-400';
 
 /**
  * A file input dressed as a button. The input stays in the label (only

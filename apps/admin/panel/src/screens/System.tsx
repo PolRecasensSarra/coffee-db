@@ -125,8 +125,8 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
             </Button>
           </Section>
           <section className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/60 p-5">
-            <h3 className="text-base font-semibold text-red-900">Emergency stop</h3>
-            <p className="text-sm text-red-900/80">Lockdown stops every write from users at once.</p>
+            <h3 className="text-base font-semibold text-red-900 dark:text-red-400">Emergency stop</h3>
+            <p className="text-sm text-red-900/80 dark:text-red-400/80">Lockdown stops every write from users at once.</p>
             <Button variant="danger" className="self-start" disabled={busy} onClick={() => setConfirming('lockdown')}>
               {locked === true ? 'Turn lockdown off' : 'Turn lockdown on'}
             </Button>

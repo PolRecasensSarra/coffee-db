@@ -3,6 +3,8 @@
  * (Tailwind's stone), an espresso brand colour and the system font, so
  * nothing loads from a CDN (strict CSP). Import it after `tailwindcss`.
  */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 @theme {
   --font-sans: ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --color-brand-50: #faf6f2;
@@ -13,6 +15,50 @@
   --color-brand-700: #6b3f24;
   --color-brand-800: #4a2a17;
   --color-brand-900: #331c0f;
+  --color-brand-400: #d0a27c; /* brand text in dark (links, active menu) */
+  --color-brand-500: #9a6440; /* primary button hover in dark */
+  --color-on-fill: #ffffff; /* text on coloured buttons and bars, same in both modes */
+}
+
+/* Dark mode: same colour names, other values. Light does not change. */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-white: #1b1917; /* cards, menu, fields */
+  --color-stone-50: #121110; /* page background */
+  --color-stone-100: #262320;
+  --color-stone-200: #35312d; /* borders */
+  --color-stone-300: #48433e; /* field borders */
+  --color-stone-400: #7a726a; /* placeholder */
+  --color-stone-500: #9c948b;
+  --color-stone-600: #b3aaa1;
+  --color-stone-700: #cdc5bd;
+  --color-stone-800: #e0d9d2;
+  --color-stone-900: #f2eee9; /* main text */
+  --color-stone-950: #faf8f5;
+  --color-brand-50: #241b15;
+  --color-brand-100: #3a2a1f; /* active menu item */
+  --color-brand-200: #5a3e2a;
+  --color-brand-300: #7d5739;
+  --color-red-50: #2c1515;
+  --color-red-100: #3d1a1a;
+  --color-red-200: #5c2323;
+  --color-red-300: #7a2c2c;
+  --color-emerald-50: #0f2a20;
+  --color-emerald-100: #123628;
+  --color-emerald-200: #1d4d3a;
+  --color-emerald-300: #276b50;
+  --color-amber-50: #2d2310;
+  --color-amber-100: #3d2f12;
+  --color-amber-200: #5a4416;
+  --color-amber-300: #7a5c1c;
+  --color-blue-50: #14213a;
+  --color-blue-100: #182a4a;
+  --color-blue-200: #22406b;
+  --color-blue-300: #2d558c;
+  --color-orange-50: #2e1c10;
+  --color-orange-100: #402613;
+  --color-orange-200: #5e3718;
+  --color-orange-300: #7e4a1f;
 }
 
 @layer base {
@@ -23,7 +69,7 @@
     @apply bg-stone-50 text-stone-900;
   }
   a {
-    @apply text-brand-700 decoration-brand-300 underline-offset-2 hover:text-brand-800;
+    @apply text-brand-700 decoration-brand-300 underline-offset-2 hover:text-brand-800 dark:text-brand-400 dark:hover:text-stone-900;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand-600;
