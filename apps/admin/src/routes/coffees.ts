@@ -137,6 +137,12 @@ function nameCursor(raw: string | undefined): [string, string] {
   return [raw.slice(0, cut), raw.slice(cut + 1)];
 }
 
+/** The number a count query gives (only asked for on the first page of a list). */
+async function countOf(db: { all: <T>(query: Query) => Promise<T[]> }, sql: string, params: readonly (string | number)[]): Promise<number> {
+  const rows = await db.all<{ n: number }>({ sql, params });
+  return Number(rows[0]?.n ?? 0);
+}
+
 /**
  * GET /v1/admin/coffees?status=&q=&roaster=&cursor=: any state, by text anywhere
  * in the name (and roaster), every coffee of one roaster A to Z, or newest change first.
@@ -153,7 +159,8 @@ export async function listCoffees(c: AdminCtx) {
       params: [query.roaster, query.status, text, after[0], after[1], limit],
     });
     const last = rows.at(-1);
-    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.name_key}|${last.id}`, more: rows.length === limit });
+    const total = after[1] === '' ? await countOf(db, ADMIN_QUERIES.countOfRoasterByNameText, [query.roaster, query.status, text]) : undefined;
+    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.name_key}|${last.id}`, more: rows.length === limit, ...(total === undefined ? {} : { total }) });
   }
   if (query.q !== undefined && query.q.trim() !== '') {
     const typed = normalizeText(query.q);
@@ -178,6 +185,7 @@ export async function listCoffees(c: AdminCtx) {
         params: [query.status, text, after[0], after[1], limit],
       });
     /** Block 22: what was found before is found the same way; the other ways only run when it finds nothing. */
+    let inRoaster: { roaster: string; text: string } | undefined;
     const stages: (() => Promise<({ id: string; name_key: string } & Record<string, unknown>)[]>)[] = [
       () => byName(typed),
       () => (own === '' || own === typed ? Promise.resolve([]) : byName(own)),
@@ -192,6 +200,7 @@ export async function listCoffees(c: AdminCtx) {
           return roaster === undefined ? [] : [{ roaster: roaster.id, text: searchKey(c.rest) }];
         })[0];
         if (hit === undefined) return [];
+        inRoaster = hit;
         return db.all<{ id: string; name_key: string } & Record<string, unknown>>({
           sql: ADMIN_QUERIES.coffeesOfRoasterByNameText,
           params: [hit.roaster, query.status, hit.text, after[0], after[1], limit],
@@ -209,7 +218,14 @@ export async function listCoffees(c: AdminCtx) {
     } else rows = await (stages[mode] as () => Promise<typeof rows>)();
     const last = rows.at(-1);
     const tag = used === 0 ? '' : `${String(used)}:`;
-    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${tag}${last.name_key}|${last.id}`, more: rows.length === limit });
+    let total: number | undefined;
+    if (after[1] === '') {
+      if (used === 0) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, typed]);
+      else if (used === 1) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, own]);
+      else if (inRoaster !== undefined) total = await countOf(db, ADMIN_QUERIES.countOfRoasterByNameText, [inRoaster.roaster, query.status, inRoaster.text]);
+      else total = 0;
+    }
+    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${tag}${last.name_key}|${last.id}`, more: rows.length === limit, ...(total === undefined ? {} : { total }) });
   }
   let before: [number, string] = [Number.MAX_SAFE_INTEGER, ''];
   if (query.cursor !== undefined && query.cursor !== '') {
@@ -222,7 +238,8 @@ export async function listCoffees(c: AdminCtx) {
     params: [query.status, before[0], before[1], limit],
   });
   const last = rows.at(-1);
-  return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.updated_at}_${last.id}`, more: rows.length === limit });
+  const total = query.cursor === undefined || query.cursor === '' ? await countOf(db, ADMIN_QUERIES.countByStatus, [query.status]) : undefined;
+  return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.updated_at}_${last.id}`, more: rows.length === limit, ...(total === undefined ? {} : { total }) });
 }
 
 /** GET /v1/admin/barcodes/{code}: which coffee holds this code (block 22). */

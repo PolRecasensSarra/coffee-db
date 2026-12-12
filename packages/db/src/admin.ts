@@ -82,6 +82,10 @@ export const ADMIN_QUERIES = {
   coffeesOfRoasterByNameText:
     `SELECT ${LIST_COLUMNS} WHERE c.roaster_id = ? AND c.status = ? AND instr(c.name_key, ?) > 0 ` +
     'AND (c.name_key, c.id) > (?, ?) ORDER BY c.name_key, c.id LIMIT ?',
+  /** How many coffees a search finds (the three queries after this one, without paging). */
+  countByStatus: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.status = ? LIMIT 1',
+  countByNameText: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.status = ? AND instr(c.name_key, ?) > 0 LIMIT 1',
+  countOfRoasterByNameText: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.roaster_id = ? AND c.status = ? AND instr(c.name_key, ?) > 0 LIMIT 1',
   /** By state, newest change first, paged by (updated_at, id). Params: status, before updated_at, before id, limit. */
   coffeesByStatus:
     `SELECT ${LIST_COLUMNS} WHERE c.status = ? AND (c.updated_at, c.id) < (?, ?) ORDER BY c.updated_at DESC, c.id DESC LIMIT ?`,

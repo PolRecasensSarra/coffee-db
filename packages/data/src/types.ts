@@ -13,6 +13,8 @@ export interface Page<T> {
   items: T[];
   cursor: string | null;
   more: boolean;
+  /** Only some lists (the coffee search) say how many there are in all, on their first page. */
+  total?: number;
 }
 
 export interface PossibleDuplicate {

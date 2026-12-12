@@ -16,7 +16,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '
     setFailed(undefined);
     load(page.cursor)
       .then(
-        (next) => first.set({ ...next, items: [...page.items, ...next.items] }),
+        (next) => first.set({ ...next, items: [...page.items, ...next.items], ...(page.total === undefined ? {} : { total: page.total }) }),
         (error: unknown) => setFailed(handle(error)),
       )
       .finally(() => setBusy(false));
@@ -25,6 +25,8 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '
   return {
     items: page?.items,
     more: page?.more === true,
+    /** How many there are in all, when the API says (first page of the coffee search). */
+    total: page?.total,
     busy,
     error: failed ?? first.error,
     loadMore,

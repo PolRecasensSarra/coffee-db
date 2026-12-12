@@ -23,12 +23,15 @@ describe('budgets (10,000 coffees)', () => {
   // coffees of that state. Fine for the admin (a few searches a day).
   it('search by text in the name reads the coffees of that state once', async () => {
     expect((await h.call('GET', '/v1/admin/coffees?status=approved&q=coffee%2099')).status).toBe(200);
-    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(10_100);
+    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(20_100); // the search, plus one pass to count what it finds (first page only)
   });
 
   // Each row also reads its roaster, for the name shown next to the coffee.
-  it('a state list reads about a page', async () => {
+  // The first page also counts the coffees of that state (one pass), so the panel can show the total.
+  it('a state list reads about a page, plus one pass to count', async () => {
     expect((await h.call('GET', '/v1/admin/coffees?status=approved')).status).toBe(200);
+    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(10_200);
+    expect((await h.call('GET', '/v1/admin/coffees?status=approved&cursor=9999999999999_00000000-0000-7000-8000-000000000000')).status).toBe(200);
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(160);
   });
 
