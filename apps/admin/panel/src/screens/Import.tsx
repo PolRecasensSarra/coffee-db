@@ -6,7 +6,7 @@
 import { catalog, enumLabel, isCatalogBarcode, type CoffeeSubmission, type EnumName } from '@coffee-db/core-ts';
 import { AdminApiError, type ImportCheck, type ImportItem } from '@coffee-db/data';
 import { Badge, Button, ConfirmDialog, Notice, PageHeader, Section } from '@coffee-db/ui';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackupError, MAX_COFFEES, MAX_FILE_BYTES, parseBackup, type BackupPhoto, type BackupRow } from '../import/parse.ts';
 import { photoBlob, toWebp } from '../import/webp.ts';
 import { describeError } from '../messages.ts';
@@ -40,12 +40,24 @@ function readFile(file: File): Promise<string> {
 
 /** Already in the catalog, imported before, or repeated in the file. */
 const isThere = (row: Row) => row.repeats !== undefined || row.check?.state === 'exists' || row.check?.state === 'imported';
-/** What "Select all" ticks: everything that can be uploaded and is not there yet. */
-const uploadable = (row: Row) => row.submission !== undefined && !isThere(row);
-/** Ticked by default: never what may come from Open Food Facts. */
-const suggested = (row: Row) => uploadable(row) && !row.mayBeOff;
+/**
+ * In the catalog already (not just repeated in the file): its data is never
+ * sent again and stays as it is; only its photo can be added.
+ */
+const inCatalog = (row: Row) => row.repeats === undefined && row.check?.coffee !== undefined && (row.check.state === 'exists' || row.check.state === 'imported');
+/** Can be ticked: it has data and is not a repeat of another row of the file. */
+const uploadable = (row: Row) => row.submission !== undefined && row.repeats === undefined;
+const canPhoto = (row: Row) => uploadable(row) && row.photo !== undefined;
+/** Ticked by default: never what may come from Open Food Facts, nor what is there already. */
+const suggested = (row: Row) => uploadable(row) && !isThere(row) && !row.mayBeOff;
 
-const tick = (row: Row, value: boolean): Row => ({ ...row, upload: value, withPhoto: value && row.photo !== undefined });
+const tick = (row: Row, value: boolean): Row => ({ ...row, upload: value && uploadable(row), withPhoto: value && canPhoto(row) });
+/** A new coffee's photo needs the coffee: ticking its photo ticks it, unticking it unticks its photo. */
+const tickUpload = (row: Row, value: boolean): Row => ({ ...row, upload: value && uploadable(row), withPhoto: inCatalog(row) ? row.withPhoto : row.withPhoto && value });
+const tickPhoto = (row: Row, value: boolean): Row => ({ ...row, withPhoto: value && canPhoto(row), upload: inCatalog(row) ? row.upload : row.upload || (value && canPhoto(row)) });
+/** What is sent for a row: a new coffee's data, and the photo. */
+const sendsData = (row: Row) => row.upload && !inCatalog(row);
+const sends = (row: Row) => sendsData(row) || row.withPhoto;
 
 /** Errors after which every next request would fail the same way. */
 const stopsAll = (error: unknown) => error instanceof AdminApiError && [0, 401, 403, 429, 500, 503].includes(error.status);
@@ -119,6 +131,14 @@ export function Import() {
     return undefined;
   };
 
+  /** The photo of a coffee already in the catalog, unless it has one: its data stays as it is. */
+  const addPhoto = async (id: string, photo: BackupPhoto): Promise<Outcome> => {
+    const { coffee } = await client.getCoffee(id);
+    if (coffee.hasFrontPhoto) return { done: true, text: '✔ already has a photo, kept' };
+    const skipped = await sendPhoto(id, photo, coffee.updatedAt);
+    return skipped === undefined ? { done: true, text: '✔ photo added' } : { done: false, text: skipped };
+  };
+
   const upload = async (queue: Row[]) => {
     setConfirming(false);
     setMessage(undefined);
@@ -131,6 +151,14 @@ export function Import() {
       if (stop.current) break;
       let what: string | undefined;
       try {
+        const there = inCatalog(row) ? row.check?.coffee : undefined;
+        if (there !== undefined) {
+          // Only sent with its photo ticked.
+          record(row.key, await addPhoto(there.id, row.photo!));
+          done += 1;
+          setProgress({ done, total: queue.length });
+          continue;
+        }
         // Only rows with a submission can be ticked.
         const saved = await client.importCoffee(row.submission!);
         what = saved.already === true ? '✔ already imported' : '✔ created';
@@ -157,9 +185,14 @@ export function Import() {
     );
   };
 
-  const change = (key: string, patch: Partial<Row>) => setRows((now) => now?.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-  const selected = rows?.filter((row) => row.upload) ?? [];
-  const pending = selected.filter((row) => outcomes.get(row.key)?.done !== true);
+  const change = (key: string, update: (row: Row) => Row) => setRows((now) => now?.map((row) => (row.key === key ? update(row) : row)));
+  const all = (update: (row: Row) => Row) => setRows((now) => now?.map(update));
+  const pending = (rows ?? []).filter((row) => sends(row) && outcomes.get(row.key)?.done !== true);
+  const coffees = (rows ?? []).filter(sendsData).length;
+  const photos = (rows ?? []).filter((row) => row.withPhoto).length;
+  const pendingCoffees = pending.filter(sendsData).length;
+  const pendingPhotos = pending.filter((row) => row.withPhoto).length;
+  const pendingThere = pending.filter(inCatalog).length;
   const busy = progress !== undefined;
 
   return (
@@ -178,21 +211,23 @@ export function Import() {
       {rows === undefined ? null : (
         <>
           <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur">
-            <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, uploadable(row))))}>
+            <Button disabled={busy} onClick={() => all((row) => tick(row, true))}>
               Select all
             </Button>
-            <Button disabled={busy} onClick={() => setRows(rows.map((row) => tick(row, false)))}>
+            <Button disabled={busy} onClick={() => all((row) => tick(row, false))}>
               Select none
             </Button>
             <span className="text-sm font-medium text-stone-700">
-              {selected.length} selected, {selected.filter((row) => row.withPhoto).length} with photo
+              To upload: {coffees} new {coffees === 1 ? 'coffee' : 'coffees'}, {photos} {photos === 1 ? 'photo' : 'photos'}
             </span>
             <Button variant="primary" className="ml-auto" disabled={busy || pending.length === 0} onClick={() => setConfirming(true)}>
               <Icon name="upload" />
               Upload selected
             </Button>
           </div>
-          <p className="text-xs text-stone-600">“Select all” also ticks rows with ⚠: check them. It leaves out repeated ones and those already in the catalog.</p>
+          <p className="text-xs text-stone-600">
+            Coffees already in the catalog keep their data: for them only the photo is uploaded, and only if they have none. A new coffee’s photo goes with the coffee. “Select all” also ticks rows with ⚠: check them. Repeated rows are left out.
+          </p>
           {progress === undefined ? null : (
             <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm shadow-xs">
               <progress aria-label="Upload progress" value={progress.done} max={progress.total} className="h-2 flex-1 accent-brand-700" />
@@ -218,8 +253,12 @@ export function Import() {
           <table className={`${TABLE} min-w-[56rem] [&_td]:align-top`}>
             <thead>
               <tr>
-                <th>Upload</th>
-                <th>Photo</th>
+                <th>
+                  <HeaderBox label="Upload" rows={rows.filter(uploadable)} on={(row) => row.upload} disabled={busy} onChange={(value) => all((row) => tickUpload(row, value))} />
+                </th>
+                <th>
+                  <HeaderBox label="Photo" rows={rows.filter(canPhoto)} on={(row) => row.withPhoto} disabled={busy} onChange={(value) => all((row) => tickPhoto(row, value))} />
+                </th>
                 <th>Picture</th>
                 <th>Name</th>
                 <th>Roaster</th>
@@ -229,14 +268,14 @@ export function Import() {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.key} className={row.upload ? 'bg-brand-50' : undefined}>
+                <tr key={row.key} className={sends(row) ? 'bg-brand-50' : undefined}>
                   <td>
                     <input
                       type="checkbox"
                       aria-label={`Upload ${row.name}`}
                       checked={row.upload}
-                      disabled={busy || row.submission === undefined}
-                      onChange={(event) => change(row.key, { upload: event.target.checked })}
+                      disabled={busy || !uploadable(row)}
+                      onChange={(event) => change(row.key, (now) => tickUpload(now, event.target.checked))}
                     />
                   </td>
                   <td>
@@ -244,8 +283,8 @@ export function Import() {
                       type="checkbox"
                       aria-label={`Photo of ${row.name}`}
                       checked={row.withPhoto}
-                      disabled={busy || row.submission === undefined || row.photo === undefined}
-                      onChange={(event) => change(row.key, { withPhoto: event.target.checked })}
+                      disabled={busy || !canPhoto(row)}
+                      onChange={(event) => change(row.key, (now) => tickPhoto(now, event.target.checked))}
                     />
                   </td>
                   <td>{row.photo === undefined ? '—' : <Thumbnail photo={row.photo} name={row.name} />}</td>
@@ -267,16 +306,37 @@ export function Import() {
       )}
       <ConfirmDialog
         open={confirming}
-        title={`Upload ${pending.length} coffees as approved?`}
+        title={`Upload ${pendingCoffees} new ${pendingCoffees === 1 ? 'coffee' : 'coffees'} as approved and ${pendingPhotos} ${pendingPhotos === 1 ? 'photo' : 'photos'}?`}
         confirmLabel="Upload"
         onClose={() => setConfirming(false)}
         onConfirm={() => void upload(pending)}
       >
+        {pendingThere === 0 ? null : (
+          <p className="text-sm">
+            {pendingThere} of the photos are for coffees already in the catalog: each is added only if the coffee has none. Their data is not changed.
+          </p>
+        )}
         {pending.some((row) => row.mayBeOff) ? (
           <p className="text-sm">⚠ {pending.filter((row) => row.mayBeOff).length} of them may come from Open Food Facts: upload only data and photos that are yours.</p>
         ) : null}
       </ConfirmDialog>
     </>
+  );
+}
+
+/** A column's own box: ticks or unticks it for every row; half-ticked when only some are. */
+function HeaderBox({ label, rows, on, disabled, onChange }: { label: string; rows: Row[]; on: (row: Row) => boolean; disabled: boolean; onChange: (value: boolean) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const ticked = rows.filter(on).length;
+  const every = rows.length > 0 && ticked === rows.length;
+  useLayoutEffect(() => {
+    if (ref.current !== null) ref.current.indeterminate = ticked > 0 && !every;
+  }, [ticked, every]);
+  return (
+    <label className="inline-flex items-center gap-2">
+      <input ref={ref} type="checkbox" aria-label={`${label}: all`} checked={every} disabled={disabled || rows.length === 0} onChange={() => onChange(!every)} />
+      {label}
+    </label>
   );
 }
 
