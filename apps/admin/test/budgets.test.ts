@@ -19,9 +19,11 @@ describe('budgets (10,000 coffees)', () => {
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(100);
   });
 
-  it('search by name prefix reads about a page', async () => {
+  // Text anywhere in the name can't use the name index: one pass over the
+  // coffees of that state. Fine for the admin (a few searches a day).
+  it('search by text in the name reads the coffees of that state once', async () => {
     expect((await h.call('GET', '/v1/admin/coffees?status=approved&q=coffee%2099')).status).toBe(200);
-    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(120);
+    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(10_100);
   });
 
   it('a state list reads about a page', async () => {

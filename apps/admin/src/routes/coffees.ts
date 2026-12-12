@@ -127,7 +127,7 @@ function roasterCandidates(words: readonly string[]): { key: string; rest: strin
   return out.filter((c) => c.key !== '');
 }
 
-/** GET /v1/admin/coffees?status=&q=&cursor=: any state, by name (and roaster) or newest change first. */
+/** GET /v1/admin/coffees?status=&q=&cursor=: any state, by text anywhere in the name (and roaster) or newest change first. */
 export async function listCoffees(c: AdminCtx) {
   const query = readQuery(c, listSchema);
   const limit = query.limit ?? 50;
@@ -149,10 +149,10 @@ export async function listCoffees(c: AdminCtx) {
       after = [raw.slice(0, cut), raw.slice(cut + 1)];
     }
     const own = searchKey(typed);
-    const byName = (prefix: string) =>
+    const byName = (text: string) =>
       db.all<{ id: string; name_key: string } & Record<string, unknown>>({
-        sql: ADMIN_QUERIES.coffeesByNamePrefix,
-        params: [query.status, prefix, `${prefix}￿`, after[0], after[1], limit],
+        sql: ADMIN_QUERIES.coffeesByNameText,
+        params: [query.status, text, after[0], after[1], limit],
       });
     /** Block 22: what was found before is found the same way; the other ways only run when it finds nothing. */
     const stages: (() => Promise<({ id: string; name_key: string } & Record<string, unknown>)[]>)[] = [
@@ -166,12 +166,12 @@ export async function listCoffees(c: AdminCtx) {
         });
         const hit = candidates.flatMap((c) => {
           const roaster = roasters.find((r) => r.name_key === c.key);
-          return roaster === undefined ? [] : [{ roaster: roaster.id, prefix: searchKey(c.rest) }];
+          return roaster === undefined ? [] : [{ roaster: roaster.id, text: searchKey(c.rest) }];
         })[0];
         if (hit === undefined) return [];
         return db.all<{ id: string; name_key: string } & Record<string, unknown>>({
-          sql: ADMIN_QUERIES.coffeesOfRoasterByNamePrefix,
-          params: [hit.roaster, query.status, hit.prefix, `${hit.prefix}￿`, after[0], after[1], limit],
+          sql: ADMIN_QUERIES.coffeesOfRoasterByNameText,
+          params: [hit.roaster, query.status, hit.text, after[0], after[1], limit],
         });
       },
     ];
