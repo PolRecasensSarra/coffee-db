@@ -1,7 +1,8 @@
 /** Every coffee in any state, searched by any part of its name. */
 import { AdminApiError, type CoffeeStatus } from '@coffee-db/data';
 import { Button, Empty, Notice, PageHeader, Select, TextField } from '@coffee-db/ui';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
 import { download, exportCatalog } from '../export.ts';
 import { CoffeeRows, STATUSES } from '../coffee-rows.tsx';
@@ -82,6 +83,16 @@ export function Catalog() {
   const [text, setText] = useState(initial.q);
   const [status, setStatus] = useState<CoffeeStatus>(initial.status);
   const [search, setSearch] = useState<{ q: string; status: CoffeeStatus; round: number }>({ ...initial, round: 0 });
+  const typed = useDebounced(text);
+  useEffect(() => {
+    const q = typed.trim();
+    setSearch((now) => {
+      if (now.q === q && now.status === status) return now;
+      const next = { q, status };
+      saveSearch(next);
+      return { ...next, round: now.round + 1 };
+    });
+  }, [typed, status]);
   const thumbs = useMemo(() => publishedThumbs(client), [client]);
   const exporting = useAction();
   const [progress, setProgress] = useState<string>();

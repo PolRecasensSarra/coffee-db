@@ -1,7 +1,8 @@
 /** What the admins did, newest first. */
 import type { AuditFilter, AuditRow } from '@coffee-db/data';
 import { Button, Notice, PageHeader, Select, TextField } from '@coffee-db/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useDebounced } from '../debounce.ts';
 import { asText, date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
@@ -40,6 +41,14 @@ export function Audit() {
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<{ query: AuditFilter; round: number }>({ query: {}, round: 0 });
   const list = usePages<AuditRow>((cursor) => client.audit({ ...filter.query, ...(cursor === undefined ? {} : { cursor }) }), `${filter.round}`);
+  const typed = useDebounced(text);
+  useEffect(() => {
+    const value = typed.trim();
+    setFilter((now) => {
+      const query: AuditFilter = kind === 'all' || value === '' ? {} : { [kind]: value };
+      return JSON.stringify(query) === JSON.stringify(now.query) ? now : { query, round: now.round + 1 };
+    });
+  }, [typed, kind]);
   const field = KINDS.find((k) => k.value === kind)?.field ?? '';
   return (
     <>

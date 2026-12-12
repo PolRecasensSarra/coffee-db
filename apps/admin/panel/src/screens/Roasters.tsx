@@ -1,7 +1,8 @@
 /** Roasters: search, edit and merge two that are the same. */
 import { AdminApiError, type CoffeeStatus, type Roaster, type RoasterListItem } from '@coffee-db/data';
 import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader, SafeLink, Section, Select, TextField } from '@coffee-db/ui';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
 import { CoffeeRows, LoadMoreWhenSeen, STATUSES } from '../coffee-rows.tsx';
 import { publishedThumbs } from '../thumb.tsx';
@@ -40,12 +41,33 @@ function RoasterSearch({ label, onPick, without, all = false }: { label: string;
   const { busy, message, run } = useAction();
   const [text, setText] = useState('');
   const [found, setFound] = useState<RoasterListItem[]>();
+  const latest = useRef(0);
+  const find = (typed: string) => {
+    const q = typed.trim();
+    const mine = ++latest.current;
+    if (q === '') return;
+    run(async () => {
+      const { items: result } = await client.searchRoasters(q);
+      if (mine === latest.current) setFound(result);
+    });
+  };
   const search = (event: FormEvent) => {
     event.preventDefault();
-    const q = text.trim();
-    if (q === '') return;
-    run(async () => setFound((await client.searchRoasters(q)).items));
+    find(text);
   };
+  // Searches as the admin types, after a short pause; an empty box goes back to the full list.
+  const typed = useDebounced(text);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (typed.trim() === '') {
+      latest.current++;
+      setFound(undefined);
+    } else find(typed);
+  }, [typed]);
   const items = found?.filter((roaster) => roaster.id !== without && roaster.status !== 'merged');
   return (
     <div className="flex flex-col gap-3">
