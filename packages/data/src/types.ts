@@ -182,6 +182,8 @@ export interface Stats {
 
 export interface Health {
   env: string;
+  /** The deployed program version (tag or commit); null when unknown. */
+  version?: string | null;
   now: number;
   /** Whatever the database has: show unknown keys, "—" for missing ones. */
   meta: Record<string, { value: string; updatedAt: number }>;

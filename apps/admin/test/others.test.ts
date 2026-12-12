@@ -149,6 +149,7 @@ describe('system', () => {
     expect((await h.call('POST', '/v1/admin/lockdown', { json: { enabled: true } })).status).toBe(200);
     let health = (await (await h.call('GET', '/v1/admin/health')).json()) as { env: string; settings: { lockdown: { value: { enabled: boolean } } } };
     expect(health.env).toBe('dev');
+    expect(health).toHaveProperty('version');
     expect(health.settings.lockdown.value).toEqual({ enabled: true });
     await h.call('POST', '/v1/admin/lockdown', { json: { enabled: false } });
     health = (await (await h.call('GET', '/v1/admin/health')).json()) as typeof health;
