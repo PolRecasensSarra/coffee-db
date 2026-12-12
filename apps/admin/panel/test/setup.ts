@@ -12,4 +12,5 @@ HTMLDialogElement.prototype.close ??= function close(this: HTMLDialogElement) {
 afterEach(() => {
   cleanup();
   window.location.hash = '';
+  sessionStorage.clear();
 });

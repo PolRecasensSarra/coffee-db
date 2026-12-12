@@ -71,6 +71,17 @@ describe('GET /v1/admin/barcodes/:code', () => {
 });
 
 describe('GET /v1/admin/coffees', () => {
+  it('gives each coffee its roaster name and whether it has a front photo', async () => {
+    const roaster = await roasterFixture({ name: 'Listrow Roasters' });
+    const { id } = await coffeeFixture({ roaster, name: 'listrow cafe', status: 'rejected' });
+    for (const url of ['/v1/admin/coffees?status=rejected&q=listrow', '/v1/admin/coffees?status=rejected']) {
+      const body = await json<{ items: { id: string; roasterName: string | null; hasFrontPhoto: boolean }[] }>(await h.call('GET', url), 200);
+      const row = body.items.find((item) => item.id === id);
+      expect(row?.roasterName).toBe('Listrow Roasters');
+      expect(row?.hasFrontPhoto).toBe(false);
+    }
+  });
+
   it('searches by name prefix in any state, without accents', async () => {
     const roaster = await roasterFixture();
     const { id } = await coffeeFixture({ roaster, name: 'zebra cafe uno', status: 'rejected' });

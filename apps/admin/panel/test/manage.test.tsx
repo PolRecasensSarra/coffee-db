@@ -34,7 +34,7 @@ const roaster: Roaster = {
 describe('catalog', () => {
   it('lists approved coffees on opening, searches by name and state, and pages', async () => {
     const client = fakeClient();
-    const coffee = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1 };
+    const coffee = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false };
     client.searchCoffees.mockResolvedValueOnce(page([coffee], 'c1'));
     client.searchCoffees.mockResolvedValueOnce(page([{ ...coffee, id: B, name: 'Kenya 2' }]));
     client.searchCoffees.mockResolvedValueOnce(page([]));
@@ -51,6 +51,36 @@ describe('catalog', () => {
     expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'rejected', q: 'zz' });
     await click('New coffee');
     await screen.findByRole('heading', { name: 'New coffee' });
+  });
+
+  it('shows the roaster and the front photo of each coffee, and keeps the search after opening one', async () => {
+    const client = fakeClient();
+    const withPhoto = { id: A, name: 'Kenya', status: 'pending' as const, updatedAt: 7, roasterName: 'Nomad', hasFrontPhoto: true };
+    const without = { id: B, name: 'Peru', status: 'pending' as const, updatedAt: 8, roasterName: 'Ciano', hasFrontPhoto: false };
+    client.searchCoffees.mockResolvedValue(page([withPhoto, without]));
+    client.publishedFile.mockRejectedValue(apiError('not_found', 404));
+    client.getPhoto.mockResolvedValue(new Blob(['webp']));
+    const made = URL.createObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:thumb');
+    const view = open('#/catalog', client);
+    await screen.findByLabelText('Name contains');
+    await type('Name contains', 'ken');
+    await userEvent.selectOptions(screen.getByLabelText('State'), 'pending');
+    await click('Search');
+    await screen.findByText('Nomad');
+    screen.getByText('Ciano');
+    await waitFor(() => expect(view.container.querySelector('img[src="blob:thumb"]')).not.toBeNull());
+    expect(client.getPhoto).toHaveBeenCalledTimes(1);
+    expect(client.getPhoto).toHaveBeenCalledWith(A, 'front');
+    view.unmount();
+    open('#/catalog', client);
+    await screen.findByText('Nomad');
+    expect((screen.getByLabelText('Name contains') as HTMLInputElement).value).toBe('ken');
+    expect((screen.getByLabelText('State') as HTMLSelectElement).value).toBe('pending');
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'pending', q: 'ken' });
+    // Already fetched once this session.
+    expect(client.getPhoto).toHaveBeenCalledTimes(1);
+    URL.createObjectURL = made;
   });
 
   it('creates an approved coffee with its own id, and points at a duplicate', async () => {

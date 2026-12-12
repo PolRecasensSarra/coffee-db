@@ -43,6 +43,9 @@ export interface CoffeeListItem {
   name: string;
   status: CoffeeStatus;
   updatedAt: number;
+  /** Null only if the roaster row is gone. */
+  roasterName: string | null;
+  hasFrontPhoto: boolean;
 }
 
 export interface Coffee {

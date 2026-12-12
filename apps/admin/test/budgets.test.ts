@@ -26,9 +26,10 @@ describe('budgets (10,000 coffees)', () => {
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(10_100);
   });
 
+  // Each row also reads its roaster, for the name shown next to the coffee.
   it('a state list reads about a page', async () => {
     expect((await h.call('GET', '/v1/admin/coffees?status=approved')).status).toBe(200);
-    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(110);
+    expect(h.lastLog().rowsRead).toBeLessThanOrEqual(160);
   });
 
   it('the card of a coffee with 20 siblings', async () => {
