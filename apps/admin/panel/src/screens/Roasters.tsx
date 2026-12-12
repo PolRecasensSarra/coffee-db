@@ -1,8 +1,10 @@
 /** Roasters: search, edit and merge two that are the same. */
-import { AdminApiError, type Roaster, type RoasterListItem } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader, SafeLink, Section, TextField } from '@coffee-db/ui';
-import { useState, type FormEvent } from 'react';
+import { AdminApiError, type CoffeeStatus, type Roaster, type RoasterListItem } from '@coffee-db/data';
+import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader, SafeLink, Section, Select, TextField } from '@coffee-db/ui';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useAction } from '../action.ts';
+import { CoffeeRows, LoadMoreWhenSeen, STATUSES } from '../coffee-rows.tsx';
+import { publishedThumbs } from '../thumb.tsx';
 import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
@@ -187,30 +189,34 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
           Merged into another roaster
         </a>
       )}
-      <div className="grid items-start gap-5 xl:grid-cols-2">
-      <Section title="Details">
-      {roaster.website === null ? null : (
-        <p className="-mt-2 text-sm">
-          <SafeLink url={roaster.website} />
-        </p>
-      )}
-      {/* Remounted after a reload so the fields show what is stored. */}
-      <form key={roaster.updatedAt} className="flex max-w-md flex-col gap-3" onSubmit={save}>
-        <TextField label="Name" name="name" required maxLength={120} defaultValue={roaster.name} />
-        {/* Any ISO country: roasters are not only in producing countries. */}
-        <TextField label="Country code (2 letters)" name="countryCode" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={roaster.countryCode ?? ''} />
-        <TextField label="Website (https)" name="website" maxLength={500} defaultValue={roaster.website ?? ''} />
-        <Button type="submit" variant="primary" className="self-start" disabled={busy || merged}>
-          Save
-        </Button>
-      </form>
-      </Section>
-      {merged ? null : (
-        <Section title="Merge into…">
-          <p className="-mt-2 text-sm text-stone-600">All its coffees move to the roaster you pick, and this one disappears.</p>
-          <RoasterSearch label="Roaster to keep" without={roaster.id} onPick={setInto} />
-        </Section>
-      )}
+      {/* Block 22 layout: the coffees take the wide column; Details and Merge stay in view beside them (above them on narrow screens). */}
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1">
+          <Section title="Details">
+            {roaster.website === null ? null : (
+              <p className="-mt-2 text-sm">
+                <SafeLink url={roaster.website} />
+              </p>
+            )}
+            {/* Remounted after a reload so the fields show what is stored. */}
+            <form key={roaster.updatedAt} className="flex max-w-md flex-col gap-3" onSubmit={save}>
+              <TextField label="Name" name="name" required maxLength={120} defaultValue={roaster.name} />
+              {/* Any ISO country: roasters are not only in producing countries. */}
+              <TextField label="Country code (2 letters)" name="countryCode" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={roaster.countryCode ?? ''} />
+              <TextField label="Website (https)" name="website" maxLength={500} defaultValue={roaster.website ?? ''} />
+              <Button type="submit" variant="primary" className="self-start" disabled={busy || merged}>
+                Save
+              </Button>
+            </form>
+          </Section>
+          {merged ? null : (
+            <Section title="Merge into…">
+              <p className="-mt-2 text-sm text-stone-600">All its coffees move to the roaster you pick, and this one disappears.</p>
+              <RoasterSearch label="Roaster to keep" without={roaster.id} onPick={setInto} />
+            </Section>
+          )}
+        </div>
+        <RoasterCoffees roasterId={roaster.id} />
       </div>
       <ConfirmDialog
         open={into !== undefined}
@@ -221,5 +227,48 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
         onClose={() => setInto(undefined)}
       />
     </>
+  );
+}
+
+/** Every coffee of this roaster in one state, A to Z; the next 50 load when the end of the list is in view. */
+function RoasterCoffees({ roasterId }: { roasterId: string }) {
+  const { client } = usePanel();
+  const [status, setStatus] = useState<CoffeeStatus>('approved');
+  const thumbs = useMemo(() => publishedThumbs(client), [client]);
+  const list = usePages(
+    (cursor) => client.searchCoffees({ status, roaster: roasterId, ...(cursor === undefined ? {} : { cursor }) }),
+    `${roasterId}|${status}`,
+  );
+  return (
+    <Section title="Coffees" className="xl:col-start-1 xl:row-start-1">
+      <div className="-mt-1 self-start">
+        <Select
+          label="State"
+          options={STATUSES.map((value) => ({ value, label: value }))}
+          value={status}
+          onChange={(event) => setStatus(event.target.value as CoffeeStatus)}
+        />
+      </div>
+      {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
+      {list.items === undefined ? (
+        list.error === undefined ? (
+          <Loading />
+        ) : null
+      ) : list.items.length === 0 ? (
+        <Empty>No {status} coffees.</Empty>
+      ) : (
+        <CoffeeRows client={client} thumbs={thumbs} items={list.items} roaster={false} />
+      )}
+      <LoadMoreWhenSeen
+        more={list.more}
+        busy={list.busy}
+        loadMore={list.loadMore}
+        button={(load) => (
+          <Button className="self-start" disabled={list.busy} onClick={load}>
+            Load more
+          </Button>
+        )}
+      />
+    </Section>
   );
 }
