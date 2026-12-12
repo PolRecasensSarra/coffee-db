@@ -44,7 +44,7 @@ describe('catalog', () => {
     await click('Load more');
     await screen.findByRole('link', { name: 'Kenya 2' });
     expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', q: '', cursor: 'c1' });
-    await type('Name starts with', 'zz');
+    await type('Name contains', 'zz');
     await userEvent.selectOptions(screen.getByLabelText('State'), 'rejected');
     await click('Search');
     await screen.findByText('No coffees found.');

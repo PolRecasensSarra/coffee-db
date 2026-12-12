@@ -1,4 +1,4 @@
-/** Every coffee in any state, searched by the start of its name. */
+/** Every coffee in any state, searched by any part of its name. */
 import { AdminApiError, type CoffeeStatus } from '@coffee-db/data';
 import { Button, Empty, Notice, PageHeader, Select, StatusBadge, TextField } from '@coffee-db/ui';
 import { useState } from 'react';
@@ -82,7 +82,7 @@ export function Catalog() {
     <>
       <PageHeader
         title="Catalog"
-        description="Every coffee in any state. Search by the start of its name."
+        description="Every coffee in any state. Search by any part of its name."
         actions={
           <>
             <Button disabled={exporting.busy} onClick={exportAll}>
@@ -109,7 +109,7 @@ export function Catalog() {
         }}
       >
         <div className="min-w-56 flex-1">
-          <TextField label="Name starts with" placeholder="e.g. Ethiopia, or Nomad Ethiopia" value={text} onChange={(event) => setText(event.target.value)} />
+          <TextField label="Name contains" placeholder="e.g. Ethiopia, or Nomad Ethiopia" value={text} onChange={(event) => setText(event.target.value)} />
         </div>
         <Select
           label="State"
