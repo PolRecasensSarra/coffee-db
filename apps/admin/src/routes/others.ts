@@ -256,6 +256,7 @@ export async function getHealth(c: AdminCtx, deps: AdminDeps) {
   ])) as unknown as [{ key: string; value: string; updated_at: number }[], { key: string; value: string; updated_at: number }[]];
   return c.json({
     env: c.env.ENV,
+    version: c.env.APP_VERSION ?? null,
     now: deps.nowMs(),
     meta: Object.fromEntries(meta.map((row) => [row.key, { value: row.value, updatedAt: row.updated_at }])),
     settings: Object.fromEntries(settings.map((row) => [row.key, { value: JSON.parse(row.value) as unknown, updatedAt: row.updated_at }])),

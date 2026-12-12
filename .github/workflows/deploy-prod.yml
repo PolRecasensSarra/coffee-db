@@ -58,7 +58,7 @@ jobs:
         working-directory: apps/admin
         run: |
           pnpm build
-          pnpm exec wrangler deploy --env prod
+          pnpm exec wrangler deploy --env prod --var "APP_VERSION:${GITHUB_REF_NAME}"
 
       # The published catalog lives in coffee-db-assets: without it, a code
       # deploy would remove it from the content Worker.
