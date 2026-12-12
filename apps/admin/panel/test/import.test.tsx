@@ -70,7 +70,7 @@ const answers = {
 describe('the Import screen', () => {
   it('ticks by default only what is new, own and valid', async () => {
     const { user } = await open(library(), answers);
-    await screen.findByText('3 selected, 1 with photo');
+    await screen.findByText('To upload: 3 new coffees, 1 photo');
     expect(box('Upload With photo').checked).toBe(true);
     expect(box('Photo of With photo').checked).toBe(true);
     expect(box('Upload Lookalike').checked).toBe(true);
@@ -84,22 +84,24 @@ describe('the Import screen', () => {
     expect(screen.getByText('repeated in this file (Plain)')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Select none' }));
-    expect(screen.getByText('0 selected, 0 with photo')).toBeTruthy();
+    expect(screen.getByText('To upload: 0 new coffees, 0 photos')).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Upload selected' }).disabled).toBe(true);
     await user.click(box('Upload Scanned'));
     await user.click(box('Photo of Scanned'));
-    expect(screen.getByText('1 selected, 1 with photo')).toBeTruthy();
+    expect(screen.getByText('To upload: 1 new coffee, 1 photo')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Select all' }));
-    expect(screen.getByText('4 selected, 2 with photo')).toBeTruthy();
+    expect(screen.getByText('To upload: 4 new coffees, 2 photos')).toBeTruthy();
     expect(box('Upload Scanned').checked).toBe(true);
-    for (const name of ['There already', 'Imported before', 'plain', 'Homemade']) expect(box(`Upload ${name}`).checked).toBe(false);
+    // Those already in the catalog are ticked too: only their photo would be sent.
+    for (const name of ['There already', 'Imported before']) expect(box(`Upload ${name}`).checked).toBe(true);
+    for (const name of ['plain', 'Homemade']) expect(box(`Upload ${name}`).checked).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Upload selected' }));
     expect(screen.getByText(/1 of them may come from Open Food Facts/)).toBeTruthy();
   });
 
   it('sends the ticked rows one by one, nothing personal, with their photos, and publishes', async () => {
     const { user, client } = await open(library(), answers);
-    await screen.findByText('3 selected, 1 with photo');
+    await screen.findByText('To upload: 3 new coffees, 1 photo');
     client.publish.mockResolvedValue({ requestedAt: 1 });
     await upload(user);
     await screen.findByRole('button', { name: 'Publish now' });
@@ -113,6 +115,41 @@ describe('the Import screen', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Upload selected' }).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Publish now' }));
     await screen.findByText(/Publication requested/);
+  });
+
+  it('adds only the photo of coffees already in the catalog, and only if they have none', async () => {
+    const { user, client } = await open(
+      backup([coffee({ name: 'There already', ...photo }), coffee({ name: 'Imported before', ...photo }), coffee({ name: 'Has one', ...photo }), coffee({ name: 'Fresh', ...photo }), coffee({ name: 'No picture' })]),
+      {
+        ...answers,
+        'Has one': { state: 'imported' as const, coffee: { id: 'c4', name: 'Has one', status: 'approved' as const } },
+        'No picture': { state: 'imported' as const, coffee: { id: 'c5', name: 'No picture', status: 'approved' as const } },
+      },
+    );
+    await screen.findByText('To upload: 1 new coffee, 1 photo');
+    await user.click(screen.getByRole('button', { name: 'Select none' }));
+    // The column's own box ticks every photo; a new coffee's photo ticks the coffee too.
+    await user.click(box('Photo: all'));
+    expect(screen.getByText('To upload: 1 new coffee, 4 photos')).toBeTruthy();
+    expect(box('Upload Fresh').checked).toBe(true);
+    expect(box('Upload There already').checked).toBe(false);
+    expect(box('Photo of No picture').disabled).toBe(true);
+    await user.click(box('Upload Fresh'));
+    expect(box('Photo of Fresh').checked).toBe(false);
+    expect(screen.getByText('To upload: 0 new coffees, 3 photos')).toBeTruthy();
+
+    client.getCoffee.mockImplementation(async (id: string) => ({ coffee: { id, updatedAt: 7, hasFrontPhoto: id === 'c4' } }) as never);
+    await user.click(screen.getByRole('button', { name: 'Upload selected' }));
+    expect(screen.getByText(/3 of the photos are for coffees already in the catalog/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    await screen.findByText('✔ already has a photo, kept');
+    // Their data is never sent again.
+    expect(client.importCoffee).not.toHaveBeenCalled();
+    expect(client.putPhoto.mock.calls.map(([id, side, , updatedAt]) => [id, side, updatedAt])).toEqual([
+      ['c1', 'front', 7],
+      ['c2', 'front', 7],
+    ]);
+    expect(screen.getAllByText('✔ photo added')).toHaveLength(2);
   });
 
   it('shows in "Details" what would be uploaded, with the photo large once opened', async () => {
@@ -131,7 +168,7 @@ describe('the Import screen', () => {
     });
     const origin = { coffee_id: full.id, country_code: 'KE', region: 'Nyeri', altitude_min: 1500, altitude_max: 1700, process: 'washed', percent: 100 };
     const { user } = await open(backup([full], { coffee_origins: [origin] }));
-    await screen.findByText('0 selected, 0 with photo');
+    await screen.findByText('To upload: 0 new coffees, 0 photos');
     expect(screen.getByText('Kenya · Nyeri · 1500–1700 masl · Washed · 100%')).toBeTruthy();
     for (const text of [`Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) expect(screen.getByText(text)).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Photo of Full, large' })).toBeNull();
@@ -141,13 +178,13 @@ describe('the Import screen', () => {
 
   it('checks 20 rows per request', async () => {
     const { client } = await open(backup(Array.from({ length: 45 }, () => coffee())));
-    await screen.findByText('45 selected, 0 with photo');
+    await screen.findByText('To upload: 45 new coffees, 0 photos');
     expect(client.checkImport.mock.calls.map(([items]) => items.length)).toEqual([20, 20, 5]);
   });
 
   it('stops half way and goes on later without sending the done ones again', async () => {
     const { user, client } = await open(backup([coffee({ name: 'First' }), coffee({ name: 'Second' })]));
-    await screen.findByText('2 selected, 0 with photo');
+    await screen.findByText('To upload: 2 new coffees, 0 photos');
     let answer: () => void = () => undefined;
     client.importCoffee.mockImplementationOnce(
       (body) => new Promise((resolve) => (answer = () => resolve({ id: body.id, status: 'approved', updatedAt: 1 }))),
@@ -166,7 +203,7 @@ describe('the Import screen', () => {
 
   it('shows the error of each row and keeps going', async () => {
     const { user, client } = await open(backup([coffee({ name: 'Clash' }), coffee({ name: 'Fine', ...photo }), coffee({ name: 'Photo fails', ...photo })]));
-    await screen.findByText('3 selected, 2 with photo');
+    await screen.findByText('To upload: 3 new coffees, 2 photos');
     client.importCoffee.mockRejectedValueOnce(apiError('duplicate', 409));
     client.putPhoto.mockResolvedValueOnce({ id: 'x', side: 'front', updatedAt: 2 }).mockRejectedValueOnce(apiError('conflict', 409));
     await upload(user);
@@ -177,7 +214,7 @@ describe('the Import screen', () => {
 
   it('stops when the server cannot be reached', async () => {
     const { user, client } = await open(backup([coffee({ name: 'One' }), coffee({ name: 'Two' })]));
-    await screen.findByText('2 selected, 0 with photo');
+    await screen.findByText('To upload: 2 new coffees, 0 photos');
     client.importCoffee.mockRejectedValue(apiError('network', 0));
     await upload(user);
     await screen.findByRole('alert');
@@ -187,7 +224,7 @@ describe('the Import screen', () => {
   it('says when a photo cannot be made small enough or read', async () => {
     webpSize = 200_000;
     const { user, client } = await open(backup([coffee({ name: 'Big', ...photo }), coffee({ name: 'Broken', photo_base64: '%%%', photo_ext: '.jpg' })]));
-    await screen.findByText('2 selected, 2 with photo');
+    await screen.findByText('To upload: 2 new coffees, 2 photos');
     await upload(user);
     await screen.findByText('✔ created, photo too large, skipped');
     await screen.findByText('✔ created, photo could not be read, skipped');
