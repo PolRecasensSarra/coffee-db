@@ -66,6 +66,8 @@ import {
 
 export interface AdminEnv {
   ENV: string;
+  /** The deployed program version: the tag (prod) or the commit (dev); set by the deploy workflows. */
+  APP_VERSION?: string | undefined;
   DB: D1Database;
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** The published files of coffee-db-content (entrypoint `PublishedFiles`). */

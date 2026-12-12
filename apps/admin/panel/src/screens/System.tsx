@@ -80,6 +80,7 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
   ];
   const rows: [string, string][] = [
     ...[...new Set([...META, ...Object.keys(current.meta)])].map((key): [string, string] => [key, metaText(key, current.meta[key]?.value)]),
+    ['version', current.version ?? '—'],
     ['Publication requested', typeof requested === 'number' ? date(requested) : asText(requested)],
     ['Lockdown', locked === true ? 'ON' : 'off'],
   ];
