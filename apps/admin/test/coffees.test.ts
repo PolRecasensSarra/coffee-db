@@ -98,6 +98,22 @@ describe('GET /v1/admin/coffees', () => {
     }
   });
 
+  it('says how many coffees there are in all on the first page only', async () => {
+    const roaster = await roasterFixture();
+    await coffeeFixture({ roaster, name: 'Total One', status: 'rejected' });
+    await coffeeFixture({ roaster, name: 'Total Two', status: 'rejected' });
+    await coffeeFixture({ roaster, name: 'Other Bean', status: 'rejected' });
+    const all = await json<{ total?: number; items: unknown[]; cursor: string | null }>(await h.call('GET', '/v1/admin/coffees?status=rejected'), 200);
+    expect(all.total).toBe(all.items.length);
+    expect(all.total).toBeGreaterThanOrEqual(3);
+    const found = await json<{ total?: number }>(await h.call('GET', '/v1/admin/coffees?status=rejected&q=total'), 200);
+    expect(found.total).toBe(2);
+    const none = await json<{ total?: number }>(await h.call('GET', '/v1/admin/coffees?status=rejected&q=zzzz'), 200);
+    expect(none.total).toBe(0);
+    const next = await json<{ total?: number }>(await h.call('GET', `/v1/admin/coffees?status=rejected&limit=1&cursor=${String(all.cursor)}`), 200);
+    expect(next.total).toBeUndefined();
+  });
+
   it('finds a coffee when "café de", the weight or the form is typed (block 22)', async () => {
     const roaster = await roasterFixture();
     const { id } = await coffeeFixture({ roaster, name: 'quillabamba lavado', status: 'rejected' });

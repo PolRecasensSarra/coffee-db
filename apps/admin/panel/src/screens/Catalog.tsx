@@ -158,6 +158,11 @@ export function Catalog() {
         </Button>
       </form>
       <OpenCoffee />
+      {list.total === undefined ? null : (
+        <p className="-mb-2 text-sm text-stone-600" aria-live="polite">
+          {list.total === 1 ? '1 coffee' : `${list.total.toLocaleString('en')} coffees`}
+        </p>
+      )}
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
         list.error === undefined ? (
