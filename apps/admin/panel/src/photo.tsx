@@ -1,10 +1,24 @@
 /**
- * A photo not published yet: only the admin may see it, so it is fetched with
- * the token and shown from a `blob:` URL (never as HTML or SVG).
+ * A coffee's photo: the pending one, or else the published front photo. Only
+ * the admin may see a pending one, so it is fetched with the token and shown
+ * from a `blob:` URL (never as HTML or SVG).
  */
-import type { PhotoSide } from '@coffee-db/data';
+import { AdminApiError, type AdminClient, type PhotoSide } from '@coffee-db/data';
 import { useEffect, useState } from 'react';
+import { publishedPhoto } from './export.ts';
 import { usePanel } from './panel.ts';
+
+/** Publishing moves a photo out of the pending ones: then the front one is in the published catalog. */
+export async function photoOf(client: AdminClient, id: string, side: PhotoSide): Promise<Blob> {
+  try {
+    return await client.getPhoto(id, side);
+  } catch (error) {
+    if (side !== 'front' || !(error instanceof AdminApiError) || error.status !== 404) throw error;
+    const published = await publishedPhoto(client, id);
+    if (published === null) throw error;
+    return published;
+  }
+}
 
 export function Photo({ id, side, present, version = 0 }: { id: string; side: PhotoSide; present: boolean; version?: number }) {
   const { client, handle } = usePanel();
@@ -14,7 +28,7 @@ export function Photo({ id, side, present, version = 0 }: { id: string; side: Ph
     let url: string | undefined;
     let live = true;
     setPhoto({});
-    client.getPhoto(id, side).then(
+    photoOf(client, id, side).then(
       (blob) => {
         if (!live) return;
         url = URL.createObjectURL(new Blob([blob], { type: 'image/webp' }));

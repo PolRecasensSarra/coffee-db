@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseBackup } from '../src/import/parse.ts';
+import { photoOf } from '../src/photo.tsx';
 import { apiError, fakeClient, start } from './fakes.tsx';
 
 const ID = '0199aaaa-0000-7000-8000-000000000001';
@@ -99,5 +100,21 @@ describe('Export catalog', () => {
     const { rows } = await parseBackup(JSON.stringify({ format: 'remembrew-catalog', version: 1, coffees: [{ coffee: { name: 'Bad' } }] }));
     expect(rows[0]!.submission).toBeUndefined();
     expect(rows[0]!.errors.length).toBeGreaterThan(0);
+  });
+});
+
+describe('A published photo in the panel', () => {
+  it('is shown once it is no longer pending; other errors and the back side are not looked for', async () => {
+    const client = fakeClient();
+    client.publishedFile.mockImplementation(async (path: string) => files[path]!);
+    client.getPhoto.mockRejectedValue(apiError('not_found', 404));
+    expect(await photoOf(client, ID, 'front')).toBe(files[`img/${ID}-0123456789/front.webp`]);
+    // Without a published photo, still not found.
+    await expect(photoOf(client, ROASTER, 'front')).rejects.toMatchObject({ status: 404 });
+    await expect(photoOf(client, ID, 'back')).rejects.toMatchObject({ status: 404 });
+    client.getPhoto.mockRejectedValue(apiError('try_again', 503));
+    await expect(photoOf(client, ID, 'front')).rejects.toMatchObject({ status: 503 });
+    // The catalog is read once, not for every photo.
+    expect(client.publishedFile.mock.calls.filter(([path]) => path === 'data/version.json')).toHaveLength(1);
   });
 });
