@@ -14,6 +14,22 @@ A takedown is: reject or delete the coffee in the panel, then publish. The
 coffee and its photo leave the app's files with that run. `mode=rebuild` writes
 everything again from the database; the cron also does it once a week.
 
+## Add coffees from roaster websites
+
+Coffees taken from roaster websites go in with **Import** in the panel
+(file format `remembrew-catalog` v1). Only facts the roaster publishes:
+origin, process, varieties, altitude, tasting notes, formats, link. No copied
+text, and photos only from roasters that said yes.
+
+- **SCA score:** every specialty coffee (`isSpecialty: true`) gets its
+  `scaScore` when the roaster publishes it (title, spec table or text, e.g.
+  "Puntuación SCA", "Cupping Score", "puntos SCA"). Use the number for that
+  coffee only: not a score of a related coffee on the same page, not a range
+  ("84 and 85 points") and not a competition result. If the page shows no
+  score, leave it out; never guess. Robusta "cupping" scores are not SCA.
+- Import never changes a coffee that already exists. To add a missing score
+  to one, edit the coffee in the panel (Catalog → coffee → SCA score → Save).
+
 ## Remove a photo from the history of coffee-db-assets
 
 A photo that is no longer published is deleted from the branch, but git keeps
