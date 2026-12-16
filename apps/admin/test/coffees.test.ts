@@ -82,6 +82,15 @@ describe('GET /v1/admin/coffees', () => {
     }
   });
 
+  it('says whether each coffee is discontinued', async () => {
+    const roaster = await roasterFixture();
+    const { id: gone } = await coffeeFixture({ roaster, name: 'discrow gone', status: 'rejected', discontinued: true });
+    const { id: sold } = await coffeeFixture({ roaster, name: 'discrow sold', status: 'rejected' });
+    const body = await json<{ items: { id: string; discontinued: boolean }[] }>(await h.call('GET', '/v1/admin/coffees?status=rejected&q=discrow'), 200);
+    expect(body.items.find((item) => item.id === gone)?.discontinued).toBe(true);
+    expect(body.items.find((item) => item.id === sold)?.discontinued).toBe(false);
+  });
+
   it('searches by name prefix in any state, without accents', async () => {
     const roaster = await roasterFixture();
     const { id } = await coffeeFixture({ roaster, name: 'zebra cafe uno', status: 'rejected' });

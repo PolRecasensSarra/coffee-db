@@ -153,7 +153,7 @@ export interface CoffeeFixture {
 
 /** A coffee in any state, with an author (counted as pending if pending), a package and optionally a barcode. */
 export async function coffeeFixture(
-  options: { status?: string; author?: string | null; roaster?: string; barcode?: string; name?: string; process?: string } = {},
+  options: { status?: string; author?: string | null; roaster?: string; barcode?: string; name?: string; process?: string; discontinued?: boolean } = {},
 ): Promise<CoffeeFixture> {
   const roaster = options.roaster ?? (await roasterFixture());
   const at = nextTime();
@@ -182,6 +182,7 @@ export async function coffeeFixture(
     nameKey,
     `${roaster}|${nameKey}`,
   );
+  if (options.discontinued) await sql('UPDATE coffees SET discontinued = 1 WHERE id = ?', id);
   await sql("INSERT INTO coffee_origins (coffee_id, position, country_code, process) VALUES (?, 0, 'ET', ?)", id, options.process ?? 'natural');
   await sql("INSERT INTO coffee_packages (coffee_id, position, weight_g, form, barcode) VALUES (?, 0, 250, 'wholeBean', ?)", id, options.barcode ?? null);
   if (options.barcode !== undefined) await sql('INSERT INTO barcodes (barcode, coffee_id) VALUES (?, ?)', options.barcode, id);
