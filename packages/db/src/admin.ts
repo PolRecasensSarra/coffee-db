@@ -11,6 +11,12 @@ const LIST_COLUMNS =
   'c.id, c.name, c.status, c.updated_at, c.name_key, c.has_front_photo, r.name AS roaster_name ' +
   'FROM coffees c LEFT JOIN roasters r ON r.id = c.roaster_id';
 
+/**
+ * Roasters with the text anywhere in their name: one pass over the (few) roasters
+ * along their name index (every name_key is above ''), not one per coffee.
+ */
+const ROASTERS_WITH_TEXT = "(SELECT id FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 AND status <> 'merged')";
+
 export const ADMIN_QUERIES = {
   /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
   pendingPage:
@@ -68,11 +74,12 @@ export const ADMIN_QUERIES = {
     'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
     'WHERE admin_uid = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
   /**
-   * Search by text anywhere in the name ("cerro" finds "El Cerro Azul"), any state,
-   * paged by (name_key, id). Params: status, text, after key, after id, limit.
+   * Search by text anywhere in the name ("cerro" finds "El Cerro Azul") or in the
+   * roaster's name ("mag" finds every coffee of El Magnífico), any state,
+   * paged by (name_key, id). Params: status, text, text again, after key, after id, limit.
    */
   coffeesByNameText:
-    `SELECT ${LIST_COLUMNS} WHERE c.status = ? AND instr(c.name_key, ?) > 0 ` +
+    `SELECT ${LIST_COLUMNS} WHERE c.status = ? AND (instr(c.name_key, ?) > 0 OR c.roaster_id IN ${ROASTERS_WITH_TEXT}) ` +
     'AND (c.name_key, c.id) > (?, ?) ORDER BY c.name_key, c.id LIMIT ?',
   /**
    * Search inside one roaster (block 22: "Nomad Ethiopia"), text anywhere in the
@@ -84,7 +91,8 @@ export const ADMIN_QUERIES = {
     'AND (c.name_key, c.id) > (?, ?) ORDER BY c.name_key, c.id LIMIT ?',
   /** How many coffees a search finds (the three queries after this one, without paging). */
   countByStatus: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.status = ? LIMIT 1',
-  countByNameText: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.status = ? AND instr(c.name_key, ?) > 0 LIMIT 1',
+  countByNameText:
+    `SELECT COUNT(*) AS n FROM coffees c WHERE c.status = ? AND (instr(c.name_key, ?) > 0 OR c.roaster_id IN ${ROASTERS_WITH_TEXT}) LIMIT 1`,
   countOfRoasterByNameText: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.roaster_id = ? AND c.status = ? AND instr(c.name_key, ?) > 0 LIMIT 1',
   /** By state, newest change first, paged by (updated_at, id). Params: status, before updated_at, before id, limit. */
   coffeesByStatus:
