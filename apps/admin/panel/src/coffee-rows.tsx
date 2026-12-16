@@ -1,6 +1,6 @@
 /** The coffee rows of Catalog and of a roaster's page: photo, name, roaster, state and last change. */
 import type { AdminClient, CoffeeListItem, CoffeeStatus } from '@coffee-db/data';
-import { StatusBadge } from '@coffee-db/ui';
+import { Badge, StatusBadge } from '@coffee-db/ui';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { date } from './format.ts';
 import { href } from './router.ts';
@@ -35,6 +35,7 @@ export function CoffeeRows({
             </a>
             {!roaster || coffee.roasterName === null ? null : <span className="text-stone-600">{coffee.roasterName}</span>}
             <StatusBadge status={coffee.status} />
+            {coffee.discontinued ? <Badge tone="neutral">Discontinued</Badge> : null}
             <span className="ml-auto text-xs text-stone-500">Changed {date(coffee.updatedAt)}</span>
           </div>
         </li>

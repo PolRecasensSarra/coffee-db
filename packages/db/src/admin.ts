@@ -8,7 +8,7 @@
  */
 /** A row of the Catalog list: the coffee, its roaster's name and whether it has a front photo. */
 const LIST_COLUMNS =
-  'c.id, c.name, c.status, c.updated_at, c.name_key, c.has_front_photo, r.name AS roaster_name ' +
+  'c.id, c.name, c.status, c.updated_at, c.name_key, c.has_front_photo, c.discontinued, r.name AS roaster_name ' +
   'FROM coffees c LEFT JOIN roasters r ON r.id = c.roaster_id';
 
 /**

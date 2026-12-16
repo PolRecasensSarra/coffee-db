@@ -48,6 +48,8 @@ export interface CoffeeListItem {
   /** Null only if the roaster row is gone. */
   roasterName: string | null;
   hasFrontPhoto: boolean;
+  /** The roaster no longer sells it; lists show a grey "Discontinued" badge. */
+  discontinued: boolean;
 }
 
 export interface Coffee {
