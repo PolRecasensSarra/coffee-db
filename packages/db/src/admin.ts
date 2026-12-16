@@ -11,8 +11,11 @@ const LIST_COLUMNS =
   'c.id, c.name, c.status, c.updated_at, c.name_key, c.has_front_photo, r.name AS roaster_name ' +
   'FROM coffees c LEFT JOIN roasters r ON r.id = c.roaster_id';
 
-/** Roasters with the text anywhere in their name: one pass over the (few) roasters, not one per coffee. */
-const ROASTERS_WITH_TEXT = "(SELECT id FROM roasters WHERE instr(name_key, ?) > 0 AND status <> 'merged')";
+/**
+ * Roasters with the text anywhere in their name: one pass over the (few) roasters
+ * along their name index (every name_key is above ''), not one per coffee.
+ */
+const ROASTERS_WITH_TEXT = "(SELECT id FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 AND status <> 'merged')";
 
 export const ADMIN_QUERIES = {
   /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
