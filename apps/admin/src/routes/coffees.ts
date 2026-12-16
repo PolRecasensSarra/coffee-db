@@ -182,7 +182,7 @@ export async function listCoffees(c: AdminCtx) {
     const byName = (text: string) =>
       db.all<{ id: string; name_key: string } & Record<string, unknown>>({
         sql: ADMIN_QUERIES.coffeesByNameText,
-        params: [query.status, text, after[0], after[1], limit],
+        params: [query.status, text, text, after[0], after[1], limit],
       });
     /** Block 22: what was found before is found the same way; the other ways only run when it finds nothing. */
     let inRoaster: { roaster: string; text: string } | undefined;
@@ -220,8 +220,8 @@ export async function listCoffees(c: AdminCtx) {
     const tag = used === 0 ? '' : `${String(used)}:`;
     let total: number | undefined;
     if (after[1] === '') {
-      if (used === 0) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, typed]);
-      else if (used === 1) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, own]);
+      if (used === 0) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, typed, typed]);
+      else if (used === 1) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, own, own]);
       else if (inRoaster !== undefined) total = await countOf(db, ADMIN_QUERIES.countOfRoasterByNameText, [inRoaster.roaster, query.status, inRoaster.text]);
       else total = 0;
     }

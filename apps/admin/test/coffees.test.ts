@@ -98,6 +98,17 @@ describe('GET /v1/admin/coffees', () => {
     }
   });
 
+  it('finds every coffee of a roaster by any part of the roaster name, and counts them', async () => {
+    const roaster = await roasterFixture({ name: 'El Quokkífico' });
+    const { id: one } = await coffeeFixture({ roaster, name: 'La Laguna', status: 'rejected' });
+    const { id: two } = await coffeeFixture({ roaster, name: 'Finca Alta', status: 'rejected' });
+    for (const q of ['quok', 'Quokkifico', 'kkif']) {
+      const body = await json<{ items: { id: string }[]; total?: number }>(await h.call('GET', `/v1/admin/coffees?status=rejected&q=${encodeURIComponent(q)}`), 200);
+      expect(body.items.map((item) => item.id), q).toEqual(expect.arrayContaining([one, two]));
+      expect(body.total, q).toBe(2);
+    }
+  });
+
   it('says how many coffees there are in all on the first page only', async () => {
     const roaster = await roasterFixture();
     await coffeeFixture({ roaster, name: 'Total One', status: 'rejected' });
