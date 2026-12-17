@@ -373,7 +373,8 @@ describe('system', () => {
     expect(screen.getByText('Coffees approved').nextSibling?.textContent).toBe('12');
     // Once for the screen and once for the counts beside Queue and Reports in the menu.
     expect(client.stats).toHaveBeenCalledTimes(2);
-    expect(client.health).toHaveBeenCalledTimes(1);
+    // The same for health: the screen and the strip about unpublished changes.
+    expect(client.health).toHaveBeenCalledTimes(2);
   });
 
   it('shows how many wait beside Queue and Reports in the menu, without changing the links', async () => {
@@ -412,7 +413,9 @@ describe('system', () => {
 
   it('publishes after confirming', async () => {
     const client = setup();
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish now' }));
+    // The strip above the screen has its own "Publish now": this is the screen's.
+    await screen.findByText('cron_at');
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Publish now' }));
     await confirm('Publish');
     await screen.findByText('Publication requested.');
     expect(client.publish).toHaveBeenCalledTimes(1);

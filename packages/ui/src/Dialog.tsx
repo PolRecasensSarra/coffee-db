@@ -35,6 +35,8 @@ export interface ConfirmDialogProps {
   open: boolean;
   title: string;
   confirmLabel: string;
+  /** The other button; "Cancel" by default. */
+  cancelLabel?: string;
   danger?: boolean;
   /** The user must type this word before confirming. */
   typeToConfirm?: string;
@@ -52,7 +54,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 }
 
 /** Mounted only while open, so the typed word starts empty every time. */
-function ConfirmBody({ confirmLabel, danger = false, typeToConfirm, onConfirm, onClose, children }: ConfirmDialogProps) {
+function ConfirmBody({ confirmLabel, cancelLabel = 'Cancel', danger = false, typeToConfirm, onConfirm, onClose, children }: ConfirmDialogProps) {
   const [typed, setTyped] = useState('');
   const ready = typeToConfirm === undefined || typed === typeToConfirm;
   return (
@@ -68,7 +70,7 @@ function ConfirmBody({ confirmLabel, danger = false, typeToConfirm, onConfirm, o
         <TextField label={`Type ${typeToConfirm} to confirm`} value={typed} autoComplete="off" onChange={(event) => setTyped(event.target.value)} />
       )}
       <div className="mt-2 flex justify-end gap-2 border-t border-stone-100 pt-4">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{cancelLabel}</Button>
         <Button type="submit" variant={danger ? 'danger' : 'primary'} disabled={!ready}>
           {confirmLabel}
         </Button>

@@ -30,7 +30,7 @@ export function Users({ uid }: { uid: string | undefined }) {
 }
 
 function UserCard({ uid }: { uid: string }) {
-  const { client } = usePanel();
+  const { client, toast } = usePanel();
   const card = useLoad(() => client.getUser(uid), uid);
   const { busy, message, run } = useAction();
   const [confirming, setConfirming] = useState(false);
@@ -43,7 +43,7 @@ function UserCard({ uid }: { uid: string }) {
     run(async () => {
       await (banned ? client.banUser(uid) : client.unbanUser(uid));
       card.set({ ...user, banned });
-      return banned ? 'Banned.' : 'Unbanned.';
+      toast(banned ? 'Banned.' : 'Unbanned.');
     });
   };
   return (

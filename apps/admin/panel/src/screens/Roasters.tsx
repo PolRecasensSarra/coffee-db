@@ -146,7 +146,7 @@ export function RoasterPage({ id }: { id: string }) {
 }
 
 function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void }) {
-  const { client } = usePanel();
+  const { client, toast } = usePanel();
   const [into, setInto] = useState<RoasterListItem>();
   const [twins, setTwins] = useState(false);
   const { busy, message, run } = useAction((error) => {
@@ -167,7 +167,7 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
         roaster.updatedAt,
       );
       reload();
-      return 'Saved.';
+      toast('Saved.');
     });
   };
 

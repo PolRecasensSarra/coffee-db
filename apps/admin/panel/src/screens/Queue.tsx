@@ -12,7 +12,7 @@ const MAX_BATCH = 50;
 const flagged = (item: QueueItem) => item.possibleDuplicates.some((duplicate) => duplicate.dismissed !== true);
 
 export function Queue() {
-  const { client, handle, queue } = usePanel();
+  const { client, handle, queue, toast } = usePanel();
   const keep = (page: QueuePage) => {
     queue.current = page;
     return page;
@@ -48,7 +48,7 @@ export function Queue() {
       .approveBatch([...selected])
       .then(
         (done) => {
-          setMessage(`Approved ${done.ids.length}.`);
+          toast(`Approved ${done.ids.length}.`);
           refresh();
         },
         (cause: unknown) => setMessage(handle(cause)),

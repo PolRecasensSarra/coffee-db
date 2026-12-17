@@ -10,6 +10,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
 import { Icon } from '../icons.tsx';
 import { useShortcuts } from '../keys.ts';
+import { useLeaveGuard } from '../leave-guard.tsx';
 import { defaultsOf } from '../merge.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Photo } from '../photo.tsx';
@@ -31,7 +32,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function Review({ id }: { id: string }) {
-  const { client, handle, queue } = usePanel();
+  const { client, handle, queue, toast } = usePanel();
   const card = useLoad(() => client.getCoffee(id), id);
   const [other, setOther] = useState<CoffeeDetail>();
   const [otherId, setOtherId] = useState('');
@@ -44,6 +45,7 @@ export function Review({ id }: { id: string }) {
   const approveAfterSave = useRef(false);
   const [photos, setPhotos] = useState(0);
   useShortcuts();
+  const guard = useLeaveGuard(dirty);
 
   const detail = card.data;
 
@@ -56,9 +58,10 @@ export function Review({ id }: { id: string }) {
 
   /** After a decision: on to the next pending one, or stay here if it did not come from the queue. */
   const done = (text: string) => {
+    toast(text);
+    guard.release();
     const page = queue.current;
     if (page === null || !page.items.some((item) => item.id === id)) {
-      setMessage(text);
       setOther(undefined);
       card.reload();
       return;
@@ -111,7 +114,8 @@ export function Review({ id }: { id: string }) {
     run(async () => {
       const saved = await client.updateCoffee(id, body, at);
       if (!approve) {
-        setMessage('Saved.');
+        toast('Saved.');
+        guard.release();
         card.reload();
         return;
       }
@@ -145,7 +149,7 @@ export function Review({ id }: { id: string }) {
     run(async () => {
       await client.putPhoto(id, side, file, at);
       setPhotos((n) => n + 1);
-      setMessage('Photo replaced.');
+      toast('Photo replaced.');
       card.reload();
     });
   };
@@ -238,7 +242,8 @@ export function Review({ id }: { id: string }) {
               run(async () => {
                 const result = await client.restore(id, at);
                 const lost = result.barcodesTaken ?? [];
-                setMessage(lost.length === 0 ? 'Restored.' : `Restored. These barcodes now belong to another coffee: ${lost.join(', ')}`);
+                if (lost.length === 0) toast('Restored.');
+                else setMessage(`Restored. These barcodes now belong to another coffee: ${lost.join(', ')}`);
                 card.reload();
               })
             }
@@ -384,7 +389,7 @@ export function Review({ id }: { id: string }) {
         onConfirm={() =>
           run(async () => {
             await client.remove(id, at);
-            setMessage('Deleted.');
+            toast('Deleted.');
             card.reload();
           })
         }
@@ -392,6 +397,7 @@ export function Review({ id }: { id: string }) {
       {other === undefined ? null : (
         <MergeDialog open={dialog === 'merge'} source={detail} target={other} onMerge={merge} onClose={() => setDialog(undefined)} />
       )}
+      {guard.dialog}
       <Dialog open={dialog === 'help'} title="Shortcuts" onClose={() => setDialog(undefined)}>
         <dl className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-2 text-sm">
           {SHORTCUTS.map(([key, text]) => (
