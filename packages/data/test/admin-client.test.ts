@@ -69,6 +69,7 @@ const ROUTES: Case[] = [
   ['reports', (c) => c.reports(), 'GET', '/v1/admin/reports', {}],
   ['resolveReport', (c) => c.resolveReport('p1'), 'POST', '/v1/admin/reports/p1/resolve', {}],
   ['stats', (c) => c.stats(), 'GET', '/v1/admin/stats', {}],
+  ['addedPerWeek', (c) => c.addedPerWeek(), 'GET', '/v1/admin/stats/added', {}],
   ['health', (c) => c.health(), 'GET', '/v1/admin/health', {}],
   ['setLockdown', (c) => c.setLockdown(true), 'POST', '/v1/admin/lockdown', { body: { enabled: true } }],
   ['publish', (c) => c.publish(), 'POST', '/v1/admin/publish', {}],

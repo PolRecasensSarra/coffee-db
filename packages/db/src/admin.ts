@@ -49,6 +49,8 @@ function auditList(filter: string): string {
 }
 
 export const ADMIN_QUERIES = {
+  /** When each approved coffee was added, oldest first (Home, block A14). Params: created_at from. */
+  approvedAddedSince: "SELECT created_at FROM coffees WHERE status = 'approved' AND created_at >= ? ORDER BY created_at LIMIT 10000",
   /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
   pendingPage:
     'SELECT c.id, c.name, c.created_by, c.created_at, c.updated_at, c.possible_duplicates, r.name AS roaster_name, ' +

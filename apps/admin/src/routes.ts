@@ -72,6 +72,7 @@ export const ROUTES = [
   { method: 'POST', path: '/v1/admin/reports/:id/resolve', level: 'admin', maxQueries: 5, maxBody: 0 },
   // The panel and the system
   { method: 'GET', path: '/v1/admin/stats', level: 'admin', maxQueries: 5, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/stats/added', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/health', level: 'admin', maxQueries: 2, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/audit', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/lockdown', level: 'admin', maxQueries: 3, maxBody: 200 },

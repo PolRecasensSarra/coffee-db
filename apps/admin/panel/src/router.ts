@@ -23,11 +23,11 @@ export function holdRoute(hash: string | null): void {
   held = hash;
 }
 
-/** `#/coffee/abc` → ['coffee', 'abc']; anything empty is the queue. */
+/** `#/coffee/abc` → ['coffee', 'abc']; anything empty is Home. */
 export function useRoute(): [string, string | undefined] {
   const hash = useSyncExternalStore(subscribe, () => held ?? window.location.hash);
   const [page = '', id] = (hash.replace(/^#\/?/, '').split('?')[0] ?? '').split('/');
-  return [page === '' ? 'queue' : page, id === undefined || id === '' ? undefined : decodeURIComponent(id)];
+  return [page === '' ? 'home' : page, id === undefined || id === '' ? undefined : decodeURIComponent(id)];
 }
 
 /** What follows `?` in the address: `#/catalog?status=approved`. */

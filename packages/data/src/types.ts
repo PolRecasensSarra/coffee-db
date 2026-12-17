@@ -271,6 +271,12 @@ export interface Stats {
   suggestionsOpen: number;
 }
 
+/** Approved coffees added in each of the last 12 weeks, oldest first. */
+export interface AddedPerWeek {
+  /** `start`: Monday 00:00 UTC. */
+  weeks: { start: number; count: number }[];
+}
+
 export interface Health {
   env: string;
   /** The deployed program version (tag or commit); null when unknown. */

@@ -246,6 +246,7 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     badStatus: 404,
   },
   'GET /v1/admin/stats': { ok: async () => ({ path: '/v1/admin/stats' }), bad: async () => ({ path: '/v1/admin/stats', body: 'x', headers: { 'Content-Length': '1' } }), badStatus: 404 },
+  'GET /v1/admin/stats/added': { ok: async () => ({ path: '/v1/admin/stats/added' }), bad: async () => ({ path: '/v1/admin/stats/addedz' }), badStatus: 404 },
   'GET /v1/admin/health': { ok: async () => ({ path: '/v1/admin/health' }), bad: async () => ({ path: '/v1/admin/healthz' }), badStatus: 404 },
   'GET /v1/admin/audit': { ok: async () => ({ path: '/v1/admin/audit' }), bad: async () => ({ path: '/v1/admin/audit?cursor=1' }), badStatus: 400 },
   'POST /v1/admin/lockdown': { ok: async () => ({ path: '/v1/admin/lockdown', json: { enabled: false } }), bad: async () => ({ path: '/v1/admin/lockdown', json: { enabled: 'yes' } }), badStatus: 400 },
