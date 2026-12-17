@@ -1,14 +1,46 @@
 /** A list paged by the API's cursor: one request per page, only when asked. */
 import type { Page } from '@coffee-db/data';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLoad, usePanel } from './panel.ts';
 
-export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '') {
+export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '', initial?: Page<T>) {
   const { handle } = usePanel();
-  const first = useLoad(() => load(), key);
+  const first = useLoad(() => load(), key, initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const page = first.data;
+
+  // `initial` is painted at once, then asked for again, as many pages as it had: it may have changed.
+  const stale = useRef(initial === undefined ? undefined : { key, count: initial.items.length });
+  useEffect(() => {
+    const old = stale.current;
+    if (old?.key !== key) {
+      stale.current = undefined;
+      return;
+    }
+    let live = true;
+    setBusy(true);
+    const fresh = async () => {
+      let next = await load();
+      const { total } = next;
+      const items = [...next.items];
+      while (items.length < old.count && next.cursor !== null) {
+        next = await load(next.cursor);
+        items.push(...next.items);
+      }
+      return { ...next, items, ...(total === undefined ? {} : { total }) };
+    };
+    fresh()
+      .then(
+        (next) => live && first.set(next),
+        (error: unknown) => live && setFailed(handle(error)),
+      )
+      .finally(() => setBusy(false));
+    return () => {
+      live = false;
+    };
+    // Only coming back, once per screen.
+  }, [key]);
 
   const loadMore = () => {
     if (page === undefined || page.cursor === null) return;
@@ -23,6 +55,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '
   };
 
   return {
+    page,
     items: page?.items,
     more: page?.more === true,
     /** How many there are in all, when the API says (first page of the coffee search). */

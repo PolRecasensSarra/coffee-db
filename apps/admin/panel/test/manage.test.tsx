@@ -43,12 +43,12 @@ describe('catalog', () => {
     expect(client.searchCoffees).toHaveBeenCalledTimes(1);
     await click('Load more');
     await screen.findByRole('link', { name: 'Kenya 2' });
-    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', q: '', cursor: 'c1' });
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', q: '', sort: 'added_new', cursor: 'c1' });
     await type('Name contains', 'zz');
     await userEvent.selectOptions(screen.getByLabelText('State'), 'rejected');
-    await click('Search');
+    await type('Name contains', '{Enter}');
     await screen.findByText('No coffees found.');
-    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'rejected', q: 'zz' });
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'rejected', q: 'zz', sort: 'az' });
     await click('New coffee');
     await screen.findByRole('heading', { name: 'New coffee' });
   });
@@ -63,7 +63,7 @@ describe('catalog', () => {
     await type('Name contains', 'ke');
     await screen.findByRole('link', { name: 'Kenya' });
     expect(client.searchCoffees).toHaveBeenCalledTimes(2);
-    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', q: 'ke' });
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'approved', q: 'ke', sort: 'az' });
     expect(JSON.parse(sessionStorage.getItem('catalog.search') ?? '{}')).toMatchObject({ q: 'ke' });
   });
 
@@ -90,7 +90,7 @@ describe('catalog', () => {
     await screen.findByLabelText('Name contains');
     await type('Name contains', 'ken');
     await userEvent.selectOptions(screen.getByLabelText('State'), 'pending');
-    await click('Search');
+    await type('Name contains', '{Enter}');
     await screen.findByText('Nomad');
     screen.getByText('Ciano');
     await waitFor(() => expect(view.container.querySelector('img[src="blob:thumb"]')).not.toBeNull());
@@ -101,7 +101,7 @@ describe('catalog', () => {
     await screen.findByText('Nomad');
     expect((screen.getByLabelText('Name contains') as HTMLInputElement).value).toBe('ken');
     expect((screen.getByLabelText('State') as HTMLSelectElement).value).toBe('pending');
-    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'pending', q: 'ken' });
+    expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'pending', q: 'ken', sort: 'az' });
     // Already fetched once this session.
     expect(client.getPhoto).toHaveBeenCalledTimes(1);
     URL.createObjectURL = made;
