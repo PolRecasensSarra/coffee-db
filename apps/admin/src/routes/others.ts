@@ -78,29 +78,42 @@ export async function listRoasters(c: AdminCtx) {
   return c.json({ items: found.slice(0, limit).map((r) => view(r)) });
 }
 
-/** GET /v1/admin/roasters/{id}. */
+/** GET /v1/admin/roasters/{id}: the roaster and the numbers of its approved coffees. */
 export async function getRoaster(c: AdminCtx) {
-  const row = await c.get('db').first<RoasterRow>({ sql: CATALOG_QUERIES.roasterById, params: [idParam(c)] });
-  if (row === null) throw notFound();
-  return c.json(view(row));
+  const id = idParam(c);
+  const [roasters, stats] = (await c.get('db').batch([
+    { sql: CATALOG_QUERIES.roasterById, params: [id] },
+    { sql: ADMIN_QUERIES.roasterCoffeeStats, params: [id] },
+  ])) as unknown as [RoasterRow[], [{ total: number; with_photo: number; with_sca: number }]];
+  const row = roasters[0];
+  if (row === undefined) throw notFound();
+  const { total, with_photo, with_sca } = stats[0];
+  return c.json({ ...view(row), stats: { approved: total, withPhoto: with_photo, withSca: with_sca } });
 }
 
 const roasterSchema = z.strictObject({
   name: z.string().trim().min(1).max(120),
   countryCode: z.string().regex(/^[A-Z]{2}$/).nullable().optional(),
   website: z.url({ protocol: /^https$/ }).max(500).nullable().optional(),
+  photoPermission: z.enum(['yes', 'no', 'pending']).nullable().optional(),
+  photoPermissionAt: z.int().min(0).nullable().optional(),
 });
 
-/** PUT /v1/admin/roasters/{id}: name, country and website (If-Match). */
+/** PUT /v1/admin/roasters/{id}: name, country, website and photo permission (If-Match). */
 export async function editRoaster(c: AdminCtx, deps: AdminDeps) {
   const id = idParam(c);
   const expected = ifMatch(c);
   const body = await readJson(c, roasterSchema);
   const nameKey = roasterNameKey(body.name);
   if (nameKey === '') throw badRequest(['name']);
+  const permission = body.photoPermission ?? null;
+  const permissionAt = permission === null ? null : (body.photoPermissionAt ?? null);
   const now = deps.nowMs();
   await write(c, [
-    ...guarded({ sql: ADMIN_WRITES.updateRoaster, params: [id, body.name, nameKey, body.countryCode ?? null, body.website ?? null, now, expected] }),
+    ...guarded({
+      sql: ADMIN_WRITES.updateRoaster,
+      params: [id, body.name, nameKey, body.countryCode ?? null, body.website ?? null, permission, permissionAt, now, expected],
+    }),
     ...tail(c, now, { audits: [{ action: 'roaster_edit', roaster: id, after: body }], catalogChanged: true }),
   ]);
   return c.json({ id, updatedAt: now });

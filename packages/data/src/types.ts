@@ -156,6 +156,18 @@ export interface Roaster {
   coffeeCount: number;
   createdAt: number;
   updatedAt: number;
+  /** Whether the roaster lets us use their photos; null = not asked. Never published. */
+  photoPermission: PhotoPermission | null;
+  /** When that last changed. */
+  photoPermissionAt: number | null;
+}
+
+export type PhotoPermission = 'yes' | 'no' | 'pending';
+
+/** A roaster as its own page reads it. */
+export interface RoasterDetail extends Roaster {
+  /** The approved coffees, and how many of them have a front photo and an SCA score. */
+  stats: { approved: number; withPhoto: number; withSca: number };
 }
 
 export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status' | 'countryCode' | 'website' | 'coffeeCount'>;
