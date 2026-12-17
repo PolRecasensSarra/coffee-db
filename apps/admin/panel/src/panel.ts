@@ -1,6 +1,6 @@
 /** What every screen gets: the API client and the handling of session errors. */
 import type { AdminClient, QueuePage } from '@coffee-db/data';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 export interface Panel {
   client: AdminClient;
@@ -30,12 +30,18 @@ export interface Loaded<T> {
   set(data: T): void;
 }
 
-/** One call when the screen opens (and one per `reload` or change of `key`): never on a timer. */
-export function useLoad<T>(load: () => Promise<T>, key = ''): Loaded<T> {
+/**
+ * One call when the screen opens (and one per `reload` or change of `key`): never on a timer.
+ * With `initial` (what the screen had when it was left) the first call is not made.
+ */
+export function useLoad<T>(load: () => Promise<T>, key = '', initial?: T): Loaded<T> {
   const { handle } = usePanel();
-  const [state, setState] = useState<{ key: string; data?: T; error?: string }>({ key });
+  const [state, setState] = useState<{ key: string; data?: T; error?: string }>(initial === undefined ? { key } : { key, data: initial });
   const [version, setVersion] = useState(0);
+  const seeded = useRef(initial === undefined ? undefined : key);
   useEffect(() => {
+    if (seeded.current === key && version === 0) return;
+    seeded.current = undefined;
     let live = true;
     load().then(
       (data) => live && setState({ key, data }),

@@ -25,9 +25,12 @@ export interface CoffeeFormProps {
 
 const options = (name: EnumName): Option[] => catalog.enums[name].map((entry) => ({ value: entry.value, label: entry.label }));
 const countryName = new Map<string, string>(catalog.countries.map((country) => [country.code, country.name]));
-const countries: Option[] = COUNTRY_CODES.map((code) => ({ value: code, label: countryName.get(code) ?? code })).sort((a, b) =>
+export const countries: Option[] = COUNTRY_CODES.map((code) => ({ value: code, label: countryName.get(code) ?? code })).sort((a, b) =>
   a.label.localeCompare(b.label),
 );
+/** The same lists and labels, for Catalog's filters. */
+export const processes: Option[] = options('process');
+export const roastLevels: Option[] = options('roastLevel');
 
 function at(errors: FieldErrors<CoffeeValues>, path: string): string | undefined {
   let node: unknown = errors;

@@ -1,15 +1,18 @@
 /** Every coffee in any state, searched by any part of its name. */
-import { AdminApiError, type CoffeeStatus } from '@coffee-db/data';
-import { Button, Empty, Notice, PageHeader, Select, TextField } from '@coffee-db/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { AdminApiError, type AdminClient, type CoffeeListItem, type CoffeeSort, type CoffeeStatus, type Page } from '@coffee-db/data';
+import { Button, countries, Empty, Notice, PageHeader, processes, roastLevels, Select, TextField, type Option } from '@coffee-db/ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
 import { download, exportCatalog } from '../export.ts';
-import { CoffeeRows, STATUSES } from '../coffee-rows.tsx';
+import { chips, clean, EXTRA, PHOTO_OPTIONS, SORTS, sortOf, store, stored, toQuery, toRequest, type Change } from '../catalog-filters.ts';
+import { LoadMoreWhenSeen, STATUSES } from '../coffee-rows.tsx';
+import { CoffeeTable } from '../coffee-table.tsx';
+import { RoasterPicker } from '../roaster-picker.tsx';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
-import { go } from '../router.ts';
+import { go, setHashQuery, useHashQuery } from '../router.ts';
 import { publishedThumbs } from '../thumb.tsx';
 import { Loading } from '../ui.tsx';
 
@@ -56,43 +59,64 @@ function OpenCoffee() {
   );
 }
 
-/** The last search, kept for the session so it is still there after opening a coffee and coming back. */
-const SAVED = 'catalog.search';
+/** The list as it was left, to come back to the same place without asking again. */
+const left = new WeakMap<AdminClient, { key: string; page: Page<CoffeeListItem>; y: number }>();
 
-function savedSearch(): { q: string; status: CoffeeStatus } {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SAVED) ?? 'null') as { q?: unknown; status?: unknown } | null;
-    if (saved !== null && typeof saved.q === 'string' && STATUSES.includes(saved.status as CoffeeStatus)) return { q: saved.q, status: saved.status as CoffeeStatus };
-  } catch {
-    // A broken or blocked storage: start empty.
-  }
-  return { q: '', status: 'approved' };
-}
+const CHIP =
+  'inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-medium text-brand-800 ring-1 ring-brand-100 ring-inset dark:text-brand-400';
 
-function saveSearch(search: { q: string; status: CoffeeStatus }): void {
-  try {
-    sessionStorage.setItem(SAVED, JSON.stringify(search));
-  } catch {
-    // Not kept, but the search still runs.
-  }
+const YES_NO = [
+  { value: '1', label: 'Yes' },
+  { value: '0', label: 'No' },
+];
+
+const onCatalog = () => window.location.hash.startsWith('#/catalog');
+
+/** The filters in use, kept in the link and for the session. */
+function useFilters() {
+  const query = useHashQuery();
+  const link = query.toString();
+  // A link with nothing (the menu) shows the last search.
+  const filters = useMemo(() => (link === '' ? stored() : clean(Object.fromEntries(query))), [link, query]);
+  const [text, setText] = useState(filters.q);
+  const written = useRef(filters.q);
+  /** Every change carries what is typed, even before its pause ends. */
+  const update = (change: Change) => {
+    if (!onCatalog()) return;
+    const next = clean({ ...filters, q: text, ...change });
+    written.current = next.q;
+    if (change.q !== undefined) setText(change.q);
+    setHashQuery(toQuery(next));
+  };
+  useEffect(() => {
+    if (!onCatalog()) return;
+    store(filters);
+    if (link === '') setHashQuery(toQuery(filters));
+    // The name in the link was changed by someone else ("back", a pasted link).
+    if (filters.q !== written.current) {
+      written.current = filters.q;
+      setText(filters.q);
+    }
+  }, [filters, link]);
+  const typed = useDebounced(text);
+  useEffect(() => {
+    if (typed === text && typed.trim() !== filters.q) update({});
+    // Only the pause after typing searches.
+  }, [typed]);
+  return { filters, text, setText, update };
 }
 
 export function Catalog() {
   const { client, toast } = usePanel();
-  const [initial] = useState(savedSearch);
-  const [text, setText] = useState(initial.q);
-  const [status, setStatus] = useState<CoffeeStatus>(initial.status);
-  const [search, setSearch] = useState<{ q: string; status: CoffeeStatus; round: number }>({ ...initial, round: 0 });
-  const typed = useDebounced(text);
-  useEffect(() => {
-    const q = typed.trim();
-    setSearch((now) => {
-      if (now.q === q && now.status === status) return now;
-      const next = { q, status };
-      saveSearch(next);
-      return { ...next, round: now.round + 1 };
-    });
-  }, [typed, status]);
+  const { filters, text, setText, update } = useFilters();
+  /** Enter searches again even if nothing changed. */
+  const [round, setRound] = useState(0);
+  const request = toRequest(filters);
+  const key = JSON.stringify(request);
+  const [before] = useState(() => {
+    const found = left.get(client);
+    return found?.key === key ? found : undefined;
+  });
   const thumbs = useMemo(() => publishedThumbs(client), [client]);
   const exporting = useAction();
   const [progress, setProgress] = useState<string>();
@@ -108,9 +132,35 @@ export function Catalog() {
       }
     });
   const list = usePages(
-    (cursor) => client.searchCoffees({ status: search.status, q: search.q, ...(cursor === undefined ? {} : { cursor }) }),
-    `${search.round}`,
+    (cursor) => client.searchCoffees({ ...request, ...(cursor === undefined ? {} : { cursor }) }),
+    `${key}|${round}`,
+    before?.page,
   );
+
+  const shown = useRef<{ key: string; page: Page<CoffeeListItem> } | null>(null);
+  shown.current = list.page === undefined ? null : { key, page: list.page };
+  const scrolled = useRef(before?.y ?? 0);
+  useEffect(() => {
+    const note = () => {
+      scrolled.current = window.scrollY;
+    };
+    window.addEventListener('scroll', note);
+    const frame = before === undefined ? undefined : requestAnimationFrame(() => window.scrollTo(0, before.y));
+    return () => {
+      window.removeEventListener('scroll', note);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (shown.current === null) left.delete(client);
+      else left.set(client, { ...shown.current, y: scrolled.current });
+    };
+  }, [client, before]);
+
+  const used = chips(filters);
+  const extra = EXTRA.filter((name) => filters[name] !== undefined).length;
+  const open = filters.more === '1';
+  const pick = (name: (typeof EXTRA)[number], label: string, options: readonly Option[]) => (
+    <Select label={label} empty="Any" options={options} value={filters[name] ?? ''} onChange={(event) => update({ [name]: event.target.value })} />
+  );
+
   return (
     <>
       <PageHeader
@@ -134,29 +184,69 @@ export function Catalog() {
       </p>
       {progress === undefined ? null : <Loading>{progress}</Loading>}
       {exporting.message === undefined ? null : <Notice>{exporting.message}</Notice>}
-      <form
-        className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const next = { q: text.trim(), status };
-          saveSearch(next);
-          setSearch({ ...next, round: search.round + 1 });
-        }}
-      >
-        <div className="min-w-56 flex-1">
-          <TextField label="Name contains" placeholder="e.g. Ethiopia, or Nomad Ethiopia" value={text} onChange={(event) => setText(event.target.value)} />
+      <div role="search" className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-56 flex-1">
+            <TextField
+              label="Name contains"
+              placeholder="e.g. Ethiopia, or Nomad Ethiopia"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                update({});
+                setRound((n) => n + 1);
+              }}
+            />
+          </div>
+          <div>
+            <Select
+              label="State"
+              options={STATUSES.map((value) => ({ value, label: value }))}
+              value={filters.status}
+              onChange={(event) => update({ status: event.target.value as CoffeeStatus })}
+            />
+          </div>
+          <div className="w-52">
+            <RoasterPicker
+              label="Roaster"
+              value={filters.roaster === undefined ? undefined : { id: filters.roaster, name: filters.rn ?? filters.roaster }}
+              onChange={(roaster) => update({ roaster: roaster?.id, rn: roaster?.name })}
+            />
+          </div>
+          <div>
+            <Select label="Sort" options={SORTS} value={sortOf(filters)} onChange={(event) => update({ sort: event.target.value as CoffeeSort })} />
+          </div>
+          <Button variant="ghost" aria-expanded={open} onClick={() => update({ more: open ? undefined : '1' })}>
+            + More filters{extra === 0 ? '' : ` (${extra})`}
+          </Button>
         </div>
-        <Select
-          label="State"
-          options={STATUSES.map((value) => ({ value, label: value }))}
-          value={status}
-          onChange={(event) => setStatus(event.target.value as CoffeeStatus)}
-        />
-        <Button type="submit" variant="primary">
-          <Icon name="search" />
-          Search
-        </Button>
-      </form>
+        {open ? (
+          <div className="grid grid-cols-2 gap-3 border-t border-stone-100 pt-3 sm:grid-cols-3 xl:grid-cols-6">
+            {pick('country', 'Origin country', countries)}
+            {pick('process', 'Process', processes)}
+            {pick('roast', 'Roast level', roastLevels)}
+            {pick('photo', 'Photo', PHOTO_OPTIONS)}
+            {pick('discontinued', 'Discontinued', YES_NO)}
+            {pick('decaf', 'Decaf', YES_NO)}
+          </div>
+        ) : null}
+        {used.length === 0 ? null : (
+          <div className="flex flex-wrap items-center gap-2">
+            {used.map((chip) => (
+              <span key={chip.label} className={CHIP}>
+                {chip.label}
+                <button type="button" className="cursor-pointer" aria-label={`Remove filter ${chip.label}`} onClick={() => update(chip.without)}>
+                  ✕
+                </button>
+              </span>
+            ))}
+            <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => update(Object.assign({}, ...used.map((chip) => chip.without)) as Change)}>
+              Clear all
+            </Button>
+          </div>
+        )}
+      </div>
       <OpenCoffee />
       {list.total === undefined ? null : (
         <p className="-mb-2 text-sm text-stone-600" aria-live="polite">
@@ -171,13 +261,18 @@ export function Catalog() {
       ) : list.items.length === 0 ? (
         <Empty>No coffees found.</Empty>
       ) : (
-        <CoffeeRows client={client} thumbs={thumbs} items={list.items} />
+        <CoffeeTable client={client} thumbs={thumbs} items={list.items} sort={sortOf(filters)} onSort={(sort) => update({ sort })} />
       )}
-      {list.more ? (
-        <Button className="self-start" disabled={list.busy} onClick={list.loadMore}>
-          Load more
-        </Button>
-      ) : null}
+      <LoadMoreWhenSeen
+        more={list.more}
+        busy={list.busy}
+        loadMore={list.loadMore}
+        button={(load) => (
+          <Button className="self-start" disabled={list.busy} onClick={load}>
+            Load more
+          </Button>
+        )}
+      />
     </>
   );
 }

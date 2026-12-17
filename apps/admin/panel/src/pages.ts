@@ -3,9 +3,9 @@ import type { Page } from '@coffee-db/data';
 import { useState } from 'react';
 import { useLoad, usePanel } from './panel.ts';
 
-export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '') {
+export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '', initial?: Page<T>) {
   const { handle } = usePanel();
-  const first = useLoad(() => load(), key);
+  const first = useLoad(() => load(), key, initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const page = first.data;
@@ -23,6 +23,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '
   };
 
   return {
+    page,
     items: page?.items,
     more: page?.more === true,
     /** How many there are in all, when the API says (first page of the coffee search). */

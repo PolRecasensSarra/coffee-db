@@ -38,9 +38,9 @@ function load(client: AdminClient, thumbs: Promise<Map<string, string>>, id: str
   return url;
 }
 
-const BOX = 'flex h-10 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md border';
+const BOX = 'flex h-10 shrink-0 items-center justify-center overflow-hidden rounded-md border';
 
-export function Thumb({ client, thumbs, id, version, present }: { client: AdminClient; thumbs: Promise<Map<string, string>>; id: string; version: number; present: boolean }) {
+export function Thumb({ client, thumbs, id, version, present, square = false }: { client: AdminClient; thumbs: Promise<Map<string, string>>; id: string; version: number; present: boolean; square?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState<string | null>();
   useEffect(() => {
@@ -67,14 +67,17 @@ export function Thumb({ client, thumbs, id, version, present }: { client: AdminC
     };
   }, [client, thumbs, id, version, present]);
 
+  const size = `${BOX} ${square ? 'w-10' : 'w-8'}`;
+  // Catalog's table: an empty dashed box says there is no photo.
+  if (square && !present) return <div ref={box} className={`${size} border-dashed border-stone-300 dark:border-stone-600`} />;
   if (present && typeof url === 'string')
     return (
-      <div ref={box} className={`${BOX} border-stone-200 bg-stone-50`}>
+      <div ref={box} className={`${size} border-stone-200 bg-stone-50`}>
         <img className="size-full object-cover" src={url} alt="" />
       </div>
     );
   return (
-    <div ref={box} className={`${BOX} ${present && url === undefined ? 'border-stone-200 bg-stone-100' : 'border-dashed border-stone-300 bg-stone-50 text-stone-400'}`}>
+    <div ref={box} className={`${size} ${present && url === undefined ? 'border-stone-200 bg-stone-100' : 'border-dashed border-stone-300 bg-stone-50 text-stone-400'}`}>
       {present && url === undefined ? null : <Icon name="cup" className="size-4" />}
     </div>
   );
