@@ -1,13 +1,12 @@
 /** What users reported: open ones oldest first, resolved ones newest first. */
 import type { Report } from '@coffee-db/data';
-import { Badge, Button, Empty, Notice, PageHeader, StatusBadge } from '@coffee-db/ui';
+import { Badge, Button, Empty, Notice, PageHeader, StatusBadge, Segmented } from '@coffee-db/ui';
 import { useState } from 'react';
 import { useAction } from '../action.ts';
 import { date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { go, href } from '../router.ts';
-import { Segmented } from '../segmented.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
 
 export function Reports() {

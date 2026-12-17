@@ -123,9 +123,9 @@ describe('catalog', () => {
     await screen.findByRole('heading', { name: 'New coffee' });
     await type('Name', 'Kenya');
     await type('Roaster', 'Nomad');
-    await click('Create approved coffee');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Create coffee' })[0]!);
     await screen.findByRole('link', { name: 'Twin' });
-    await click('Create approved coffee');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Create coffee' })[0]!);
     await screen.findByText('Not found.');
     const [first, second] = client.createCoffee.mock.calls;
     expect(first?.[0]).toMatchObject({ name: 'Kenya', roaster: { name: 'Nomad' } });
@@ -716,5 +716,32 @@ describe('audit', () => {
     open('#/audit', client);
     expect((await screen.findByRole('alert')).textContent).toContain('internal');
     expect(vi.mocked(client.audit)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the new coffee page', () => {
+  it('sends the chosen photos after creating, and only Catalog coffees can be discontinued', async () => {
+    const client = fakeClient();
+    client.createCoffee.mockResolvedValue({ id: A, status: 'approved', updatedAt: 1 });
+    client.putPhoto.mockResolvedValueOnce({ id: A, side: 'front', updatedAt: 2 }).mockRejectedValueOnce(apiError('internal', 500));
+    client.getCoffee.mockReturnValue(new Promise(() => undefined));
+    const made = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:test';
+    URL.revokeObjectURL = () => undefined;
+    open('#/new', client);
+    await screen.findByRole('heading', { name: 'New coffee' });
+    expect(screen.queryByRole('switch', { name: 'Discontinued' })).toBeNull();
+    const webp = new File(['x'], 'bag.webp', { type: 'image/webp' });
+    await userEvent.upload(screen.getByLabelText('Front photo'), webp);
+    await userEvent.upload(screen.getByLabelText('Back photo'), webp);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove back photo' }));
+    await userEvent.upload(screen.getByLabelText('Back photo'), webp);
+    await type('Name', 'Kenya');
+    await type('Roaster', 'Nomad');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Create coffee' })[0]!);
+    await waitFor(() => expect(client.putPhoto).toHaveBeenCalledTimes(2));
+    expect(client.putPhoto.mock.calls.map((call) => [call[1], call[3]])).toEqual([['front', 1], ['back', 2]]);
+    await waitFor(() => expect(location.hash).toBe(`#/coffee/${A}`));
+    URL.createObjectURL = made;
   });
 });

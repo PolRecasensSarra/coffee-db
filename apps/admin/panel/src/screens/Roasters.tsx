@@ -1,6 +1,6 @@
 /** Roasters: search, edit, merge two that are the same and delete an empty one. */
 import { AdminApiError, type CoffeeStatus, type PhotoPermission, type RoasterDetail, type RoasterListItem } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, countryName, Empty, Notice, PageHeader, SafeLink, safeUrl, Section, Select, TextField } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, countryName, Empty, Notice, PageHeader, SafeLink, safeUrl, Section, Select, TextField, Segmented } from '@coffee-db/ui';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
@@ -10,7 +10,6 @@ import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
-import { Segmented } from '../segmented.tsx';
 import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
 
 function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((roaster: RoasterListItem) => void) | undefined }) {

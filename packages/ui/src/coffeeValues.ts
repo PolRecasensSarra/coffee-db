@@ -28,6 +28,8 @@ export interface PackageValues {
 export interface CoffeeValues {
   name: string;
   roasterName: string;
+  /** The picked or stored roaster; empty when the name was typed. */
+  roasterId: string;
   description: string;
   productUrl: string;
   edition: string;
@@ -85,6 +87,7 @@ export function toValues(defaults: CoffeeFormDefaults): CoffeeValues {
   return {
     name: str(c.name),
     roasterName: str(defaults.roaster?.name),
+    roasterId: str(defaults.roaster?.id),
     description: str(c.description),
     productUrl: str(c.productUrl),
     edition: str(c.edition),
@@ -102,7 +105,8 @@ export function toValues(defaults: CoffeeFormDefaults): CoffeeValues {
     scaScore: str(c.scaScore),
     roasterNotes: list(c.roasterNotes),
     certifications: [...(c.certifications ?? [])],
-    origins: (defaults.origins ?? []).map((o) => ({
+    // A new coffee opens with one of each; a stored one shows what it has.
+    origins: defaults.origins?.map((o) => ({
       countryCode: str(o.countryCode),
       region: str(o.region),
       producer: str(o.producer),
@@ -114,10 +118,14 @@ export function toValues(defaults: CoffeeFormDefaults): CoffeeValues {
       process: str(o.process),
       processDetail: str(o.processDetail),
       percent: str(o.percent),
-    })),
-    packages: (defaults.packages ?? []).map((p) => ({ weightG: str(p.weightG), form: str(p.form), barcode: str(p.barcode) })),
+    })) ?? [emptyOrigin()],
+    packages: defaults.packages?.map((p) => ({ weightG: str(p.weightG), form: str(p.form), barcode: str(p.barcode) })) ?? [{ ...emptyPackage(), weightG: '250' }],
   };
 }
+
+const blank = (origin: OriginValues) => Object.values(origin).every((value) => value.trim() === '');
+/** Origin boxes left untouched at the end are not origins. */
+const filled = (origins: OriginValues[]) => origins.slice(0, origins.findLastIndex((origin) => !blank(origin)) + 1);
 
 const optional = (value: string) => (value.trim() === '' ? undefined : value.trim());
 /** Not a number stays as text, so the schema reports the field instead of dropping it. */
@@ -145,8 +153,8 @@ export function toSubmission(values: CoffeeValues, defaults: CoffeeFormDefaults)
   return drop({
     id: defaults.id,
     name: values.name.trim(),
-    // An untouched roaster is sent by id; a typed one by name.
-    roaster: known?.id !== undefined && known.name === roasterName ? { id: known.id } : { name: roasterName },
+    // A picked or untouched roaster is sent by id; a typed one by name.
+    roaster: values.roasterId !== '' ? { id: values.roasterId } : known?.id !== undefined && known.name === roasterName ? { id: known.id } : { name: roasterName },
     packages: values.packages.map((p) => drop({ weightG: number(p.weightG), form: p.form, barcode: optional(p.barcode) })),
     description: optional(values.description),
     productUrl: optional(values.productUrl),
@@ -154,7 +162,7 @@ export function toSubmission(values: CoffeeValues, defaults: CoffeeFormDefaults)
     limitedEdition: values.limitedEdition,
     discontinued: values.discontinued,
     composition: values.composition,
-    origins: values.origins.map((o) =>
+    origins: filled(values.origins).map((o) =>
       drop({
         countryCode: o.countryCode,
         region: optional(o.region),
