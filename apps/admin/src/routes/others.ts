@@ -150,6 +150,28 @@ function uidParam(c: AdminCtx): string {
   return uid;
 }
 
+const usersSchema = z.strictObject({ cursor: z.string().max(150).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
+
+/** GET /v1/admin/users: those who sent a coffee, most recent submission first. */
+export async function listUsers(c: AdminCtx) {
+  const query = readQuery(c, usersSchema);
+  const limit = query.limit ?? 50;
+  let before: [number, string] = [Number.MAX_SAFE_INTEGER, ''];
+  if (query.cursor !== undefined) {
+    const match = /^(\d{1,15})_([A-Za-z0-9_-]{1,128})$/.exec(query.cursor);
+    if (match === null) throw badRequest(['cursor']);
+    before = [Number(match[1]), match[2] as string];
+  }
+  const rows = await c.get('db').all<{ uid: string; last_submit_at: number } & Record<string, unknown>>({
+    sql: ADMIN_QUERIES.usersPage,
+    params: [before[0], before[1], limit + 1],
+  });
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
+  const more = rows.length > limit && last !== undefined;
+  return c.json({ items: items.map((r) => view(r)), cursor: more ? `${last.last_submit_at}_${last.uid}` : null, more });
+}
+
 /** GET /v1/admin/users/{uid}: their counters (no email: it lives in Auth). */
 export async function getUser(c: AdminCtx) {
   const row = await c.get('db').first<Record<string, unknown>>({ sql: CATALOG_QUERIES.userByUid, params: [uidParam(c)] });

@@ -189,6 +189,16 @@ export interface User {
   banned: boolean;
 }
 
+/** A row of the Users list: someone who sent a coffee. */
+export interface UserListItem {
+  uid: string;
+  createdAt: number;
+  lastSubmitAt: number;
+  approvedCount: number;
+  pendingCount: number;
+  banned: boolean;
+}
+
 export interface Report {
   id: string;
   coffeeId: string;

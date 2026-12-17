@@ -7,6 +7,7 @@ import { AdminApiError, type CoffeeDetail, type MergeRequest, type PhotoSide } f
 import type { CoffeeSubmission } from '@coffee-db/core-ts';
 import { Badge, Button, CoffeeForm, ConfirmDialog, Dialog, Notice, PageHeader, SafeLink, Section, StatusBadge, TextField } from '@coffee-db/ui';
 import { useRef, useState, type ReactNode } from 'react';
+import { date } from '../format.ts';
 import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
 import { Icon } from '../icons.tsx';
 import { useShortcuts } from '../keys.ts';
@@ -278,9 +279,9 @@ export function Review({ id }: { id: string }) {
                 )}
               </Fact>
               <Fact name="Sent">
-                {new Date(coffee.createdAt).toLocaleString()} ({coffee.createdVia})
+                {date(coffee.createdAt)} ({coffee.createdVia})
               </Fact>
-              <Fact name="Changed">{new Date(coffee.updatedAt).toLocaleString()}</Fact>
+              <Fact name="Changed">{date(coffee.updatedAt)}</Fact>
               <Fact name="Barcodes">{barcodes.length === 0 ? '—' : <span className="font-mono">{barcodes.join(', ')}</span>}</Fact>
               {coffee.productUrl === null ? null : (
                 <Fact name="Product page">

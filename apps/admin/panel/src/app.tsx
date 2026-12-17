@@ -343,7 +343,8 @@ function Screen({ page, id, onLockdown }: { page: string; id: string | undefined
     case 'roasters':
       return id === undefined ? <Roasters /> : <RoasterPage key={id} id={id} />;
     case 'users':
-      return <Users key={id} uid={id} />;
+      // No key: the list stays as it is when another user is opened.
+      return <Users uid={id} />;
     case 'reports':
       return <Reports />;
     case 'system':

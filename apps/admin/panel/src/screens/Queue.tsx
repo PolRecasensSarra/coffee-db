@@ -2,6 +2,7 @@
 import type { QueueItem, QueuePage } from '@coffee-db/data';
 import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee-db/ui';
 import { useState } from 'react';
+import { date } from '../format.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { href } from '../router.ts';
@@ -128,7 +129,7 @@ export function Queue() {
                       {item.roasterName} {item.roasterStatus === 'pending' ? <Badge tone="blue">new roaster</Badge> : null}
                     </span>
                   </td>
-                  <td className="text-stone-600">{new Date(item.createdAt).toLocaleString()}</td>
+                  <td className="text-stone-600">{date(item.createdAt)}</td>
                   <td>
                     {flagged(item) ? (
                       <span title="Possible duplicates">

@@ -187,6 +187,7 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     bad: async () => ({ path: '/v1/admin/barcodes/not-a-code' }),
     badStatus: 404,
   },
+  'GET /v1/admin/users': { ok: async () => ({ path: '/v1/admin/users' }), bad: async () => ({ path: '/v1/admin/users?cursor=x' }), badStatus: 400 },
   'GET /v1/admin/users/:uid': {
     ok: async () => {
       await coffeeFixture({ author: 'matrix-user' });

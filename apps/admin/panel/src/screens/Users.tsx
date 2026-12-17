@@ -1,80 +1,291 @@
-/** A user by uid (there is no list of users): their counters, ban and unban. */
-import { Badge, Button, ConfirmDialog, Notice, PageHeader, TextField } from '@coffee-db/ui';
-import { useState, type FormEvent } from 'react';
+/** Everyone who sent a coffee; one of them opens beside the table: counters, ban and unban. */
+import type { User, UserListItem } from '@coffee-db/data';
+import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee-db/ui';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useAction } from '../action.ts';
+import { LoadMoreWhenSeen } from '../coffee-rows.tsx';
 import { date } from '../format.ts';
+import { Icon } from '../icons.tsx';
+import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
-import { go } from '../router.ts';
-import { Loading } from '../ui.tsx';
+import { go, href } from '../router.ts';
+import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
+
+// amber, emerald and orange 300 are written out: the theme darkens those names in dark mode.
+const AVATARS = [
+  'from-[oklch(0.879_0.169_91.6)] to-rose-500',
+  'from-[oklch(0.845_0.143_164.98)] to-teal-600',
+  'from-sky-300 to-indigo-600',
+  'from-lime-300 to-emerald-600',
+  'from-[oklch(0.837_0.128_66.29)] to-fuchsia-600',
+  'from-violet-300 to-blue-600',
+  'from-rose-300 to-orange-500',
+  'from-cyan-300 to-sky-600',
+];
+
+/** The same user gets the same colours. */
+export function UserAvatar({ uid, size }: { uid: string; size: string }) {
+  // The top 3 bits of the mixed hash: its low ones repeat too much for 8 colours.
+  const hash = [...uid].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0);
+  return <span aria-hidden="true" className={`inline-block shrink-0 rounded-full bg-linear-135 ${AVATARS[Math.imul(hash, 0x9e3779b1) >>> 29]} ${size}`} />;
+}
 
 export function Users({ uid }: { uid: string | undefined }) {
-  const [text, setText] = useState(uid ?? '');
+  const { client } = usePanel();
+  const list = usePages<UserListItem>((cursor) => client.listUsers(cursor === undefined ? {} : { cursor }));
+  const [text, setText] = useState('');
   const open = (event: FormEvent) => {
     event.preventDefault();
-    if (text.trim() !== '') go('users', text.trim());
+    if (text.trim() === '') return;
+    go('users', text.trim());
+    setText('');
   };
+  const banned = (of: string, value: boolean) => list.change((user) => (user.uid === of ? { ...user, banned: value } : user));
   return (
     <>
-      <PageHeader title="Users" description="Emails are not stored here. To close an account, disable it in the Firebase console." />
-      <form className="flex items-end gap-2 rounded-xl border border-stone-200 bg-white p-4 shadow-xs" onSubmit={open}>
-        <div className="max-w-md flex-1">
-          <TextField label="User UID" value={text} onChange={(event) => setText(event.target.value)} />
+      <PageHeader
+        title="Users"
+        actions={
+          <form onSubmit={open} className="w-full sm:w-72">
+            <label className="relative block">
+              <span className="sr-only">User UID</span>
+              <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" />
+              <input
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                placeholder="Open by UID"
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full rounded-lg border border-stone-300 bg-white py-2 pr-3 pl-9 text-sm text-stone-900 shadow-xs placeholder:text-stone-400 focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-200"
+              />
+            </label>
+          </form>
+        }
+      />
+      <div className="flex items-start gap-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
+          {list.items === undefined ? (
+            list.error === undefined ? (
+              <Loading />
+            ) : null
+          ) : list.items.length === 0 ? (
+            <Empty>Nobody has sent a coffee yet.</Empty>
+          ) : (
+            <UserTable items={list.items} open={uid} />
+          )}
+          <LoadMoreWhenSeen
+            more={list.more}
+            busy={list.busy}
+            loadMore={list.loadMore}
+            button={(load) => (
+              <Button className="self-start" disabled={list.busy} onClick={load}>
+                Load more
+              </Button>
+            )}
+          />
         </div>
-        <Button type="submit" variant="primary">
-          Open
-        </Button>
-      </form>
-      {uid === undefined ? null : <UserCard key={uid} uid={uid} />}
+        {uid === undefined ? null : <UserPanel key={uid} uid={uid} onBanned={(value) => banned(uid, value)} />}
+      </div>
     </>
   );
 }
 
-function UserCard({ uid }: { uid: string }) {
+function UserTable({ items, open }: { items: UserListItem[]; open: string | undefined }) {
+  // With the card open beside it there is no room for this column.
+  const first = open === undefined ? '' : 'lg:hidden';
+  return (
+    <div className={TABLE_BOX}>
+      <table className={TABLE}>
+        <thead>
+          <tr>
+            <th>User</th>
+            <th className="text-right">Approved</th>
+            <th className="text-right">Pending</th>
+            <th>Last submission</th>
+            <th className={first}>First submission</th>
+            {/* relative: the hidden text is absolute and would widen the page on narrow screens. */}
+            <th className="relative">
+              <span className="sr-only">Status</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((user) => {
+            const opened = user.uid === open;
+            const faded = user.banned ? 'text-stone-400' : '';
+            return (
+              <tr
+                key={user.uid}
+                data-uid={user.uid}
+                className={`cursor-pointer hover:bg-stone-50 ${opened ? 'bg-brand-50' : ''}`}
+                aria-current={opened ? 'true' : undefined}
+                onClick={(event) => {
+                  // The link moves by itself.
+                  if ((event.target as HTMLElement).closest('a') === null) go('users', opened ? undefined : user.uid);
+                }}
+              >
+                <td className={opened ? 'shadow-[inset_2px_0_0_var(--color-brand-600)]' : ''}>
+                  <span className="flex items-center gap-2.5">
+                    <UserAvatar uid={user.uid} size="size-6" />
+                    <a className={`${ROW_LINK} font-mono text-[13px] ${user.banned ? '!text-stone-400' : ''}`} href={href('users', user.uid)} title={user.uid}>
+                      {user.uid.length > 12 ? `${user.uid.slice(0, 12)}…` : user.uid}
+                    </a>
+                  </span>
+                </td>
+                <td className={`text-right tabular-nums ${faded}`}>{user.approvedCount}</td>
+                <td className="text-right tabular-nums">
+                  {user.pendingCount > 0 ? <Badge tone="amber">{user.pendingCount}</Badge> : <span className="text-stone-400">0</span>}
+                </td>
+                <td className={`whitespace-nowrap ${faded}`}>{date(user.lastSubmitAt)}</td>
+                <td className={`whitespace-nowrap ${user.banned ? 'text-stone-400' : 'text-stone-500'} ${first}`}>{date(user.createdAt)}</td>
+                <td>{user.banned ? <Badge tone="red">Banned</Badge> : null}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Closes the card; the focus goes back to its row, if that one is on screen. */
+function close(uid: string) {
+  const row = [...document.querySelectorAll<HTMLElement>('tr[data-uid]')].find((tr) => tr.dataset.uid === uid);
+  const box = row?.getBoundingClientRect();
+  if (box !== undefined && box.bottom > 0 && box.top < window.innerHeight) row?.querySelector('a')?.focus({ preventScroll: true });
+  go('users');
+}
+
+/** How many they sent today (UTC, as the daily limit counts): dayCount is of the last day they sent. */
+function sentToday(user: User): number {
+  const day = (ms: number) => Math.floor(ms / 86_400_000);
+  return user.lastSubmitAt !== null && day(user.lastSubmitAt) === day(Date.now()) ? user.dayCount : 0;
+}
+
+function CopyUid({ uid }: { uid: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Button
+      variant="ghost"
+      className="-my-1.5 p-1.5"
+      aria-label="Copy UID"
+      onClick={() => {
+        // Without permission the icon just does not change.
+        navigator.clipboard.writeText(uid).then(
+          () => setCopied(true),
+          () => undefined,
+        );
+      }}
+    >
+      <Icon name={copied ? 'check' : 'copy'} />
+    </Button>
+  );
+}
+
+/** One user beside the table; over the whole screen when it is narrow. */
+function UserPanel({ uid, onBanned }: { uid: string; onBanned: (banned: boolean) => void }) {
   const { client, toast } = usePanel();
   const card = useLoad(() => client.getUser(uid), uid);
   const { busy, message, run } = useAction();
   const [confirming, setConfirming] = useState(false);
+  const heading = useId();
   const user = card.data;
-  if (user === undefined) {
-    return card.error === undefined ? <Loading /> : <Notice kind="error">{card.error}</Notice>;
-  }
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      // With a dialog open, Escape is the dialog's.
+      if (event.key === 'Escape' && !event.defaultPrevented && document.querySelector('dialog[open]') === null) close(uid);
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [uid]);
   const setBanned = (banned: boolean) => {
     setConfirming(false);
     run(async () => {
       await (banned ? client.banUser(uid) : client.unbanUser(uid));
-      card.set({ ...user, banned });
+      if (user !== undefined) card.set({ ...user, banned });
+      onBanned(banned);
       toast(banned ? 'Banned.' : 'Unbanned.');
     });
   };
   return (
-    <section className="flex max-w-2xl flex-col gap-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
-      <h3 className="flex flex-wrap items-center gap-2 font-mono text-sm font-semibold break-all">
-        {user.uid} {user.banned ? <Badge tone="red">banned</Badge> : null}
-      </h3>
-      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        {(
-          [
-            ['First submission', date(user.createdAt)],
-            ['Last submission', user.lastSubmitAt === null ? '—' : date(user.lastSubmitAt)],
-            ['Approved', user.approvedCount],
-            ['Pending', user.pendingCount],
-          ] as const
-        ).map(([name, value]) => (
-          <div key={name} className="flex flex-col gap-0.5 rounded-lg bg-stone-50 px-3 py-2">
-            <dt className="text-xs font-medium text-stone-500">{name}</dt>
-            <dd className="font-semibold">{value}</dd>
+    <aside
+      aria-labelledby={heading}
+      className="rounded-xl border border-stone-200 bg-white shadow-sm max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:overflow-y-auto max-lg:rounded-none max-lg:border-0 lg:sticky lg:top-8 lg:w-[380px] lg:shrink-0"
+    >
+      <div className="flex items-start gap-3.5 border-b border-stone-200 p-5">
+        <Button variant="ghost" className="-m-1.5 p-1.5 lg:hidden" aria-label="Back" onClick={() => close(uid)}>
+          <Icon name="left" />
+        </Button>
+        <UserAvatar uid={uid} size="size-11" />
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          <div className="flex max-w-full items-center gap-2">
+            <h2 id={heading} className="min-w-0 font-mono text-[13px] font-semibold break-all">
+              {uid}
+            </h2>
+            <CopyUid uid={uid} />
           </div>
-        ))}
-      </dl>
-      {message === undefined ? null : <Notice>{message}</Notice>}
-      {user.banned ? (
-        <Button className="self-start" disabled={busy} onClick={() => setBanned(false)}>
-          Unban
+          {user === undefined ? null : (
+            <Badge tone={user.banned ? 'red' : 'green'}>
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              {user.banned ? 'Banned' : 'Active'}
+            </Badge>
+          )}
+        </div>
+        <Button variant="ghost" className="-m-1.5 p-1.5 max-lg:hidden" aria-label="Close" onClick={() => close(uid)}>
+          <Icon name="x" />
         </Button>
+      </div>
+      {user === undefined ? (
+        <div className="p-5">{card.error === undefined ? <Loading /> : <Notice kind="error">{card.error}</Notice>}</div>
       ) : (
-        <Button className="self-start" variant="danger" disabled={busy} onClick={() => setConfirming(true)}>
-          Ban
-        </Button>
+        <>
+          <dl className="grid grid-cols-3 divide-x divide-stone-200 border-b border-stone-200">
+            {(
+              [
+                ['Approved', user.approvedCount, ''],
+                ['Pending', user.pendingCount, user.pendingCount > 0 ? 'text-amber-700 dark:text-amber-400' : ''],
+                ['Sent today', sentToday(user), ''],
+              ] as const
+            ).map(([name, value, colour]) => (
+              <div key={name} className="px-5 py-4">
+                <dt className="text-xs text-stone-500">{name}</dt>
+                <dd className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${colour}`}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <dl className="divide-y divide-stone-100 px-5 py-1.5 text-sm">
+            {(
+              [
+                ['Last submission', user.lastSubmitAt === null ? '—' : date(user.lastSubmitAt)],
+                ['First submission', date(user.createdAt)],
+              ] as const
+            ).map(([name, value]) => (
+              <div key={name} className="flex justify-between gap-4 py-2.5">
+                <dt className="text-stone-500">{name}</dt>
+                <dd className="font-medium tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-col gap-3 border-t border-stone-200 p-5">
+            {message === undefined ? null : <Notice>{message}</Notice>}
+            {user.banned ? (
+              <Button className="w-full" disabled={busy} onClick={() => setBanned(false)}>
+                Unban user
+              </Button>
+            ) : (
+              <Button variant="dangerOutline" className="w-full" disabled={busy} onClick={() => setConfirming(true)}>
+                <Icon name="ban" />
+                Ban user
+              </Button>
+            )}
+          </div>
+        </>
       )}
       <ConfirmDialog
         open={confirming}
@@ -84,6 +295,6 @@ function UserCard({ uid }: { uid: string }) {
         onConfirm={() => setBanned(true)}
         onClose={() => setConfirming(false)}
       />
-    </section>
+    </aside>
   );
 }

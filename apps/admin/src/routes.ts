@@ -57,6 +57,7 @@ export const ROUTES = [
   { method: 'PUT', path: '/v1/admin/roasters/:id', level: 'admin', maxQueries: 5, maxBody: 2048 },
   { method: 'POST', path: '/v1/admin/roasters/:id/merge', level: 'adminRecent', maxQueries: 12, maxBody: 1024 },
   // Users and reports
+  { method: 'GET', path: '/v1/admin/users', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/users/:uid', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/users/:uid/ban', level: 'adminRecent', maxQueries: 3, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/users/:uid/unban', level: 'admin', maxQueries: 3, maxBody: 0 },
