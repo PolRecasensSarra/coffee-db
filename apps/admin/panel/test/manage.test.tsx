@@ -192,12 +192,12 @@ describe('replacing a photo', () => {
 describe('roasters', () => {
   it('searches only when asked', async () => {
     const client = fakeClient();
-    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'pending' }] });
+    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'pending', countryCode: null, website: null, coffeeCount: 0 }] });
     open('#/roasters', client);
     await screen.findByRole('heading', { name: 'Roasters' });
     await click('Search');
     expect(client.searchRoasters).not.toHaveBeenCalled();
-    await type('Roaster name starts with', 'no');
+    await type('Name contains', 'no');
     await click('Search');
     expect((await screen.findByRole('link', { name: 'Nomad' })).getAttribute('href')).toBe(`#/roasters/${A}`);
     expect(screen.getByText('pending')).toBeTruthy();
@@ -206,8 +206,8 @@ describe('roasters', () => {
   it('lists every roaster A to Z on opening, loads more, and comes back after a search', async () => {
     const client = fakeClient();
     client.listRoasters
-      .mockResolvedValueOnce({ items: [{ id: A, name: 'Alpha', status: 'approved' }], cursor: 'next', more: true })
-      .mockResolvedValueOnce({ items: [{ id: B, name: 'Beta', status: 'pending' }], cursor: null, more: false })
+      .mockResolvedValueOnce({ items: [{ id: A, name: 'Alpha', status: 'approved', countryCode: null, website: null, coffeeCount: 0 }], cursor: 'next', more: true })
+      .mockResolvedValueOnce({ items: [{ id: B, name: 'Beta', status: 'pending', countryCode: null, website: null, coffeeCount: 0 }], cursor: null, more: false })
       .mockResolvedValueOnce({ items: [], cursor: null, more: false });
     client.searchRoasters.mockResolvedValue({ items: [] });
     open('#/roasters', client);
@@ -216,7 +216,7 @@ describe('roasters', () => {
     await screen.findByRole('link', { name: 'Beta' });
     expect(client.listRoasters).toHaveBeenLastCalledWith({ cursor: 'next' });
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
-    await type('Roaster name starts with', 'zz');
+    await type('Name contains', 'zz');
     await click('Search');
     await screen.findByText('No roasters found.');
     expect(screen.queryByRole('link', { name: 'Alpha' })).toBeNull();
@@ -230,6 +230,44 @@ describe('roasters', () => {
     client.listRoasters.mockRejectedValue(apiError('internal', 500));
     open('#/roasters', client);
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('shows the country, the website domain and the coffee count in the table', async () => {
+    const client = fakeClient();
+    client.listRoasters.mockResolvedValue(page([{ id: A, name: 'Nomad', status: 'approved', countryCode: 'ES', website: 'https://www.nomad.example/shop', coffeeCount: 3 }]));
+    open('#/roasters', client);
+    const cells = within((await screen.findByRole('link', { name: 'Nomad' })).closest('tr') as HTMLElement);
+    cells.getByText('Spain');
+    cells.getByText('3');
+    const site = cells.getByRole('link', { name: 'nomad.example' });
+    expect(site.getAttribute('href')).toBe('https://www.nomad.example/shop');
+    expect(site.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('deletes a roaster only without coffees, after confirming, and goes back to the list', async () => {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue({ ...roaster, coffeeCount: 0 });
+    client.listRoasters.mockResolvedValue(page([]));
+    client.deleteRoaster.mockRejectedValueOnce(apiError('has_coffees', 409));
+    client.deleteRoaster.mockResolvedValue({ id: A, deleted: true });
+    open(`#/roasters/${A}`, client);
+    await screen.findByRole('button', { name: 'Delete roaster' });
+    await click('Delete roaster');
+    await confirm('Delete');
+    expect((await screen.findByRole('alert')).textContent).toContain('still has coffees');
+    await click('Delete roaster');
+    await confirm('Delete');
+    await screen.findByText('Roaster deleted.');
+    expect(window.location.hash).toBe('#/roasters');
+    expect(client.deleteRoaster).toHaveBeenLastCalledWith(A, 40);
+  });
+
+  it('offers no delete on a roaster with coffees', async () => {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue(roaster);
+    open(`#/roasters/${A}`, client);
+    await screen.findByRole('heading', { name: 'Nomad' });
+    expect(screen.queryByRole('button', { name: 'Delete roaster' })).toBeNull();
   });
 
   it("lists the roaster's coffees A to Z in a state, without repeating the roaster, and loads more", async () => {
@@ -271,7 +309,7 @@ describe('roasters', () => {
   it('merges into another one after confirming, and explains a repeated coffee', async () => {
     const client = fakeClient();
     client.getRoaster.mockImplementation((id) => Promise.resolve({ ...roaster, id }));
-    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'approved' }, { id: B, name: 'Nomad Coffee', status: 'approved' }] });
+    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'approved', countryCode: null, website: null, coffeeCount: 0 }, { id: B, name: 'Nomad Coffee', status: 'approved', countryCode: null, website: null, coffeeCount: 0 }] });
     client.mergeRoaster.mockRejectedValueOnce(apiError('duplicate', 409));
     open(`#/roasters/${A}`, client);
     await screen.findByText('3 coffees');

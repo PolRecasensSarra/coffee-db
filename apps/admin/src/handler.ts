@@ -51,6 +51,7 @@ import {
 import { getPublishedFile } from './routes/export.ts';
 import { checkImport } from './routes/import.ts';
 import {
+  deleteRoaster,
   editRoaster,
   getHealth,
   getRoaster,
@@ -273,6 +274,7 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'GET /v1/admin/roasters/:id': (c) => getRoaster(c),
   'PUT /v1/admin/roasters/:id': editRoaster,
   'POST /v1/admin/roasters/:id/merge': mergeRoaster,
+  'POST /v1/admin/roasters/:id/delete': deleteRoaster,
   'GET /v1/admin/users': (c) => listUsers(c),
   'GET /v1/admin/users/:uid': (c) => getUser(c),
   'POST /v1/admin/users/:uid/ban': setBanned(true),

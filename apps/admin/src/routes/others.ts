@@ -46,8 +46,8 @@ function withoutHalfTyped(typed: string): string | null {
 }
 
 /**
- * GET /v1/admin/roasters?q=: roasters whose name starts like this. Without
- * `q` (block 22): every roaster A to Z, 20 at a time, paged by `cursor`.
+ * GET /v1/admin/roasters?q=: roasters with this text anywhere in their name
+ * (block A8). Without `q` (block 22): every roaster A to Z, 20 at a time, paged by `cursor`.
  */
 export async function listRoasters(c: AdminCtx) {
   const query = readQuery(c, roasterSearch);
@@ -66,14 +66,15 @@ export async function listRoasters(c: AdminCtx) {
   if (query.cursor !== undefined) throw badRequest(['cursor']);
   const typed = normalizeText(query.q);
   const shorter = withoutHalfTyped(typed);
-  const prefix = roasterNameKey(shorter ?? query.q);
-  if (prefix === '') throw badRequest(['q']);
-  const rows = await c.get('db').all<{ name: string; name_key: string }>({
-    sql: CATALOG_QUERIES.similarRoasters,
-    // A shortened prefix matches more than was typed: read extra, then filter.
-    params: [prefix, `${prefix}￿`, shorter === null ? limit : 50],
+  // A name of generic words only ("coffee") has no name_key: look for what was typed.
+  const text = roasterNameKey(shorter ?? query.q) || typed;
+  if (text === '') throw badRequest(['q']);
+  const rows = await c.get('db').all<{ name: string } & Record<string, unknown>>({
+    sql: ADMIN_QUERIES.roastersWithText,
+    // A shortened text matches more than was typed: read extra, then filter.
+    params: [text, shorter === null ? limit : 50],
   });
-  const found = shorter === null ? rows : rows.filter((r) => r.name_key === prefix || normalizeText(r.name).startsWith(typed));
+  const found = shorter === null ? rows : rows.filter((r) => roasterNameKey(r.name) === text || normalizeText(r.name).includes(typed));
   return c.json({ items: found.slice(0, limit).map((r) => view(r)) });
 }
 
@@ -140,6 +141,38 @@ export async function mergeRoaster(c: AdminCtx, deps: AdminDeps) {
     }),
   ]);
   return c.json({ id, status: 'merged', mergedInto: into, updatedAt: now });
+}
+
+/**
+ * POST /v1/admin/roasters/{id}/delete (If-Match): only a roaster with no coffee
+ * in any state and no other roaster merged into it. Publication is incremental
+ * and only drops `merged` roasters, so a deleted one leaves the published files
+ * at the weekly rebuild (Sundays).
+ */
+export async function deleteRoaster(c: AdminCtx, deps: AdminDeps) {
+  const id = idParam(c);
+  const expected = ifMatch(c);
+  const [found, coffees, merged] = (await c.get('db').batch([
+    { sql: CATALOG_QUERIES.roasterById, params: [id] },
+    { sql: ADMIN_QUERIES.roasterHasCoffees, params: [id] },
+    { sql: ADMIN_QUERIES.roasterHasMerged, params: [id] },
+  ])) as unknown as [RoasterRow[], unknown[], unknown[]];
+  const roaster = found[0];
+  if (roaster === undefined) throw notFound();
+  if (roaster.status === 'merged') throw new AdminError(409, 'wrong_status');
+  if (coffees.length > 0) throw new AdminError(409, 'has_coffees');
+  if (merged.length > 0) throw new AdminError(409, 'has_merged');
+  if (roaster.updated_at !== expected) throw conflict({ updatedAt: roaster.updated_at });
+  const now = deps.nowMs();
+  await write(c, [
+    ...guarded({ sql: ADMIN_WRITES.deleteRoaster, params: [id, expected] }),
+    ...tail(c, now, {
+      audits: [{ action: 'roaster_delete', roaster: id, before: { name: roaster.name, status: roaster.status } }],
+      stats: { [STAT_KEYS.roastersPending]: roaster.status === 'pending' ? -1 : 0 },
+      catalogChanged: true,
+    }),
+  ]);
+  return c.json({ id, deleted: true });
 }
 
 // ---------------------------------------------------------------- users

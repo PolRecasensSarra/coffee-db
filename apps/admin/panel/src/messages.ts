@@ -13,6 +13,8 @@ const MESSAGES: Record<string, string> = {
   wrong_status: 'It is no longer in a state that allows this. Reload.',
   id_taken: 'That id is already used.',
   in_use: 'It is still in use.',
+  has_coffees: 'This roaster still has coffees (in any state). Move or merge them first.',
+  has_merged: 'Other roasters were merged into this one, so it cannot be deleted.',
   bad_request: 'The server refused some fields.',
   too_large: 'Too large.',
   send_webp: 'The photo must be a WebP file.',
