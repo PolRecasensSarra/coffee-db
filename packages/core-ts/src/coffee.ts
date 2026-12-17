@@ -11,7 +11,7 @@ const L = LIMITS;
 
 export const uuidV7Schema = z.string().regex(UUID_V7, 'Expected a lower-case UUID v7');
 
-const enumOf = <K extends EnumName>(name: K) => z.enum(enumValues(name));
+export const enumOf = <K extends EnumName>(name: K) => z.enum(enumValues(name));
 
 /** Trimmed text of 1..max characters. */
 const text = (max: number) => z.string().trim().min(1).max(max);

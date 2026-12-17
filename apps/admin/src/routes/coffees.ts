@@ -14,6 +14,7 @@ import {
   coffeeSubmissionSchema,
   componentsKey,
   dedupeKey,
+  enumOf,
   findSimilar,
   isCatalogBarcode,
   newUuidV7,
@@ -100,12 +101,24 @@ export async function getQueue(c: AdminCtx, deps: AdminDeps) {
   });
 }
 
+const SORTS = ['added_new', 'added_old', 'az', 'za'] as const;
+type Sort = (typeof SORTS)[number];
+const flag = z.enum(['0', '1']).optional();
+
 const listSchema = z.strictObject({
   status: z.enum(STATUSES),
   q: z.string().max(120).optional(),
-  /** Only this roaster's coffees, A to Z by name (its page in the panel). */
+  /** Only this roaster's coffees. */
   roaster: uuidV7Schema.optional(),
-  cursor: z.string().max(200).optional(),
+  sort: z.enum(SORTS).optional(),
+  /** Some origin of the coffee is from this country / uses this process (both: the same origin). */
+  country: z.string().regex(/^[A-Z]{2}$/).optional(),
+  process: enumOf('process').optional(),
+  roast: enumOf('roastLevel').optional(),
+  photo: flag,
+  discontinued: flag,
+  decaf: flag,
+  cursor: z.string().max(240).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
@@ -129,117 +142,105 @@ function roasterCandidates(words: readonly string[]): { key: string; rest: strin
   return out.filter((c) => c.key !== '');
 }
 
-/** "key|id" after the last row of a page sorted by name. */
-function nameCursor(raw: string | undefined): [string, string] {
-  if (raw === undefined || raw === '') return ['', ''];
-  const cut = raw.lastIndexOf('|');
-  if (cut < 0) throw badRequest(['cursor']);
-  return [raw.slice(0, cut), raw.slice(cut + 1)];
-}
-
-/** The number a count query gives (only asked for on the first page of a list). */
-async function countOf(db: { all: <T>(query: Query) => Promise<T[]> }, sql: string, params: readonly (string | number)[]): Promise<number> {
-  const rows = await db.all<{ n: number }>({ sql, params });
-  return Number(rows[0]?.n ?? 0);
-}
+const LIST_SQL: Record<Sort, string> = {
+  added_new: ADMIN_QUERIES.coffeeListAddedNew,
+  added_old: ADMIN_QUERIES.coffeeListAddedOld,
+  az: ADMIN_QUERIES.coffeeListAz,
+  za: ADMIN_QUERIES.coffeeListZa,
+};
 
 /**
- * GET /v1/admin/coffees?status=&q=&roaster=&cursor=: any state, by text anywhere
- * in the name (and roaster), every coffee of one roaster A to Z, or newest change first.
+ * "sort:stage:key|id" after the last row of a page: the order, the way of
+ * searching that found the first page, and the row's name_key or created_at.
+ */
+function listCursor(raw: string | undefined, sort: Sort, searching: boolean): { stage: number; after: [string | number, string] } | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  const match = /^(added_new|added_old|az|za):([012]):(.*)\|([0-9a-f-]{36})$/s.exec(raw);
+  if (match === null || match[1] !== sort) throw badRequest(['cursor']);
+  const [, , stage, key, id] = match as unknown as [string, string, string, string, string];
+  const byName = sort === 'az' || sort === 'za';
+  if ((!byName && !/^\d{1,15}$/.test(key)) || (!searching && stage !== '0')) throw badRequest(['cursor']);
+  return { stage: Number(stage), after: [byName ? key : Number(key), id] };
+}
+
+type ListRow = { id: string; name_key: string; created_at: number } & Record<string, unknown>;
+
+/**
+ * GET /v1/admin/coffees: any state, every filter at once, by text anywhere in
+ * the name (and roaster), newest added first unless `sort` says otherwise.
  */
 export async function listCoffees(c: AdminCtx) {
   const query = readQuery(c, listSchema);
   const limit = query.limit ?? 50;
+  const sort = query.sort ?? 'added_new';
   const db = c.get('db');
-  if (query.roaster !== undefined) {
-    const text = query.q === undefined ? '' : searchKey(normalizeText(query.q));
-    const after = nameCursor(query.cursor);
-    const rows = await db.all<{ id: string; name_key: string } & Record<string, unknown>>({
-      sql: ADMIN_QUERIES.coffeesOfRoasterByNameText,
-      params: [query.roaster, query.status, text, after[0], after[1], limit],
-    });
-    const last = rows.at(-1);
-    const total = after[1] === '' ? await countOf(db, ADMIN_QUERIES.countOfRoasterByNameText, [query.roaster, query.status, text]) : undefined;
-    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.name_key}|${last.id}`, more: rows.length === limit, ...(total === undefined ? {} : { total }) });
-  }
+  let typed = '';
   if (query.q !== undefined && query.q.trim() !== '') {
-    const typed = normalizeText(query.q);
+    typed = normalizeText(query.q);
     if (typed === '') throw badRequest(['q']);
-    // The cursor says which way of searching found the first page: "key|id" (the
-    // name as typed), "1:key|id" (with "café de", weights and forms dropped) or
-    // "2:key|id" (inside the roaster named at the start or end). Keys never hold ':'.
-    let mode: number | undefined;
-    let after: [string, string] = ['', ''];
-    if (query.cursor !== undefined && query.cursor !== '') {
-      const tagged = /^([12]):/.exec(query.cursor);
-      mode = tagged === null ? 0 : Number(tagged[1]);
-      const raw = tagged === null ? query.cursor : query.cursor.slice(2);
-      const cut = raw.lastIndexOf('|');
-      if (cut < 0) throw badRequest(['cursor']);
-      after = [raw.slice(0, cut), raw.slice(cut + 1)];
-    }
-    const own = searchKey(typed);
-    const byName = (text: string) =>
-      db.all<{ id: string; name_key: string } & Record<string, unknown>>({
-        sql: ADMIN_QUERIES.coffeesByNameText,
-        params: [query.status, text, text, after[0], after[1], limit],
+  }
+  const cursor = listCursor(query.cursor, sort, typed !== '');
+  const bit = (value: '0' | '1' | undefined) => (value === undefined ? null : Number(value));
+  /** ?1 to ?10 of the list queries, for one way of searching. */
+  const filters = (either: string, roaster: string | null, name: string) => [
+    query.status,
+    either,
+    roaster,
+    name,
+    query.country ?? null,
+    query.process ?? null,
+    query.roast ?? null,
+    bit(query.photo),
+    bit(query.discontinued),
+    bit(query.decaf),
+  ];
+  const roaster = query.roaster ?? null;
+  const own = typed === '' ? '' : searchKey(typed);
+
+  /**
+   * The ways of searching, in order; null = nothing to ask. Block 22: what was
+   * found before is found the same way; the other ways only run when it finds nothing.
+   */
+  const stages: (() => Promise<ReturnType<typeof filters> | null>)[] = [
+    () => Promise.resolve(filters(typed, roaster, '')),
+    () => Promise.resolve(own === '' || own === typed ? null : filters(own, roaster, '')),
+    async () => {
+      const candidates = roasterCandidates(typed.split(' '));
+      const roasters = await db.all<{ id: string; name_key: string }>({
+        sql: ADMIN_QUERIES.importRoasters,
+        params: [JSON.stringify([...new Set(candidates.map((c) => c.key))])],
       });
-    /** Block 22: what was found before is found the same way; the other ways only run when it finds nothing. */
-    let inRoaster: { roaster: string; text: string } | undefined;
-    const stages: (() => Promise<({ id: string; name_key: string } & Record<string, unknown>)[]>)[] = [
-      () => byName(typed),
-      () => (own === '' || own === typed ? Promise.resolve([]) : byName(own)),
-      async () => {
-        const candidates = roasterCandidates(typed.split(' '));
-        const roasters = await db.all<{ id: string; name_key: string }>({
-          sql: ADMIN_QUERIES.importRoasters,
-          params: [JSON.stringify([...new Set(candidates.map((c) => c.key))])],
-        });
-        const hit = candidates.flatMap((c) => {
-          const roaster = roasters.find((r) => r.name_key === c.key);
-          return roaster === undefined ? [] : [{ roaster: roaster.id, text: searchKey(c.rest) }];
-        })[0];
-        if (hit === undefined) return [];
-        inRoaster = hit;
-        return db.all<{ id: string; name_key: string } & Record<string, unknown>>({
-          sql: ADMIN_QUERIES.coffeesOfRoasterByNameText,
-          params: [hit.roaster, query.status, hit.text, after[0], after[1], limit],
-        });
-      },
-    ];
-    let rows: ({ id: string; name_key: string } & Record<string, unknown>)[] = [];
-    let used = mode ?? 0;
-    if (mode === undefined) {
-      for (const [index, stage] of stages.entries()) {
-        used = index;
-        rows = await stage();
-        if (rows.length > 0) break;
-      }
-    } else rows = await (stages[mode] as () => Promise<typeof rows>)();
-    const last = rows.at(-1);
-    const tag = used === 0 ? '' : `${String(used)}:`;
-    let total: number | undefined;
-    if (after[1] === '') {
-      if (used === 0) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, typed, typed]);
-      else if (used === 1) total = await countOf(db, ADMIN_QUERIES.countByNameText, [query.status, own, own]);
-      else if (inRoaster !== undefined) total = await countOf(db, ADMIN_QUERIES.countOfRoasterByNameText, [inRoaster.roaster, query.status, inRoaster.text]);
-      else total = 0;
-    }
-    return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${tag}${last.name_key}|${last.id}`, more: rows.length === limit, ...(total === undefined ? {} : { total }) });
+      const hit = candidates.flatMap((c) => {
+        const found = roasters.find((r) => r.name_key === c.key);
+        return found === undefined ? [] : [{ roaster: found.id, text: searchKey(c.rest) }];
+      })[0];
+      if (hit === undefined || (roaster !== null && roaster !== hit.roaster)) return null;
+      return filters('', hit.roaster, hit.text);
+    },
+  ];
+
+  let rows: ListRow[] = [];
+  let used = 0;
+  let found: ReturnType<typeof filters> | null = null;
+  const first = cursor?.stage ?? 0;
+  const last = cursor === undefined && typed !== '' ? stages.length - 1 : first;
+  for (let stage = first; stage <= last; stage++) {
+    const params = await (stages[stage] as (typeof stages)[number])();
+    if (params === null) continue;
+    used = stage;
+    found = params;
+    rows = await db.all<ListRow>({ sql: LIST_SQL[sort], params: [...params, ...(cursor?.after ?? [null, null]), limit] });
+    if (rows.length > 0) break;
   }
-  let before: [number, string] = [Number.MAX_SAFE_INTEGER, ''];
-  if (query.cursor !== undefined && query.cursor !== '') {
-    const match = /^(\d{1,15})_([0-9a-f-]{36})$/.exec(query.cursor);
-    if (match === null) throw badRequest(['cursor']);
-    before = [Number(match[1]), match[2] as string];
+
+  let total: number | undefined;
+  if (cursor === undefined) {
+    const counted = rows.length === 0 || found === null ? [] : await db.all<{ n: number }>({ sql: ADMIN_QUERIES.coffeeListCount, params: found });
+    total = Number(counted[0]?.n ?? 0);
   }
-  const rows = await db.all<{ id: string; updated_at: number } & Record<string, unknown>>({
-    sql: ADMIN_QUERIES.coffeesByStatus,
-    params: [query.status, before[0], before[1], limit],
-  });
-  const last = rows.at(-1);
-  const total = query.cursor === undefined || query.cursor === '' ? await countOf(db, ADMIN_QUERIES.countByStatus, [query.status]) : undefined;
-  return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.updated_at}_${last.id}`, more: rows.length === limit, ...(total === undefined ? {} : { total }) });
+  const end = rows.at(-1);
+  const next = end === undefined ? null : `${sort}:${String(used)}:${String(sort === 'az' || sort === 'za' ? end.name_key : end.created_at)}|${end.id}`;
+  return c.json({ items: rows.map((r) => view(r)), cursor: next, more: rows.length === limit, ...(total === undefined ? {} : { total }) });
 }
 
 /** GET /v1/admin/barcodes/{code}: which coffee holds this code (block 22). */

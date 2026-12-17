@@ -9,8 +9,8 @@ import type {
   AuditRow,
   Changed,
   CoffeeDetail,
+  CoffeeFilters,
   CoffeeListItem,
-  CoffeeStatus,
   Health,
   ImportCheck,
   ImportItem,
@@ -127,8 +127,15 @@ export function createAdminClient(options: AdminClientOptions) {
     endSession: () => call<{ ok: true }>('DELETE', '/v1/admin/session'),
     // Coffees
     queue: (query: PageQuery = {}) => call<QueuePage>('GET', '/v1/admin/queue', { query: page(query) }),
-    searchCoffees: (query: PageQuery & { status: CoffeeStatus; q?: string; roaster?: string }) =>
-      call<Page<CoffeeListItem>>('GET', '/v1/admin/coffees', { query: { status: query.status, q: query.q, roaster: query.roaster, ...page(query) } }),
+    searchCoffees: (query: PageQuery & CoffeeFilters) => {
+      const { status, q, roaster, country, process, roast } = query;
+      const flag = (value: boolean | undefined) => (value === undefined ? undefined : value ? '1' : '0');
+      // One roaster's coffees (its page) stay A to Z.
+      const sort = query.sort ?? (roaster === undefined ? undefined : 'az');
+      return call<Page<CoffeeListItem>>('GET', '/v1/admin/coffees', {
+        query: { status, q, roaster, sort, country, process, roast, photo: flag(query.photo), discontinued: flag(query.discontinued), decaf: flag(query.decaf), ...page(query) },
+      });
+    },
     getCoffee: (id: string) => call<CoffeeDetail>('GET', coffee(id)),
     createCoffee: (body: CoffeeSubmissionInput) => call<Saved>('POST', '/v1/admin/coffees', { json: body }),
     updateCoffee: (id: string, body: CoffeeSubmissionInput, updatedAt: number) =>

@@ -34,7 +34,7 @@ const roaster: Roaster = {
 describe('catalog', () => {
   it('lists approved coffees on opening, searches by name and state, and pages', async () => {
     const client = fakeClient();
-    const coffee = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: false };
+    const coffee = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, createdAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: false };
     client.searchCoffees.mockResolvedValueOnce(page([coffee], 'c1'));
     client.searchCoffees.mockResolvedValueOnce(page([{ ...coffee, id: B, name: 'Kenya 2' }]));
     client.searchCoffees.mockResolvedValue(page([]));
@@ -55,7 +55,7 @@ describe('catalog', () => {
 
   it('searches while typing, after a short pause, and keeps the search after opening one', async () => {
     const client = fakeClient();
-    const kenya = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: false };
+    const kenya = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, createdAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: false };
     client.searchCoffees.mockImplementation(async ({ q }) => page(q === 'ke' ? [kenya] : []));
     open('#/catalog', client);
     await screen.findByText('No coffees found.');
@@ -69,8 +69,8 @@ describe('catalog', () => {
 
   it('shows a Discontinued badge only on discontinued coffees', async () => {
     const client = fakeClient();
-    const old = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: true };
-    const current = { id: B, name: 'Peru', status: 'approved' as const, updatedAt: 2, roasterName: 'Ciano', hasFrontPhoto: false, discontinued: false };
+    const old = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, createdAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: true };
+    const current = { id: B, name: 'Peru', status: 'approved' as const, updatedAt: 2, createdAt: 1, roasterName: 'Ciano', hasFrontPhoto: false, discontinued: false };
     client.searchCoffees.mockResolvedValue(page([old, current]));
     open('#/catalog', client);
     await screen.findByRole('link', { name: 'Kenya' });
@@ -79,8 +79,8 @@ describe('catalog', () => {
 
   it('shows the roaster and the front photo of each coffee, and keeps the search after opening one', async () => {
     const client = fakeClient();
-    const withPhoto = { id: A, name: 'Kenya', status: 'pending' as const, updatedAt: 7, roasterName: 'Nomad', hasFrontPhoto: true, discontinued: false };
-    const without = { id: B, name: 'Peru', status: 'pending' as const, updatedAt: 8, roasterName: 'Ciano', hasFrontPhoto: false, discontinued: false };
+    const withPhoto = { id: A, name: 'Kenya', status: 'pending' as const, updatedAt: 7, createdAt: 1, roasterName: 'Nomad', hasFrontPhoto: true, discontinued: false };
+    const without = { id: B, name: 'Peru', status: 'pending' as const, updatedAt: 8, createdAt: 1, roasterName: 'Ciano', hasFrontPhoto: false, discontinued: false };
     client.searchCoffees.mockResolvedValue(page([withPhoto, without]));
     client.publishedFile.mockRejectedValue(apiError('not_found', 404));
     client.getPhoto.mockResolvedValue(new Blob(['webp']));
@@ -234,7 +234,7 @@ describe('roasters', () => {
   it("lists the roaster's coffees A to Z in a state, without repeating the roaster, and loads more", async () => {
     const client = fakeClient();
     client.getRoaster.mockResolvedValue(roaster);
-    const kenya = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: false };
+    const kenya = { id: A, name: 'Kenya', status: 'approved' as const, updatedAt: 1, createdAt: 1, roasterName: 'Nomad', hasFrontPhoto: false, discontinued: false };
     client.searchCoffees
       .mockResolvedValueOnce({ items: [kenya], cursor: 'k1', more: true })
       .mockResolvedValueOnce({ items: [{ ...kenya, id: B, name: 'Peru' }], cursor: null, more: false })

@@ -31,7 +31,7 @@ describe('budgets (10,000 coffees)', () => {
   it('a state list reads about a page, plus one pass to count', async () => {
     expect((await h.call('GET', '/v1/admin/coffees?status=approved')).status).toBe(200);
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(10_200);
-    expect((await h.call('GET', '/v1/admin/coffees?status=approved&cursor=9999999999999_00000000-0000-7000-8000-000000000000')).status).toBe(200);
+    expect((await h.call('GET', '/v1/admin/coffees?status=approved&cursor=added_new:0:9999999999999%7C00000000-0000-7000-8000-000000000000')).status).toBe(200);
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(160);
   });
 

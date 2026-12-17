@@ -162,13 +162,13 @@ describe('GET /v1/admin/coffees', () => {
     const roaster = await roasterFixture({ name: 'Paging Tostadores' });
     const a = await coffeeFixture({ roaster, name: 'pagetest one', status: 'deleted' });
     const b = await coffeeFixture({ roaster, name: 'pagetest two', status: 'deleted' });
-    const page1 = await json<{ items: { id: string }[]; cursor: string; more: boolean }>(await h.call('GET', '/v1/admin/coffees?status=deleted&limit=1&q=paging%20pagetest'), 200);
-    expect(page1.cursor.startsWith('2:')).toBe(true);
-    const page2 = await json<{ items: { id: string }[] }>(await h.call('GET', `/v1/admin/coffees?status=deleted&limit=1&q=paging%20pagetest&cursor=${encodeURIComponent(page1.cursor)}`), 200);
+    const page1 = await json<{ items: { id: string }[]; cursor: string; more: boolean }>(await h.call('GET', '/v1/admin/coffees?status=deleted&sort=az&limit=1&q=paging%20pagetest'), 200);
+    expect(page1.cursor.startsWith('az:2:')).toBe(true);
+    const page2 = await json<{ items: { id: string }[] }>(await h.call('GET', `/v1/admin/coffees?status=deleted&sort=az&limit=1&q=paging%20pagetest&cursor=${encodeURIComponent(page1.cursor)}`), 200);
     expect([page1.items[0]?.id, page2.items[0]?.id]).toEqual([a.id, b.id]);
-    const dropped = await json<{ cursor: string }>(await h.call('GET', '/v1/admin/coffees?status=deleted&limit=1&q=cafe%20de%20pagetest'), 200);
-    expect(dropped.cursor.startsWith('1:')).toBe(true);
-    expect((await h.call('GET', '/v1/admin/coffees?status=deleted&q=pagetest&cursor=1:nobar')).status).toBe(400);
+    const dropped = await json<{ cursor: string }>(await h.call('GET', '/v1/admin/coffees?status=deleted&sort=az&limit=1&q=cafe%20de%20pagetest'), 200);
+    expect(dropped.cursor.startsWith('az:1:')).toBe(true);
+    expect((await h.call('GET', '/v1/admin/coffees?status=deleted&sort=az&q=pagetest&cursor=az:1:nobar')).status).toBe(400);
   });
 
   it("lists one roaster's coffees in a state A to Z, paged, and no other roaster's", async () => {
@@ -178,7 +178,7 @@ describe('GET /v1/admin/coffees', () => {
     const a = await coffeeFixture({ roaster, name: 'ownlist alfa', status: 'rejected' });
     await coffeeFixture({ roaster, name: 'ownlist charlie', status: 'deleted' });
     await coffeeFixture({ roaster: other, name: 'ownlist delta', status: 'rejected' });
-    const url = `/v1/admin/coffees?status=rejected&limit=1&roaster=${roaster}`;
+    const url = `/v1/admin/coffees?status=rejected&limit=1&sort=az&roaster=${roaster}`;
     const page1 = await json<{ items: { id: string }[]; cursor: string; more: boolean }>(await h.call('GET', url), 200);
     expect(page1.items.map((item) => item.id)).toEqual([a.id]);
     expect(page1.more).toBe(true);
@@ -187,7 +187,7 @@ describe('GET /v1/admin/coffees', () => {
     expect((await h.call('GET', '/v1/admin/coffees?status=rejected&roaster=nope')).status).toBe(400);
   });
 
-  it('lists a state newest change first, paged', async () => {
+  it('lists a state newest added first, paged', async () => {
     const first = await coffeeFixture({ status: 'deleted' });
     const second = await coffeeFixture({ status: 'deleted' });
     const page1 = await json<{ items: { id: string }[]; cursor: string; more: boolean }>(await h.call('GET', '/v1/admin/coffees?status=deleted&limit=1'), 200);
@@ -196,7 +196,89 @@ describe('GET /v1/admin/coffees', () => {
     expect(page2.items[0]?.id).toBe(first.id);
   });
 
-  it.each(['status=nope', '', 'status=pending&extra=1', 'status=pending&status=approved'])('refuses ?%s', async (query) => {
+  /** Every id a list gives, following its cursor two at a time. */
+  async function walk(query: string): Promise<{ ids: string[]; total: number | undefined }> {
+    const ids: string[] = [];
+    let cursor = '';
+    let total: number | undefined;
+    for (let page = 0; page < 20; page++) {
+      const body = await json<{ items: { id: string }[]; cursor: string; more: boolean; total?: number }>(
+        await h.call('GET', `/v1/admin/coffees?${query}&limit=2${cursor === '' ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
+        200,
+      );
+      if (page === 0) total = body.total;
+      ids.push(...body.items.map((item) => item.id));
+      if (!body.more) break;
+      cursor = body.cursor;
+    }
+    return { ids, total };
+  }
+
+  /** Three coffees of one roaster, added in the order b, c, a; each differs in one thing per filter. */
+  async function filterFixtures() {
+    const roaster = await roasterFixture({ name: 'Zumbador Roasters' });
+    const b = await coffeeFixture({ roaster, name: 'filt bravo', status: 'approved', process: 'washed' });
+    const c = await coffeeFixture({ roaster, name: 'filt charlie', status: 'approved', discontinued: true });
+    const a = await coffeeFixture({ roaster, name: 'filt alfa', status: 'approved' });
+    await sql("UPDATE coffee_origins SET country_code = 'KE' WHERE coffee_id = ?", b.id);
+    await sql("UPDATE coffees SET roast_level = 'dark' WHERE id = ?", b.id);
+    await sql('UPDATE coffees SET has_front_photo = 1 WHERE id = ?', c.id);
+    await sql('UPDATE coffees SET is_decaf = 1 WHERE id = ?', a.id);
+    return { roaster, a: a.id, b: b.id, c: c.id };
+  }
+
+  it('narrows by each filter, alone and together, and counts what is left', async () => {
+    const { roaster, a, b, c } = await filterFixtures();
+    const cases: [string, string[]][] = [
+      ['country=KE', [b]],
+      ['process=washed', [b]],
+      ['process=natural', [a, c]],
+      ['roast=dark', [b]],
+      ['photo=1', [c]],
+      ['photo=0', [a, b]],
+      ['discontinued=1', [c]],
+      ['discontinued=0', [a, b]],
+      ['decaf=1', [a]],
+      ['decaf=0', [c, b]],
+      ['country=ET&photo=0', [a]],
+      ['country=KE&process=natural', []],
+    ];
+    for (const [filter, expected] of cases) {
+      const found = await walk(`status=approved&roaster=${roaster}&${filter}`);
+      expect([...found.ids].sort(), filter).toEqual([...expected].sort());
+      expect(found.total, filter).toBe(expected.length);
+    }
+    // The same filters with a search, and with the roaster typed (the third way of searching).
+    expect(await walk('status=approved&q=filt&country=KE')).toEqual({ ids: [b], total: 1 });
+    expect(await walk('status=approved&q=zumbador%20filt&photo=1')).toEqual({ ids: [c], total: 1 });
+    // A typed roaster that is not the filtered one finds nothing.
+    expect(await walk(`status=approved&q=zumbador%20filt&roaster=${await roasterFixture()}`)).toEqual({ ids: [], total: 0 });
+  });
+
+  it('orders by date added or by name, both ways, across pages', async () => {
+    const { roaster, a, b, c } = await filterFixtures();
+    const orders: [string, string[]][] = [
+      ['', [a, c, b]],
+      ['&sort=added_new', [a, c, b]],
+      ['&sort=added_old', [b, c, a]],
+      ['&sort=az', [a, b, c]],
+      ['&sort=za', [c, b, a]],
+    ];
+    for (const [sort, expected] of orders) {
+      expect(await walk(`status=approved&roaster=${roaster}${sort}`), sort).toEqual({ ids: expected, total: 3 });
+    }
+    const body = await json<{ items: { createdAt: number }[] }>(await h.call('GET', `/v1/admin/coffees?status=approved&roaster=${roaster}`), 200);
+    expect(body.items[0]?.createdAt).toBeGreaterThan(body.items[1]?.createdAt ?? Infinity);
+  });
+
+  it('refuses the cursor of another order', async () => {
+    const { roaster } = await filterFixtures();
+    const url = `/v1/admin/coffees?status=approved&limit=1&roaster=${roaster}`;
+    const { cursor } = await json<{ cursor: string }>(await h.call('GET', `${url}&sort=az`), 200);
+    expect((await h.call('GET', `${url}&sort=za&cursor=${encodeURIComponent(cursor)}`)).status).toBe(400);
+  });
+
+  it.each(['status=nope', '', 'status=pending&extra=1', 'status=pending&status=approved', 'status=pending&process=foo', 'status=pending&sort=old', 'status=pending&country=et', 'status=pending&photo=yes'])('refuses ?%s', async (query) => {
     expect((await h.call('GET', `/v1/admin/coffees?${query}`)).status).toBe(400);
   });
 });

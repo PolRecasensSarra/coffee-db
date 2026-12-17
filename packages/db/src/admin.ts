@@ -8,14 +8,36 @@
  */
 /** A row of the Catalog list: the coffee, its roaster's name and whether it has a front photo. */
 const LIST_COLUMNS =
-  'c.id, c.name, c.status, c.updated_at, c.name_key, c.has_front_photo, c.discontinued, r.name AS roaster_name ' +
+  'c.id, c.name, c.status, c.updated_at, c.name_key, c.has_front_photo, c.discontinued, c.created_at, r.name AS roaster_name ' +
   'FROM coffees c LEFT JOIN roasters r ON r.id = c.roaster_id';
 
 /**
- * Roasters with the text anywhere in their name: one pass over the (few) roasters
- * along their name index (every name_key is above ''), not one per coffee.
+ * The one condition of the Catalog list and its count. Roasters with the text
+ * anywhere in their name are found in one pass over the (few) roasters along
+ * their name index (every name_key is above ''), not one per coffee.
+ * Params: ?1 status, ?2 text in the name or the roaster's name ('' = any), ?3 roaster id or NULL,
+ * ?4 text in the name only ('' = any), ?5 country or NULL, ?6 process or NULL, ?7 roast or NULL,
+ * ?8 photo 0|1|NULL, ?9 discontinued 0|1|NULL, ?10 decaf 0|1|NULL.
  */
-const ROASTERS_WITH_TEXT = "(SELECT id FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 AND status <> 'merged')";
+const LIST_WHERE =
+  'c.status = ?1 ' +
+  "AND (?2 = '' OR instr(c.name_key, ?2) > 0 OR c.roaster_id IN (SELECT id FROM roasters WHERE name_key > '' AND instr(name_key, ?2) > 0 AND status <> 'merged')) " +
+  'AND (?3 IS NULL OR c.roaster_id = ?3) ' +
+  "AND (?4 = '' OR instr(c.name_key, ?4) > 0) " +
+  'AND (?5 IS NULL AND ?6 IS NULL OR EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id ' +
+  'AND (?5 IS NULL OR o.country_code = ?5) AND (?6 IS NULL OR o.process = ?6))) ' +
+  'AND (?7 IS NULL OR c.roast_level = ?7) AND (?8 IS NULL OR c.has_front_photo = ?8) ' +
+  'AND (?9 IS NULL OR c.discontinued = ?9) AND (?10 IS NULL OR c.is_decaf = ?10)';
+
+/** A page of the list in one order. Params: those of LIST_WHERE, ?11 ?12 the last row's key and id (NULL = first page), ?13 limit. */
+function listPage(column: 'name_key' | 'created_at', direction: 'ASC' | 'DESC'): string {
+  const after = direction === 'ASC' ? '>' : '<';
+  const order = direction === 'ASC' ? '' : ' DESC';
+  return (
+    `SELECT ${LIST_COLUMNS} WHERE ${LIST_WHERE} AND (?11 IS NULL OR (c.${column}, c.id) ${after} (?11, ?12)) ` +
+    `ORDER BY c.${column}${order}, c.id${order} LIMIT ?13`
+  );
+}
 
 export const ADMIN_QUERIES = {
   /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
@@ -85,30 +107,12 @@ export const ADMIN_QUERIES = {
   auditOfAdmin:
     'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
     'WHERE admin_uid = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
-  /**
-   * Search by text anywhere in the name ("cerro" finds "El Cerro Azul") or in the
-   * roaster's name ("mag" finds every coffee of El Magnífico), any state,
-   * paged by (name_key, id). Params: status, text, text again, after key, after id, limit.
-   */
-  coffeesByNameText:
-    `SELECT ${LIST_COLUMNS} WHERE c.status = ? AND (instr(c.name_key, ?) > 0 OR c.roaster_id IN ${ROASTERS_WITH_TEXT}) ` +
-    'AND (c.name_key, c.id) > (?, ?) ORDER BY c.name_key, c.id LIMIT ?',
-  /**
-   * Search inside one roaster (block 22: "Nomad Ethiopia"), text anywhere in the
-   * name ('' = all of them), paged by (name_key, id).
-   * Params: roaster id, status, text, after key, after id, limit.
-   */
-  coffeesOfRoasterByNameText:
-    `SELECT ${LIST_COLUMNS} WHERE c.roaster_id = ? AND c.status = ? AND instr(c.name_key, ?) > 0 ` +
-    'AND (c.name_key, c.id) > (?, ?) ORDER BY c.name_key, c.id LIMIT ?',
-  /** How many coffees a search finds (the three queries after this one, without paging). */
-  countByStatus: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.status = ? LIMIT 1',
-  countByNameText:
-    `SELECT COUNT(*) AS n FROM coffees c WHERE c.status = ? AND (instr(c.name_key, ?) > 0 OR c.roaster_id IN ${ROASTERS_WITH_TEXT}) LIMIT 1`,
-  countOfRoasterByNameText: 'SELECT COUNT(*) AS n FROM coffees c WHERE c.roaster_id = ? AND c.status = ? AND instr(c.name_key, ?) > 0 LIMIT 1',
-  /** By state, newest change first, paged by (updated_at, id). Params: status, before updated_at, before id, limit. */
-  coffeesByStatus:
-    `SELECT ${LIST_COLUMNS} WHERE c.status = ? AND (c.updated_at, c.id) < (?, ?) ORDER BY c.updated_at DESC, c.id DESC LIMIT ?`,
+  /** The Catalog list: every filter at once, in each of its four orders, and how many it finds. */
+  coffeeListAz: listPage('name_key', 'ASC'),
+  coffeeListZa: listPage('name_key', 'DESC'),
+  coffeeListAddedNew: listPage('created_at', 'DESC'),
+  coffeeListAddedOld: listPage('created_at', 'ASC'),
+  coffeeListCount: `SELECT COUNT(*) AS n FROM coffees c WHERE ${LIST_WHERE} LIMIT 1`,
 } as const;
 
 export const ADMIN_WRITES = {
