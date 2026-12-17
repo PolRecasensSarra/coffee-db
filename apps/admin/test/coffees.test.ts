@@ -372,7 +372,27 @@ describe('PUT /v1/admin/coffees/{id}', () => {
     expect(await rows('SELECT country_code FROM coffee_origins WHERE coffee_id = ? ORDER BY position', coffee.id)).toEqual([{ country_code: 'CO' }, { country_code: 'BR' }]);
     expect(await rows('SELECT barcode FROM barcodes WHERE coffee_id = ?', coffee.id)).toEqual([{ barcode: ean(3) }]);
     const audit = await row<{ before: string }>("SELECT before FROM audit_log WHERE coffee_id = ? AND action = 'coffee_edit'", coffee.id);
-    expect(JSON.parse(String(audit?.before))).toMatchObject({ id: coffee.id, status: 'approved' });
+    // The same shape as what was sent, so the two compare field by field.
+    expect(JSON.parse(String(audit?.before))).toMatchObject({ id: coffee.id, roaster: { id: coffee.roaster }, origins: expect.any(Array) as unknown, packages: [{ barcode: ean(2) }] });
+    expect(JSON.parse(String(audit?.before))).not.toHaveProperty('status');
+  });
+
+  it('audits an edit that changes nothing with a before equal to the after, field by field', async () => {
+    const full = {
+      description: 'Floral', productUrl: 'https://example.com/c', edition: '1', limitedEdition: true, roastLevel: 'light', bestFor: ['filter'],
+      species: 'arabica', isSpecialty: true, scaScore: 87.5, roasterNotes: ['Peach'], importer: 'Imp',
+      origins: [{ countryCode: 'ET', region: 'Guji', altitudeMin: 1900, altitudeMax: 2100, varieties: ['Heirloom'], process: 'washed' }],
+      packages: [{ weightG: 250, form: 'wholeBean', barcode: ean(77) }],
+    };
+    const body = coffeeBody(full);
+    const made = await json<{ updatedAt: number }>(await h.call('POST', '/v1/admin/coffees', { json: body }), 201);
+    h.clock.now += 1;
+    await json(await h.call('PUT', `/v1/admin/coffees/${String(body.id)}`, { json: body, ifMatch: made.updatedAt }), 200);
+    const audit = await row<{ before: string; after: string }>("SELECT before, after FROM audit_log WHERE coffee_id = ? AND action = 'coffee_edit'", String(body.id));
+    const { roaster: was, ...before } = JSON.parse(String(audit?.before)) as Record<string, unknown>;
+    const { roaster: sent, dismissedDuplicates, ...after } = JSON.parse(String(audit?.after)) as Record<string, unknown>;
+    expect(before).toEqual(after);
+    expect([was, sent, dismissedDuplicates]).toBeTruthy();
   });
 
   it('needs If-Match (428) and refuses a stale one (409, nothing changes)', async () => {

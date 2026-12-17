@@ -283,6 +283,9 @@ export interface AuditRow {
   action: string;
   coffeeId: string | null;
   roasterId: string | null;
+  /** Null when there is none, or it no longer exists. */
+  coffeeName: string | null;
+  roasterName: string | null;
   before: unknown;
   after: unknown;
   createdAt: number;

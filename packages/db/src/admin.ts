@@ -39,6 +39,15 @@ function listPage(column: 'name_key' | 'created_at', direction: 'ASC' | 'DESC'):
   );
 }
 
+function auditList(filter: string): string {
+  return (
+    'SELECT a.id, a.admin_uid, a.action, a.coffee_id, a.roaster_id, a.before, a.after, a.created_at, ' +
+    'c.name AS coffee_name, r.name AS roaster_name ' +
+    'FROM audit_log a LEFT JOIN coffees c ON c.id = a.coffee_id LEFT JOIN roasters r ON r.id = a.roaster_id ' +
+    `WHERE ${filter}(a.created_at, a.id) < (?, ?) AND a.created_at >= ? ORDER BY a.created_at DESC, a.id DESC LIMIT ?`
+  );
+}
+
 export const ADMIN_QUERIES = {
   /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
   pendingPage:
@@ -119,22 +128,16 @@ export const ADMIN_QUERIES = {
     'FROM reports rp LEFT JOIN coffees c ON c.id = rp.coffee_id LEFT JOIN roasters r ON r.id = c.roaster_id ' +
     "WHERE rp.status = 'resolved' AND rp.created_at <= ? ORDER BY rp.created_at DESC LIMIT ?",
   /**
-   * The audit log, newest first, paged by (created_at, id): a batch writes
-   * many rows in the same millisecond. Params: before created_at, before id, limit.
+   * The audit log with the names of its coffee and roaster, newest first, paged
+   * by (created_at, id): a batch writes many rows in the same millisecond.
+   * Params: before created_at, before id, created_at from, limit.
    */
-  auditPage:
-    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
-    'WHERE (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
-  /** Audit of one coffee / roaster / admin (block 22), same order and params as auditPage after the first. */
-  auditOfCoffee:
-    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
-    'WHERE coffee_id = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
-  auditOfRoaster:
-    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
-    'WHERE roaster_id = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
-  auditOfAdmin:
-    'SELECT id, admin_uid, action, coffee_id, roaster_id, before, after, created_at FROM audit_log ' +
-    'WHERE admin_uid = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT ?',
+  auditPage: auditList(''),
+  /** Of one coffee / roaster / admin / kind of action: that value first, then as auditPage. */
+  auditOfCoffee: auditList('a.coffee_id = ? AND '),
+  auditOfRoaster: auditList('a.roaster_id = ? AND '),
+  auditOfAdmin: auditList('a.admin_uid = ? AND '),
+  auditOfAction: auditList('a.action = ? AND '),
   /** The Catalog list: every filter at once, in each of its four orders, and how many it finds. */
   coffeeListAz: listPage('name_key', 'ASC'),
   coffeeListZa: listPage('name_key', 'DESC'),
