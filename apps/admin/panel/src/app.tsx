@@ -5,6 +5,7 @@
 import { AdminApiError, type AdminAuth, type AdminClient, type QueuePage, type SignedInUser } from '@coffee-db/data';
 import { Button, Notice } from '@coffee-db/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forgetEmails } from './google-emails.ts';
 import { describeError } from './messages.ts';
 import { PanelContext, type Panel } from './panel.ts';
 import { Icon } from './icons.tsx';
@@ -112,7 +113,14 @@ function PublishStrip({ state, busy, onPublish }: { state: PublishState; busy: b
   );
 }
 
-export function App(props: { auth: AdminAuth; client: AdminClient; projectId: string }) {
+interface Props {
+  auth: AdminAuth;
+  client: AdminClient;
+  projectId: string;
+  googleClientId?: string | undefined;
+}
+
+export function App(props: Props) {
   return (
     <ToastProvider>
       <Shell {...props} />
@@ -120,7 +128,7 @@ export function App(props: { auth: AdminAuth; client: AdminClient; projectId: st
   );
 }
 
-function Shell({ auth, client, projectId }: { auth: AdminAuth; client: AdminClient; projectId: string }) {
+function Shell({ auth, client, projectId, googleClientId }: Props) {
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [state, setState] = useState<State>({ is: 'loading' });
   const [reauth, setReauth] = useState(false);
@@ -157,6 +165,7 @@ function Shell({ auth, client, projectId }: { auth: AdminAuth; client: AdminClie
         setUser(next);
         queue.current = null;
         if (next === null) {
+          forgetEmails();
           setState({ is: 'signedOut' });
           return;
         }
@@ -171,6 +180,7 @@ function Shell({ auth, client, projectId }: { auth: AdminAuth; client: AdminClie
       client,
       queue,
       toast,
+      google: googleClientId ? { clientId: googleClientId, projectId } : undefined,
       changed: () => setRound((n) => n + 1),
       handle: (error) => {
         if (error instanceof AdminApiError && error.code === 'second_factor_required') setState({ is: 'code' });
@@ -181,7 +191,7 @@ function Shell({ auth, client, projectId }: { auth: AdminAuth; client: AdminClie
         return describeError(error);
       },
     }),
-    [client, toast],
+    [client, toast, googleClientId, projectId],
   );
 
   const publish = () => {

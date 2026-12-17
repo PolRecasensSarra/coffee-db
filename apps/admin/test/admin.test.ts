@@ -248,7 +248,7 @@ describe('routes', () => {
 
   it('serves the public Firebase config of the admin app', async () => {
     const res = await call('/config.json', { token: null });
-    expect(await res.json()).toEqual({ apiKey: 'public-key', authDomain: `${PROJECT}.firebaseapp.com`, projectId: PROJECT, appId: '1:888:web:admin' });
+    expect(await res.json()).toEqual({ apiKey: 'public-key', authDomain: `${PROJECT}.firebaseapp.com`, projectId: PROJECT, appId: '1:888:web:admin', googleClientId: '' });
   });
 
   it('serves the panel with a strict CSP that only allows Google sign-in', async () => {

@@ -77,6 +77,7 @@ export interface AdminEnv {
   /** Public Firebase web config of the "Coffee DB admin" app. */
   FIREBASE_PROJECT_ID: string;
   FIREBASE_API_KEY: string;
+  GOOGLE_OAUTH_CLIENT_ID?: string;
   FIREBASE_APP_ID: string;
   /** Secret: comma-separated admin uids. Missing = nobody is admin. */
   ADMIN_UIDS?: string | undefined;
@@ -341,6 +342,7 @@ export function createApp(deps: AdminDeps, extend?: (app: Hono<AppEnv>) => void)
       authDomain: `${c.env.FIREBASE_PROJECT_ID}.firebaseapp.com`,
       projectId: c.env.FIREBASE_PROJECT_ID,
       appId: c.env.FIREBASE_APP_ID,
+      googleClientId: c.env.GOOGLE_OAUTH_CLIENT_ID ?? '',
     }),
   );
 
