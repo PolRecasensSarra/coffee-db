@@ -14,6 +14,7 @@ import { usePublishState, type PublishState } from './publish-state.ts';
 import { href, useRoute } from './router.ts';
 import { Audit } from './screens/Audit.tsx';
 import { Catalog } from './screens/Catalog.tsx';
+import { Duplicates } from './screens/Duplicates.tsx';
 import { Import } from './screens/Import.tsx';
 import { NewCoffee } from './screens/NewCoffee.tsx';
 import { Queue } from './screens/Queue.tsx';
@@ -42,6 +43,7 @@ const GROUPS = [
     [
       ['catalog', 'Catalog', 'cup'],
       ['roasters', 'Roasters', 'store'],
+      ['duplicates', 'Duplicates', 'copy'],
       ['import', 'Import', 'upload'],
     ],
   ],
@@ -355,6 +357,8 @@ function Screen({ page, id, onLockdown }: { page: string; id: string | undefined
       return <NewCoffee />;
     case 'roasters':
       return id === undefined ? <Roasters /> : <RoasterPage key={id} id={id} />;
+    case 'duplicates':
+      return <Duplicates />;
     case 'users':
       // No key: the list stays as it is when another user is opened.
       return <Users uid={id} />;
