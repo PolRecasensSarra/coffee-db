@@ -288,53 +288,80 @@ describe('roasters', () => {
 });
 
 describe('users', () => {
-  const user: User = { uid: 'u-1', createdAt: 1, pendingCount: 2, approvedCount: 5, dayCount: 0, lastSubmitAt: null, banned: false };
-
+  const user: User = { uid: 'u-1', createdAt: 1, pendingCount: 2, approvedCount: 5, dayCount: 3, lastSubmitAt: null, banned: false };
   const listed = { uid: 'u-1', createdAt: 1, lastSubmitAt: 2, approvedCount: 5, pendingCount: 2, banned: false };
+  const row = async (uid: string) => (await screen.findByRole('link', { name: uid })).closest('tr') as HTMLElement;
+  const card = (uid: string) => screen.queryByRole('complementary', { name: uid });
+  const press = async (uid: string) => userEvent.click((await row(uid)).lastElementChild as HTMLElement);
+  /** The card's button and the dialog's have the same name. */
+  const banFromCard = async () => userEvent.click(await within(card('u-1') as HTMLElement).findByRole('button', { name: 'Ban user' }));
 
-  it('lists who sent coffees, opens one from its row and marks the row when banned', async () => {
+  function setup(items = [listed]) {
     const client = fakeClient();
-    client.listUsers.mockResolvedValue(page([listed, { ...listed, uid: 'abcdefghijklmnop' }]));
-    client.getUser.mockResolvedValue(user);
-    open('#/users', client);
+    client.listUsers.mockResolvedValue(page(items));
+    client.getUser.mockImplementation((uid) => Promise.resolve({ ...user, uid }));
+    return client;
+  }
+
+  it('lists who sent coffees, cutting long uids', async () => {
+    open('#/users', setup([listed, { ...listed, uid: 'abcdefghijklmnop', pendingCount: 0 }]));
     expect((await screen.findByText('abcdefghijkl…')).getAttribute('title')).toBe('abcdefghijklmnop');
-    await userEvent.click(screen.getByRole('link', { name: 'u-1' }));
-    await screen.findByRole('button', { name: 'Ban' });
-    await click('Ban');
-    await confirm('Ban user');
+    expect((await row('u-1')).children[2]?.firstElementChild?.className).toContain('amber');
+  });
+
+  it('opens a row beside the table, another changes it, and closes with the button, the row or Escape', async () => {
+    const client = setup([listed, { ...listed, uid: 'u-2' }]);
+    open('#/users', client);
+    await press('u-1');
+    await waitFor(() => expect(card('u-1')).not.toBeNull());
+    await press('u-2');
+    await waitFor(() => expect(card('u-2')).not.toBeNull());
+    expect(card('u-1')).toBeNull();
+    await click('Close');
+    await waitFor(() => expect(card('u-2')).toBeNull());
+    await press('u-1');
+    await banFromCard();
+    await userEvent.keyboard('{Escape}');
+    expect(card('u-1')).not.toBeNull();
+    await click('Cancel');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(card('u-1')).toBeNull());
+    await press('u-1');
+    await waitFor(() => expect(card('u-1')).not.toBeNull());
+    await press('u-1');
+    await waitFor(() => expect(card('u-1')).toBeNull());
+  });
+
+  it('opens by uid with Enter, shows the figures, bans after confirming and unbans', async () => {
+    const client = setup();
+    open('#/users', client);
+    await screen.findByLabelText('User UID');
+    await type('User UID', 'u-1{Enter}');
+    await screen.findByText('Active');
+    const shown = (card('u-1') as HTMLElement).textContent;
+    // Nothing sent today: their count of three is of an earlier day.
+    expect(shown).toContain('Approved5Pending2Sent today0');
+    expect(shown).toContain(`First submission${date(1)}`);
+    await banFromCard();
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Ban user' }));
     await screen.findByText('Banned.');
-    const row = screen.getByRole('link', { name: 'u-1' }).closest('tr') as HTMLElement;
-    expect(row.textContent).toContain('banned');
-    expect(row.getAttribute('aria-current')).toBe('true');
+    expect((await row('u-1')).textContent).toContain('Banned');
+    expect((await row('u-1')).getAttribute('aria-current')).toBe('true');
+    await click('Unban user');
+    await screen.findByText('Unbanned.');
+    expect((await row('u-1')).textContent).not.toContain('Banned');
+    expect(client.banUser).toHaveBeenCalledWith('u-1');
+    expect(client.unbanUser).toHaveBeenCalledWith('u-1');
+    expect(client.getUser).toHaveBeenCalledTimes(1);
     expect(client.listUsers).toHaveBeenCalledTimes(1);
   });
 
-  it('opens a row in a side panel that changes, and closes with the button, the row or Escape', async () => {
-    const client = fakeClient();
-    client.listUsers.mockResolvedValue(page([listed, { ...listed, uid: 'u-2' }]));
-    client.getUser.mockImplementation((uid) => Promise.resolve({ ...user, uid }));
-    open('#/users', client);
-    const row = async (uid: string) => (await screen.findByRole('link', { name: uid })).closest('tr') as HTMLElement;
-    const panel = (uid: string) => screen.queryByRole('complementary', { name: uid });
-    await userEvent.click((await row('u-1')).lastElementChild as HTMLElement);
-    await waitFor(() => expect(panel('u-1')).not.toBeNull());
-    await userEvent.click((await row('u-2')).lastElementChild as HTMLElement);
-    await waitFor(() => expect(panel('u-2')).not.toBeNull());
-    expect(panel('u-1')).toBeNull();
-    await click('Close');
-    await waitFor(() => expect(panel('u-2')).toBeNull());
-    await userEvent.click(await row('u-1'));
-    await screen.findByRole('button', { name: 'Ban' });
-    await click('Ban');
-    await userEvent.keyboard('{Escape}');
-    expect(panel('u-1')).not.toBeNull();
-    await click('Cancel');
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(panel('u-1')).toBeNull());
-    await userEvent.click((await row('u-1')).lastElementChild as HTMLElement);
-    await waitFor(() => expect(panel('u-1')).not.toBeNull());
-    await userEvent.click((await row('u-1')).lastElementChild as HTMLElement);
-    await waitFor(() => expect(panel('u-1')).toBeNull());
+  it('copies the uid', async () => {
+    userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    open('#/users/u-1', setup());
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy UID' }), { writeToClipboard: false });
+    expect(write).toHaveBeenCalledWith('u-1');
   });
 
   it('writes dates without seconds', () => {
@@ -342,34 +369,12 @@ describe('users', () => {
   });
 
   it('says when nobody sent a coffee', async () => {
-    const client = fakeClient();
-    client.listUsers.mockResolvedValue(page([]));
-    open('#/users', client);
+    open('#/users', setup([]));
     await screen.findByText('Nobody has sent a coffee yet.');
   });
 
-  it('opens a user by uid, bans after confirming and unbans', async () => {
-    const client = fakeClient();
-    client.listUsers.mockResolvedValue(page([]));
-    client.getUser.mockResolvedValue(user);
-    open('#/users', client);
-    await screen.findByText(/disable it in the Firebase console/);
-    await type('User UID', 'u-1');
-    await click('Open');
-    await screen.findByText('5');
-    await click('Ban');
-    await confirm('Ban user');
-    await screen.findByText('Banned.');
-    await click('Unban');
-    await screen.findByText('Unbanned.');
-    expect(client.banUser).toHaveBeenCalledWith('u-1');
-    expect(client.unbanUser).toHaveBeenCalledWith('u-1');
-    expect(client.getUser).toHaveBeenCalledTimes(1);
-  });
-
   it('says when there is no such user', async () => {
-    const client = fakeClient();
-    client.listUsers.mockResolvedValue(page([]));
+    const client = setup([]);
     client.getUser.mockRejectedValue(apiError('not_found', 404));
     open('#/users/nobody', client);
     expect((await screen.findByRole('alert')).textContent).toBe('Not found.');
