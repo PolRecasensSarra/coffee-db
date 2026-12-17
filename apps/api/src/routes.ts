@@ -45,6 +45,8 @@ export const ROUTES = [
   // JSON (≤ 30 KB) + 2 WebP photos of ≤ 120 KB + multipart framing.
   { method: 'POST', path: '/v1/coffees', level: 'verifiedUser', write: true, maxQueries: 25, maxBody: 300_000 },
   { method: 'POST', path: '/v1/reports', level: 'verifiedUser', write: true, maxQueries: 5, maxBody: 2048 },
+  // A change to a coffee of the catalog, or to one's own still unreviewed.
+  { method: 'POST', path: '/v1/coffees/:id/suggestions', level: 'verifiedUser', write: true, maxQueries: 22, maxBody: 32_000 },
   // Lockdown is checked inside, only when there is something to write.
   // 500 items of up to 32 KB do not fit: the app also splits by size.
   { method: 'POST', path: '/v1/library/sync', level: 'user', write: false, maxQueries: 3, maxBody: 1_000_000 },

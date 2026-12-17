@@ -425,7 +425,7 @@ describe('system', () => {
 
   function setup() {
     const client = fakeClient();
-    client.stats.mockResolvedValue({ coffees: { approved: 12 }, roastersPending: 1, reportsOpen: 0, submissionsToday: 4 });
+    client.stats.mockResolvedValue({ coffees: { approved: 12 }, roastersPending: 1, reportsOpen: 0, submissionsToday: 4, suggestionsOpen: 0 });
     client.health.mockResolvedValue(health());
     client.publish.mockResolvedValue({ requestedAt: 1_765_300_000_000 });
     open('#/system', client);
@@ -445,7 +445,7 @@ describe('system', () => {
 
   it('shows how many wait beside Queue and Reports in the menu, without changing the links', async () => {
     const client = fakeClient();
-    client.stats.mockResolvedValue({ coffees: { pending: 3 }, roastersPending: 0, reportsOpen: 1500, submissionsToday: 0 });
+    client.stats.mockResolvedValue({ coffees: { pending: 3 }, roastersPending: 0, reportsOpen: 1500, submissionsToday: 0, suggestionsOpen: 0 });
     open('#/catalog', client);
     const queue = await screen.findByRole('link', { name: 'Queue' });
     await waitFor(() => expect(queue.textContent).toContain('3'));
@@ -455,7 +455,7 @@ describe('system', () => {
 
   it('puts the cron, the jobs and the quota use in a few words (block 7)', async () => {
     const client = fakeClient();
-    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 0, reportsOpen: 0, submissionsToday: 0 });
+    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 0, reportsOpen: 0, submissionsToday: 0, suggestionsOpen: 0 });
     const entry = (value: string) => ({ value, updatedAt: 1 });
     client.health.mockResolvedValue({
       ...health(),

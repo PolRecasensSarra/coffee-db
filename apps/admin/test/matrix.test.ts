@@ -37,7 +37,28 @@ async function report(): Promise<string> {
   return id;
 }
 
+async function suggestion(): Promise<{ id: string; updatedAt: number }> {
+  const coffee = await coffeeFixture({ status: 'approved' });
+  const id = newUuidV7(Date.now());
+  await sql("INSERT INTO suggestions (id, coffee_id, created_by, changes, base, created_at, updated_at) VALUES (?, ?, NULL, ?, '{}', 1, 1)", id, coffee.id, JSON.stringify({ edition: 'Winter lot' }));
+  return { id, updatedAt: coffee.updatedAt };
+}
+
 const MATRIX: Record<AdminRouteKey, Row> = {
+  'GET /v1/admin/suggestions/:id': { ok: async () => ({ path: `/v1/admin/suggestions/${(await suggestion()).id}` }), bad: async () => ({ path: `/v1/admin/suggestions/${UNKNOWN}` }), badStatus: 404 },
+  'POST /v1/admin/suggestions/:id/apply': {
+    ok: async () => {
+      const s = await suggestion();
+      return { path: `/v1/admin/suggestions/${s.id}/apply`, json: { fields: ['edition'] }, ifMatch: s.updatedAt };
+    },
+    bad: async () => ({ path: `/v1/admin/suggestions/${UNKNOWN}/apply`, json: { fields: ['edition'] }, ifMatch: 1 }),
+    badStatus: 404,
+  },
+  'POST /v1/admin/suggestions/:id/reject': {
+    ok: async () => ({ path: `/v1/admin/suggestions/${(await suggestion()).id}/reject` }),
+    bad: async () => ({ path: `/v1/admin/suggestions/${UNKNOWN}/reject` }),
+    badStatus: 404,
+  },
   'POST /v1/admin/session': {
     ok: async () => ({ path: '/v1/admin/session', json: { code: await totpCode(SECRET, Math.floor(h.clock.now / 1000)) } }),
     bad: async () => ({ path: '/v1/admin/session', json: { code: 'nope', more: 1 } }),

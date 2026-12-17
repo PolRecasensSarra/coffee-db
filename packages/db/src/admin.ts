@@ -45,6 +45,12 @@ export const ADMIN_QUERIES = {
     'SELECT c.id, c.name, c.created_by, c.created_at, c.updated_at, c.possible_duplicates, r.name AS roaster_name, ' +
     "r.status AS roaster_status FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.status = 'pending' " +
     'AND (c.created_at, c.id) > (?, ?) ORDER BY c.created_at, c.id LIMIT ?',
+  /** The open proposed changes of the queue, same order and params as pendingPage. */
+  suggestionsPage:
+    'SELECT s.id, s.coffee_id, s.created_by, s.created_at, s.changes, c.name, c.updated_at, r.name AS roaster_name, ' +
+    "r.status AS roaster_status FROM suggestions s CROSS JOIN coffees c ON c.id = s.coffee_id JOIN roasters r ON r.id = c.roaster_id " +
+    "WHERE s.status = 'open' AND (s.created_at, s.id) > (?, ?) ORDER BY s.created_at, s.id LIMIT ?",
+  suggestionById: 'SELECT * FROM suggestions WHERE id = ? LIMIT 1',
   /**
    * Roasters A to Z (block 22), merged ones left out, paged by (name_key, id).
    * Params: after name_key, after id, limit.
@@ -236,6 +242,9 @@ export const ADMIN_WRITES = {
   /** Params: uid, 0|1, now (the row may not exist yet). */
   setBanned:
     'INSERT INTO users (uid, created_at, banned) VALUES (?1, ?3, ?2) ON CONFLICT (uid) DO UPDATE SET banned = excluded.banned',
+  /** Params: id, `applied` or `rejected`, admin uid, now. */
+  closeSuggestion:
+    "UPDATE suggestions SET status = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 WHERE id = ?1 AND status = 'open'",
   resolveReport: "UPDATE reports SET status = 'resolved' WHERE id = ?1 AND status = 'open'",
   /** Params: coffee id, side, bytes. */
   putPendingPhoto:

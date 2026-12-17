@@ -70,6 +70,10 @@ const MATRIX: Record<RouteKey, Row> = {
     request: async () => ({ path: '/v1/reports', json: { coffeeId: await coffeeFixture(), reason: 'spam' } }),
     expect: signedIn(201, 403, 403),
   },
+  'POST /v1/coffees/:id/suggestions': {
+    request: async () => ({ path: `/v1/coffees/${await coffeeFixture({ status: 'approved' })}/suggestions`, json: { changes: { edition: 'Winter lot' } } }),
+    expect: signedIn(201, 403, 403),
+  },
   'POST /v1/library/sync': {
     request: async () => ({ path: '/v1/library/sync', json: { cursor: null, changes: [{ kind: 'coffee', id: 'matrix-1', data: { name: 'x' } }] } }),
     expect: signedIn(200),

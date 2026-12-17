@@ -15,7 +15,7 @@ beforeAll(async () => {
 describe('budgets (10,000 coffees)', () => {
   it('the queue page reads about a page', async () => {
     expect((await h.call('GET', '/v1/admin/queue')).status).toBe(200);
-    expect(h.lastLog().queries).toBeLessThanOrEqual(4);
+    expect(h.lastLog().queries).toBeLessThanOrEqual(6);
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(100);
   });
 

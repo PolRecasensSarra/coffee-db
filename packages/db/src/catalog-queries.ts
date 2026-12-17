@@ -72,6 +72,17 @@ export const CATALOG_QUERIES = {
    */
   reportCheck:
     'SELECT c.status AS coffee_status, u.banned AS banned FROM coffees c LEFT JOIN users u ON u.uid = ? WHERE c.id = ? LIMIT 1',
+  /**
+   * Before a proposed change: the coffee's status and author, and whether the
+   * user is banned (NULL when there is no user row yet). Params: uid, coffee id.
+   */
+  suggestionCheck:
+    'SELECT c.status AS coffee_status, c.created_by AS created_by, u.banned AS banned ' +
+    'FROM coffees c LEFT JOIN users u ON u.uid = ? WHERE c.id = ? LIMIT 1',
+  /** Changes a user sent for one coffee: the open one and the rejected ones. Params: coffee id, uid. */
+  suggestionsOfUser:
+    "SELECT id, changes, status FROM suggestions WHERE coffee_id = ? AND created_by = ? AND status IN ('open', 'rejected') " +
+    'ORDER BY created_at DESC LIMIT 20',
 } as const;
 
 export type CatalogQuery = keyof typeof CATALOG_QUERIES;

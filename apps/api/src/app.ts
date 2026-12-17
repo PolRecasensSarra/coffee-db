@@ -18,6 +18,7 @@ import { postCoffee } from './routes/coffees.ts';
 import { ackEvents, changes, events, exportTable, jobReport, lockdown, photos, ping, publishComplete, reconcileAccounts, state } from './routes/internal.ts';
 import { syncLibrary } from './routes/library.ts';
 import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
+import { postSuggestion } from './routes/suggestions.ts';
 import { postReport } from './routes/reports.ts';
 import { doUnsubscribe, showUnsubscribe } from './routes/unsubscribe.ts';
 
@@ -109,6 +110,7 @@ const HANDLERS: Record<RouteKey, RouteHandler> = {
   'GET /v1/barcodes/:ean': (c) => getBarcode(c),
   'POST /v1/coffees': (c, deps) => postCoffee(c, deps.now()),
   'POST /v1/reports': (c, deps) => postReport(c, deps.now()),
+  'POST /v1/coffees/:id/suggestions': (c, deps) => postSuggestion(c, deps.now()),
   'POST /v1/library/sync': (c, deps) => syncLibrary(c, deps),
   'GET /v1/unsubscribe': (c, deps) => showUnsubscribe(c, deps),
   'POST /v1/unsubscribe': (c, deps) => doUnsubscribe(c, deps),

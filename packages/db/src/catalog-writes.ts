@@ -99,6 +99,15 @@ export const CATALOG_WRITES = {
   countSubmission:
     'UPDATE users SET pending_count = pending_count + 1, ' +
     'day_count = CASE WHEN day_key = ?1 THEN day_count + 1 ELSE 1 END, day_key = ?1, last_submit_at = ?2 WHERE uid = ?3',
+  /** Params: id, coffee id, uid, JSON changes, JSON base, now. */
+  insertSuggestion:
+    'INSERT INTO suggestions (id, coffee_id, created_by, changes, base, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)',
+  /** A new change takes the place of the open one, or the user took it back. Param: id. */
+  deleteOpenSuggestion: "DELETE FROM suggestions WHERE id = ? AND status = 'open'",
+  /** The 21st of a UTC day breaks the CHECK and undoes the batch. Params: day, uid. */
+  countSuggestion:
+    'UPDATE users SET suggestion_count = CASE WHEN suggestion_day = ?1 THEN suggestion_count + 1 ELSE 1 END, ' +
+    'suggestion_day = ?1 WHERE uid = ?2',
 } as const;
 
 export type CatalogWrite = keyof typeof CATALOG_WRITES;

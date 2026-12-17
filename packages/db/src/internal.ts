@@ -110,6 +110,7 @@ export const EXPORT_TABLES: Record<string, ExportTable> = {
   },
   'catalog.audit_log': { db: 'catalog', sql: 'SELECT * FROM audit_log WHERE id > ?1 ORDER BY id LIMIT ?2', keys: ['id'], start: [''], page: 500 },
   'catalog.reports': { db: 'catalog', sql: 'SELECT * FROM reports WHERE id > ?1 ORDER BY id LIMIT ?2', keys: ['id'], start: [''], page: 500 },
+  'catalog.suggestions': { db: 'catalog', sql: 'SELECT * FROM suggestions WHERE id > ?1 ORDER BY id LIMIT ?2', keys: ['id'], start: [''], page: 500 },
   'catalog.events': { db: 'catalog', sql: 'SELECT * FROM events WHERE id > ?1 ORDER BY id LIMIT ?2', keys: ['id'], start: [''], page: 500 },
   'catalog.stats': { db: 'catalog', sql: 'SELECT * FROM stats WHERE key > ?1 ORDER BY key LIMIT ?2', keys: ['key'], start: [''], page: 500 },
   'catalog.settings': { db: 'catalog', sql: 'SELECT * FROM settings WHERE key > ?1 ORDER BY key LIMIT ?2', keys: ['key'], start: [''], page: 500 },

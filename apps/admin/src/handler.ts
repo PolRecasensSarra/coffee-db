@@ -65,6 +65,7 @@ import {
   setBanned,
   setLockdown,
 } from './routes/others.ts';
+import { applySuggestion, getSuggestion, rejectSuggestion } from './routes/suggestions.ts';
 
 export interface AdminEnv {
   ENV: string;
@@ -265,6 +266,9 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'POST /v1/admin/import/check': (c) => checkImport(c),
   'POST /v1/admin/import': importCoffee,
   'GET /v1/admin/export/file': (c) => getPublishedFile(c),
+  'GET /v1/admin/suggestions/:id': (c) => getSuggestion(c),
+  'POST /v1/admin/suggestions/:id/apply': applySuggestion,
+  'POST /v1/admin/suggestions/:id/reject': rejectSuggestion,
   'GET /v1/admin/roasters': (c) => listRoasters(c),
   'GET /v1/admin/roasters/:id': (c) => getRoaster(c),
   'PUT /v1/admin/roasters/:id': editRoaster,

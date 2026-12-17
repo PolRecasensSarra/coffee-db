@@ -9,7 +9,7 @@ function withQueue() {
     queuePage([item(1, { possibleDuplicates: [{ id: 'x' }], roasterStatus: 'pending' }), item(2, { possibleDuplicates: [{ id: 'y', dismissed: true }] })], {
       cursor: '5_id-2',
       more: true,
-      counts: { pending: 3, roastersPending: 1, reportsOpen: 2 },
+      counts: { pending: 3, roastersPending: 1, reportsOpen: 2, suggestionsOpen: 0 },
     }),
   );
   client.queue.mockResolvedValueOnce(queuePage([item(3)]));

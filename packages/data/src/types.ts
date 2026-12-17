@@ -22,7 +22,8 @@ export interface PossibleDuplicate {
   dismissed?: boolean;
 }
 
-export interface QueueItem {
+export interface QueueCoffee {
+  kind: 'coffee';
   id: string;
   name: string;
   createdBy: string | null;
@@ -33,10 +34,28 @@ export interface QueueItem {
   roasterStatus: RoasterStatus;
 }
 
+/** A change a user proposes to a coffee, waiting in the queue. */
+export interface QueueSuggestion {
+  kind: 'suggestion';
+  id: string;
+  coffeeId: string;
+  name: string;
+  createdBy: string | null;
+  createdAt: number;
+  /** The coffee's: what applying sends as If-Match. */
+  updatedAt: number;
+  roasterName: string;
+  roasterStatus: RoasterStatus;
+  /** How many fields it changes. */
+  fields: number;
+}
+
+export type QueueItem = QueueCoffee | QueueSuggestion;
+
 export type CoffeeCounts = Partial<Record<CoffeeStatus, number>>;
 
 export interface QueuePage extends Page<QueueItem> {
-  counts: CoffeeCounts & { roastersPending: number; reportsOpen: number };
+  counts: CoffeeCounts & { roastersPending: number; reportsOpen: number; suggestionsOpen: number };
   now: number;
 }
 
@@ -158,6 +177,22 @@ export interface CoffeeDetail {
   similar: SimilarCoffee[];
 }
 
+export interface SuggestionDetail {
+  suggestion: {
+    id: string;
+    coffeeId: string;
+    createdBy: string | null;
+    /** The changed fields only, as a submission has them. */
+    changes: Record<string, unknown>;
+    status: 'open' | 'applied' | 'rejected';
+    createdAt: number;
+  };
+  coffee: Coffee;
+  origins: Origin[];
+  packages: Package[];
+  roaster: Roaster | null;
+}
+
 export interface Saved {
   id: string;
   status: CoffeeStatus;
@@ -217,6 +252,7 @@ export interface Stats {
   roastersPending: number;
   reportsOpen: number;
   submissionsToday: number;
+  suggestionsOpen: number;
 }
 
 export interface Health {

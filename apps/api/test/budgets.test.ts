@@ -86,6 +86,13 @@ describe('budgets with 10,000 coffees', () => {
     withinRouteMaximum(line);
   });
 
+  it('propose a change: 1 request, a handful of rows', async () => {
+    const line = await measure('POST', `/v1/coffees/${seedCoffeeId(4_243)}/suggestions`, { as: 'user', json: { changes: { edition: 'Winter lot' } } });
+    expect(line.rowsRead).toBeLessThanOrEqual(15);
+    expect(line.rowsWritten).toBeLessThanOrEqual(15);
+    withinRouteMaximum(line);
+  });
+
   it('unsubscribe: 1 request, 1 row', async () => {
     const token = await createSignedLinkToken(UNSUBSCRIBE_SECRET, 'unsubscribe', seedUid(9), 'dev', Math.floor(START / 1000) + 60);
     const line = await measure('POST', `/v1/unsubscribe?token=${token}`, {});
