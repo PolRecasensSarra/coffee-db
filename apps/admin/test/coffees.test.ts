@@ -487,6 +487,83 @@ describe('POST /v1/admin/coffees/approve-batch', () => {
   });
 });
 
+describe('POST /v1/admin/coffees/batch-edit and delete-batch (block A5)', () => {
+  const edit = (body: unknown) => h.call('POST', '/v1/admin/coffees/batch-edit', { json: body });
+  const coffeeRow = (id: string) => row<Record<string, unknown>>('SELECT roaster_id, name_key, dedupe_key, discontinued, status, updated_at FROM coffees WHERE id = ?', id);
+  const count = async (id: string) => (await row<{ coffee_count: number }>('SELECT coffee_count FROM roasters WHERE id = ?', id))?.coffee_count;
+
+  it('marks coffees as discontinued and back, with an audit row each', async () => {
+    const [a, b] = [await coffeeFixture({ status: 'approved' }), await coffeeFixture({ status: 'approved' })];
+    await json(await edit({ ids: [a.id, b.id], discontinued: true }), 200);
+    expect((await coffeeRow(a.id))?.discontinued).toBe(1);
+    expect((await coffeeRow(b.id))?.discontinued).toBe(1);
+    await json(await edit({ ids: [a.id], discontinued: false }), 200);
+    expect((await coffeeRow(a.id))?.discontinued).toBe(0);
+    expect((await auditsFor(a.id)).map((x) => x.action)).toEqual(['coffee_batch_edit', 'coffee_batch_edit']);
+  });
+
+  it('moves coffees to another roaster, with their keys and both counts', async () => {
+    const from = await roasterFixture({ name: 'Batch From' });
+    const to = await roasterFixture({ name: 'Batch To' });
+    const a = await coffeeFixture({ roaster: from, name: 'batch move one', status: 'approved' });
+    const stays = await coffeeFixture({ roaster: to, name: 'batch move two', status: 'approved' });
+    await json(await edit({ ids: [a.id, stays.id], roaster: to }), 200);
+    const nameKey = coffeeNameKey('batch move one', 'Batch To');
+    expect(await coffeeRow(a.id)).toMatchObject({ roaster_id: to, name_key: nameKey, dedupe_key: `${to}|${nameKey}` });
+    expect((await coffeeRow(stays.id))?.updated_at).toBe(stays.updatedAt);
+    expect(await count(from)).toBe(0);
+    expect(await count(to)).toBe(2);
+    expect(await auditsFor(stays.id)).toEqual([]);
+  });
+
+  it('moves 50 coffees from different roasters within its query limit', async () => {
+    const to = await roasterFixture({ name: 'Batch Fifty' });
+    const ids: string[] = [];
+    for (let i = 0; i < 50; i++) ids.push((await coffeeFixture({ status: 'approved', name: `batch fifty ${i}` })).id);
+    await json(await edit({ ids, roaster: to }), 200);
+    expect(await count(to)).toBe(51);
+    expect(h.lastLog().queries).toBeLessThanOrEqual(9);
+  });
+
+  it('changes nothing when a coffee would be a duplicate, and names the other one', async () => {
+    const to = await roasterFixture({ name: 'Batch Clash' });
+    const there = await coffeeFixture({ roaster: to, name: 'sidamo', status: 'approved' });
+    const a = await coffeeFixture({ name: 'sidamo', status: 'approved' });
+    const b = await coffeeFixture({ name: 'huila', status: 'approved' });
+    const body = await json<{ error: string; existing: { id: string } }>(await edit({ ids: [b.id, a.id], roaster: to }), 409);
+    expect(body).toMatchObject({ error: 'duplicate', existing: { id: there.id } });
+    expect((await coffeeRow(b.id))?.roaster_id).toBe(b.roaster);
+    // Two of the chosen ones that would be the same coffee there.
+    const c = await coffeeFixture({ name: 'cauca', status: 'approved' });
+    const d = await coffeeFixture({ name: 'cauca', status: 'approved' });
+    await json(await edit({ ids: [c.id, d.id], roaster: to }), 409);
+    expect((await coffeeRow(c.id))?.roaster_id).toBe(c.roaster);
+  });
+
+  it('refuses a merged or unknown coffee or roaster, more than 50, and both changes at once', async () => {
+    const a = await coffeeFixture({ status: 'approved' });
+    const merged = await coffeeFixture({ status: 'approved' });
+    await sql("UPDATE coffees SET status = 'merged', merged_into = ? WHERE id = ?", a.id, merged.id);
+    await json(await edit({ ids: [a.id, merged.id], discontinued: true }), 409);
+    await json(await edit({ ids: [a.id], roaster: a.id }), 400);
+    await json(await edit({ ids: [a.id] }), 400);
+    await json(await edit({ ids: [a.id], discontinued: true, roaster: a.roaster }), 400);
+    await json(await edit({ ids: Array.from({ length: 51 }, () => a.id), discontinued: true }), 400);
+    expect((await coffeeRow(a.id))?.discontinued).toBe(0);
+  });
+
+  it('deletes several coffees, or none', async () => {
+    const [a, b] = [await coffeeFixture({ status: 'approved' }), await coffeeFixture()];
+    const gone = await coffeeFixture({ status: 'deleted' });
+    const del = (ids: string[]) => h.call('POST', '/v1/admin/coffees/delete-batch', { json: { ids } });
+    await json(await del([a.id, gone.id]), 409);
+    expect((await coffeeRow(a.id))?.status).toBe('approved');
+    await json(await del([a.id, b.id]), 200);
+    expect((await coffeeRow(a.id))?.status).toBe('deleted');
+    expect((await coffeeRow(b.id))?.status).toBe('deleted');
+  });
+});
+
 describe('POST /v1/admin/coffees/{id}/merge (block 6.4)', () => {
   it('merges field by field: the target gets the chosen fields and both codes, followers move', async () => {
     const roaster = await roasterFixture();

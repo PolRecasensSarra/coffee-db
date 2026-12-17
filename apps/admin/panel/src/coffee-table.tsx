@@ -1,6 +1,6 @@
 /** The coffees of Catalog as a table, ordered by clicking its titles (block A4). */
 import type { AdminClient, CoffeeListItem, CoffeeSort } from '@coffee-db/data';
-import { Badge, StatusBadge } from '@coffee-db/ui';
+import { Badge, Checkbox, StatusBadge } from '@coffee-db/ui';
 import { date } from './format.ts';
 import { href } from './router.ts';
 import { Thumb } from './thumb.tsx';
@@ -30,18 +30,40 @@ export function CoffeeTable({
   items,
   sort,
   onSort,
+  selected,
+  onSelect,
 }: {
   client: AdminClient;
   thumbs: Promise<Map<string, string>>;
   items: CoffeeListItem[];
   sort: CoffeeSort;
   onSort: (sort: CoffeeSort) => void;
+  selected: ReadonlySet<string>;
+  onSelect: (selected: Set<string>) => void;
 }) {
+  const ticked = items.filter((coffee) => selected.has(coffee.id)).length;
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    onSelect(next);
+  };
   return (
     <div className={TABLE_BOX}>
       <table className={TABLE}>
         <thead>
           <tr>
+            <th scope="col" className="w-10">
+              <Checkbox
+                label=""
+                // eslint-disable-next-line no-restricted-syntax -- a label that starts with "Select", not SQL.
+                aria-label="Select all loaded"
+                checked={ticked === items.length}
+                ref={(box) => {
+                  if (box !== null) box.indeterminate = ticked > 0 && ticked < items.length;
+                }}
+                onChange={() => onSelect(new Set(ticked === items.length ? [] : items.map((coffee) => coffee.id)))}
+              />
+            </th>
             <th scope="col" className="w-14">
               <span className="sr-only">Photo</span>
             </th>
@@ -54,6 +76,9 @@ export function CoffeeTable({
         <tbody>
           {items.map((coffee) => (
             <tr key={coffee.id}>
+              <td className="w-10">
+                <Checkbox label="" aria-label={`Select ${coffee.name}`} checked={selected.has(coffee.id)} onChange={() => toggle(coffee.id)} />
+              </td>
               <td className="w-14">
                 <a href={href('coffee', coffee.id)} tabIndex={-1} aria-hidden="true" className="block w-10">
                   <Thumb client={client} thumbs={thumbs} id={coffee.id} version={coffee.updatedAt} present={coffee.hasFrontPhoto} square />

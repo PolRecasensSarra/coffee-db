@@ -40,6 +40,8 @@ export interface ConfirmDialogProps {
   danger?: boolean;
   /** The user must type this word before confirming. */
   typeToConfirm?: string;
+  /** Something in the dialog is still missing. */
+  disabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   children?: ReactNode;
@@ -54,9 +56,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 }
 
 /** Mounted only while open, so the typed word starts empty every time. */
-function ConfirmBody({ confirmLabel, cancelLabel = 'Cancel', danger = false, typeToConfirm, onConfirm, onClose, children }: ConfirmDialogProps) {
+function ConfirmBody({ confirmLabel, cancelLabel = 'Cancel', danger = false, typeToConfirm, disabled = false, onConfirm, onClose, children }: ConfirmDialogProps) {
   const [typed, setTyped] = useState('');
-  const ready = typeToConfirm === undefined || typed === typeToConfirm;
+  const ready = !disabled && (typeToConfirm === undefined || typed === typeToConfirm);
   return (
     <form
       className="flex flex-col gap-4"

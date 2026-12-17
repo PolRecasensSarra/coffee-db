@@ -145,6 +145,9 @@ export function createAdminClient(options: AdminClientOptions) {
     remove: (id: string, updatedAt: number) => change(id, 'delete', updatedAt),
     restore: (id: string, updatedAt: number) => change(id, 'restore', updatedAt),
     approveBatch: (ids: string[]) => call<Changed>('POST', '/v1/admin/coffees/approve-batch', { json: { ids } }),
+    batchEditCoffees: (ids: string[], change: { discontinued: boolean } | { roaster: string }) =>
+      call<{ ids: string[]; updatedAt: number }>('POST', '/v1/admin/coffees/batch-edit', { json: { ids, ...change } }),
+    deleteCoffees: (ids: string[]) => call<Changed>('POST', '/v1/admin/coffees/delete-batch', { json: { ids } }),
     mergeCoffee: (id: string, updatedAt: number, merge: MergeRequest) =>
       call<Merged>('POST', `${coffee(id)}/merge`, { json: merge, updatedAt }),
     getPhoto: async (id: string, side: PhotoSide) => (await raw('GET', `${coffee(id)}/photos/${side}`)).blob(),

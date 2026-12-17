@@ -53,6 +53,16 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     bad: async () => ({ path: '/v1/admin/coffees/approve-batch', json: { ids: [UNKNOWN] } }),
     badStatus: 409,
   },
+  'POST /v1/admin/coffees/batch-edit': {
+    ok: async () => ({ path: '/v1/admin/coffees/batch-edit', json: { ids: [(await coffeeFixture()).id], discontinued: true } }),
+    bad: async () => ({ path: '/v1/admin/coffees/batch-edit', json: { ids: [UNKNOWN] } }),
+    badStatus: 400,
+  },
+  'POST /v1/admin/coffees/delete-batch': {
+    ok: async () => ({ path: '/v1/admin/coffees/delete-batch', json: { ids: [(await coffeeFixture()).id] } }),
+    bad: async () => ({ path: '/v1/admin/coffees/delete-batch', json: { ids: [UNKNOWN] } }),
+    badStatus: 409,
+  },
   'GET /v1/admin/coffees/:id': { ok: async () => ({ path: `/v1/admin/coffees/${(await coffeeFixture()).id}` }), bad: async () => ({ path: `/v1/admin/coffees/${UNKNOWN}` }), badStatus: 404 },
   'PUT /v1/admin/coffees/:id': {
     ok: async () => {

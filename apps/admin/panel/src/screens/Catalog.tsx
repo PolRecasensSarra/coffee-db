@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
 import { download, exportCatalog } from '../export.ts';
+import { BatchBar, BatchNotices, useBatch } from '../batch-bar.tsx';
+import { CSV_MAX_ROWS, day, exportList } from '../csv.ts';
 import { chips, clean, EXTRA, PHOTO_OPTIONS, SORTS, sortOf, store, stored, toQuery, toRequest, type Change } from '../catalog-filters.ts';
 import { LoadMoreWhenSeen, STATUSES } from '../coffee-rows.tsx';
 import { CoffeeTable } from '../coffee-table.tsx';
@@ -131,11 +133,38 @@ export function Catalog() {
         setProgress(undefined);
       }
     });
+  const exportCsv = () =>
+    exporting.run(async () => {
+      setProgress('Exporting…');
+      try {
+        const { file, count, cut } = await exportList(client, request, (done, total) => setProgress(`Exporting ${done} of ${total}…`));
+        download(file, `remembrew-${filters.status}-${day(Date.now())}.csv`);
+        if (cut) return `Only the first ${CSV_MAX_ROWS.toLocaleString('en')} coffees were exported.`;
+        toast(`Exported ${count === 1 ? '1 coffee' : `${count} coffees`}.`);
+      } finally {
+        setProgress(undefined);
+      }
+    });
   const list = usePages(
     (cursor) => client.searchCoffees({ ...request, ...(cursor === undefined ? {} : { cursor }) }),
     `${key}|${round}`,
     before?.page,
   );
+  /** Ticked coffees, of one search: another one starts with none. */
+  const [ticked, setTicked] = useState<{ key: string; ids: ReadonlySet<string> }>({ key, ids: new Set() });
+  if (ticked.key !== key) setTicked({ key, ids: new Set() });
+  const selected = ticked.key === key ? ticked.ids : new Set<string>();
+  // Only what is on screen: a coffee that left the list is not acted on.
+  const chosen = (list.items ?? []).filter((coffee) => selected.has(coffee.id));
+  const clear = () => setTicked({ key, ids: new Set() });
+  const batch = useBatch({
+    ticked: chosen,
+    onDone: () => {
+      clear();
+      list.refresh();
+    },
+    onFailed: list.refresh,
+  });
 
   const shown = useRef<{ key: string; page: Page<CoffeeListItem> } | null>(null);
   shown.current = list.page?.items === undefined ? null : { key, page: list.page };
@@ -171,6 +200,10 @@ export function Catalog() {
             <Button disabled={exporting.busy} onClick={exportAll}>
               <Icon name="download" />
               Export catalog
+            </Button>
+            <Button disabled={exporting.busy} onClick={exportCsv}>
+              <Icon name="download" />
+              Export CSV
             </Button>
             <Button variant="primary" onClick={() => go('new')}>
               <Icon name="plus" />
@@ -254,6 +287,7 @@ export function Catalog() {
         </p>
       )}
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
+      <BatchNotices batch={batch} />
       {list.items === undefined ? (
         list.error === undefined ? (
           <Loading />
@@ -261,7 +295,17 @@ export function Catalog() {
       ) : list.items.length === 0 ? (
         <Empty>No coffees found.</Empty>
       ) : (
-        <CoffeeTable client={client} thumbs={thumbs} items={list.items} sort={sortOf(filters)} onSort={(sort) => update({ sort })} />
+        <div className={chosen.length === 0 ? undefined : 'pb-16'}>
+          <CoffeeTable
+            client={client}
+            thumbs={thumbs}
+            items={list.items}
+            sort={sortOf(filters)}
+            onSort={(sort) => update({ sort })}
+            selected={selected}
+            onSelect={(ids) => setTicked({ key, ids })}
+          />
+        </div>
       )}
       <LoadMoreWhenSeen
         more={list.more}
@@ -273,6 +317,7 @@ export function Catalog() {
           </Button>
         )}
       />
+      <BatchBar batch={batch} onClear={clear} />
     </>
   );
 }
