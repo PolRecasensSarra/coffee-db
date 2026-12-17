@@ -675,7 +675,7 @@ describe('audit', () => {
     );
   });
 
-  it('copies the loaded rows for Claude, or says the browser did not let it', async () => {
+  it('copies the loaded rows as text, or says the browser did not let it', async () => {
     const user = userEvent.setup();
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     const client = fakeClient();
@@ -696,7 +696,7 @@ describe('audit', () => {
     );
     open('#/audit', client);
     await screen.findByRole('link', { name: 'Sidamo' });
-    await user.click(screen.getByRole('button', { name: 'Copy for Claude' }));
+    await user.click(screen.getByRole('button', { name: 'Copy as text' }));
     await screen.findByText('Copied 2 lines.');
     expect(write).toHaveBeenCalledWith(
       [
@@ -706,7 +706,7 @@ describe('audit', () => {
       ].join('\n'),
     );
     write.mockRejectedValue(new Error('denied'));
-    await user.click(screen.getByRole('button', { name: 'Copy for Claude' }));
+    await user.click(screen.getByRole('button', { name: 'Copy as text' }));
     await screen.findByText('Your browser did not let the panel copy.');
   });
 

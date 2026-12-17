@@ -1,4 +1,4 @@
-/** An audit row in plain words: the sentence of the Audit screen and the lines of "Copy for Claude". */
+/** An audit row in plain words: the sentence of the Audit screen and the lines of "Copy as text". */
 import { catalog } from '@coffee-db/core-ts';
 import type { AuditRow } from '@coffee-db/data';
 import { countryName } from '@coffee-db/ui';
@@ -257,7 +257,7 @@ function subject(row: AuditRow): [string, string] {
 }
 
 /** The loaded rows as text to paste to Claude. */
-export function auditForClaude(rows: readonly AuditRow[], me: string, env: string, filter: string, dates: string): string {
+export function auditAsText(rows: readonly AuditRow[], me: string, env: string, filter: string, dates: string): string {
   const head = `Remembrew admin audit — ${env} — ${rows.length} entries, newest first — filter: ${filter}, ${dates}`;
   const lines = rows.map((row) => {
     const [name, id] = subject(row);

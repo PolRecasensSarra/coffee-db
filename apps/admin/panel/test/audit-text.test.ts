@@ -1,7 +1,7 @@
 /** Block A12: an audit row in plain words. */
 import type { AuditRow } from '@coffee-db/data';
 import { describe, expect, it } from 'vitest';
-import { auditForClaude, describeAudit } from '../src/audit-text.ts';
+import { auditAsText, describeAudit } from '../src/audit-text.ts';
 
 const row = (action: string, change: Partial<AuditRow> = {}): AuditRow => ({
   id: 'x',
@@ -88,7 +88,7 @@ describe('describeAudit', () => {
   });
 
   it('heads the copy with the filter and the dates', () => {
-    expect(auditForClaude([row('lockdown_on', { coffeeId: null, roasterId: null })], 'me', 'prod', 'admin=me', 'from 2026-12-01')).toMatch(
+    expect(auditAsText([row('lockdown_on', { coffeeId: null, roasterId: null })], 'me', 'prod', 'admin=me', 'from 2026-12-01')).toMatch(
       /^Remembrew admin audit — prod — 1 entries, newest first — filter: admin=me, from 2026-12-01\n.* \| lockdown_on \|/,
     );
   });

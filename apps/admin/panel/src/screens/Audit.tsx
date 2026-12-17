@@ -2,7 +2,7 @@
 import type { AuditFilter, AuditRow } from '@coffee-db/data';
 import { Button, Empty, Notice, PageHeader, Select, TextField } from '@coffee-db/ui';
 import { useEffect, useState } from 'react';
-import { ACTIONS, auditForClaude, describeAudit } from '../audit-text.ts';
+import { ACTIONS, auditAsText, describeAudit } from '../audit-text.ts';
 import { useDebounced } from '../debounce.ts';
 import { asText, date } from '../format.ts';
 import { Icon } from '../icons.tsx';
@@ -101,7 +101,7 @@ export function Audit() {
     setRefused(false);
     try {
       await navigator.clipboard.writeText(
-        auditForClaude(rows, uid, env, filtered === undefined ? 'none' : `${filtered}=${String(applied.query[filtered])}`, dates),
+        auditAsText(rows, uid, env, filtered === undefined ? 'none' : `${filtered}=${String(applied.query[filtered])}`, dates),
       );
       toast(`Copied ${rows.length} ${rows.length === 1 ? 'line' : 'lines'}.`);
     } catch {
@@ -118,7 +118,7 @@ export function Audit() {
         actions={
           <Button disabled={list.items === undefined || list.items.length === 0} onClick={() => void copy()}>
             <Icon name="copy" />
-            Copy for Claude
+            Copy as text
           </Button>
         }
       />
