@@ -243,10 +243,14 @@ export function setBanned(banned: boolean) {
 const auditSchema = z.strictObject({
   cursor: z.string().max(60).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
-  // Block 22: at most one filter.
+  // At most one of these four.
   coffee: z.string().min(1).max(128).optional(),
   roaster: z.string().min(1).max(128).optional(),
   admin: z.string().min(1).max(128).optional(),
+  action: z.string().regex(/^[a-z_]{1,40}$/).optional(),
+  // Dates in ms, with any filter; `to` is the first moment left out.
+  from: z.coerce.number().int().min(0).optional(),
+  to: z.coerce.number().int().min(0).optional(),
 });
 const pageSchema = z.strictObject({ cursor: z.string().max(20).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
@@ -341,20 +345,21 @@ export async function getHealth(c: AdminCtx, deps: AdminDeps) {
 export async function listAudit(c: AdminCtx) {
   const query = readQuery(c, auditSchema);
   const limit = query.limit ?? 50;
-  let before: [number, string] = [Number.MAX_SAFE_INTEGER, ''];
+  let before: [number, string] = [query.to ?? Number.MAX_SAFE_INTEGER, ''];
   if (query.cursor !== undefined && query.cursor !== '') {
     const match = /^(\d{1,15})_([0-9a-f-]{36})$/.exec(query.cursor);
     if (match === null) throw badRequest(['cursor']);
     before = [Number(match[1]), match[2] as string];
   }
-  const filters = (['coffee', 'roaster', 'admin'] as const).filter((key) => query[key] !== undefined);
+  const filters = (['coffee', 'roaster', 'admin', 'action'] as const).filter((key) => query[key] !== undefined);
   if (filters.length > 1) throw badRequest(filters);
   const filter = filters[0];
-  const sql = { coffee: ADMIN_QUERIES.auditOfCoffee, roaster: ADMIN_QUERIES.auditOfRoaster, admin: ADMIN_QUERIES.auditOfAdmin };
+  const sql = { coffee: ADMIN_QUERIES.auditOfCoffee, roaster: ADMIN_QUERIES.auditOfRoaster, admin: ADMIN_QUERIES.auditOfAdmin, action: ADMIN_QUERIES.auditOfAction };
+  const page = [before[0], before[1], query.from ?? 0, limit];
   const rows = await c.get('db').all<{ created_at: number; id: string } & Record<string, unknown>>(
     filter === undefined
-      ? { sql: ADMIN_QUERIES.auditPage, params: [before[0], before[1], limit] }
-      : { sql: sql[filter], params: [query[filter] as string, before[0], before[1], limit] },
+      ? { sql: ADMIN_QUERIES.auditPage, params: page }
+      : { sql: sql[filter], params: [query[filter] as string, ...page] },
   );
   const last = rows.at(-1);
   return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : `${last.created_at}_${last.id}`, more: rows.length === limit });

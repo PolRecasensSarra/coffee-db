@@ -4,6 +4,9 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 export interface Panel {
   client: AdminClient;
+  /** Who is signed in, and where: for the Audit screen. */
+  uid: string;
+  env: 'prod' | 'dev' | 'local';
   /**
    * The message to show for a failed call. Session errors (code needed, sign
    * in again) also open what fixes them; the admin then repeats the action.

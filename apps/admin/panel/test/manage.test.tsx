@@ -611,6 +611,8 @@ describe('audit', () => {
     action: id,
     coffeeId: null,
     roasterId: null,
+    coffeeName: null,
+    roasterName: null,
     before: null,
     after: null,
     createdAt: 1,
@@ -621,7 +623,7 @@ describe('audit', () => {
     const client = fakeClient();
     client.audit.mockResolvedValue(page([row('coffee_approve', { coffeeId: A })]));
     open('#/audit', client);
-    await screen.findByText('coffee_approve');
+    await screen.findByRole('table');
     expect(client.audit).toHaveBeenLastCalledWith({});
     expect(screen.queryByLabelText('Coffee id')).toBeNull();
     await userEvent.selectOptions(screen.getByLabelText('Show'), 'coffee');
@@ -636,28 +638,76 @@ describe('audit', () => {
     await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({}));
   });
 
-  it('shows each action with a link to its object, and pages', async () => {
+  it('tells each action in plain words with links to what it is about, and pages', async () => {
     const client = fakeClient();
     client.audit.mockResolvedValueOnce(
       page(
         [
-          row('coffee_approve', { coffeeId: A, before: { status: 'pending' } }),
-          row('roaster_edit', { roasterId: B }),
+          row('coffee_approve', { coffeeId: A, coffeeName: 'Guji', before: { status: 'pending' } }),
+          row('roaster_edit', { roasterId: B, roasterName: 'Nomad' }),
           row('user_ban', { after: { uid: 'u-1' } }),
-          row('lockdown_on', { after: 'yes' }),
         ],
         '1_x',
       ),
     );
     client.audit.mockResolvedValueOnce(page([row('publish_request', {})]));
     open('#/audit', client);
-    expect((await screen.findByRole('link', { name: 'coffee' })).getAttribute('href')).toBe(`#/coffee/${A}`);
-    expect(screen.getByRole('link', { name: 'roaster' }).getAttribute('href')).toBe(`#/roasters/${B}`);
-    expect(screen.getByRole('link', { name: 'user' }).getAttribute('href')).toBe('#/users/u-1');
+    expect((await screen.findByRole('link', { name: 'Guji' })).getAttribute('href')).toBe(`#/coffee/${A}`);
+    expect(screen.getByRole('link', { name: 'Nomad' }).getAttribute('href')).toBe(`#/roasters/${B}`);
+    expect(screen.getByRole('link', { name: 'u-1' }).getAttribute('href')).toBe('#/users/u-1');
     expect(screen.getByText(/"status":"pending"/)).toBeTruthy();
     await click('Load more');
-    await screen.findByText('publish_request');
+    await screen.findByText('You asked to publish now');
     expect(client.audit).toHaveBeenLastCalledWith({ cursor: '1_x' });
+  });
+
+  it('filters by kind of action and by dates, the last day whole', async () => {
+    const client = fakeClient();
+    client.audit.mockResolvedValue(page([]));
+    open('#/audit', client);
+    await screen.findByText('Nothing matches.');
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'action');
+    await userEvent.selectOptions(screen.getByLabelText('Action'), 'coffee_edit');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-12-16' } });
+    await waitFor(() =>
+      expect(client.audit).toHaveBeenLastCalledWith({ action: 'coffee_edit', from: new Date(2026, 11, 1).getTime(), to: new Date(2026, 11, 17).getTime() }),
+    );
+  });
+
+  it('copies the loaded rows for Claude, or says the browser did not let it', async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const client = fakeClient();
+    const createdAt = new Date(2026, 11, 16, 18, 2).getTime();
+    client.audit.mockResolvedValue(
+      page([
+        row('coffee_edit', {
+          id: 'e1',
+          coffeeId: A,
+          coffeeName: 'Guji Hambela',
+          roasterName: 'Nomad',
+          before: { roastLevel: 'light' },
+          after: { roastLevel: 'medium' },
+          createdAt,
+        }),
+        row('coffee_approve', { coffeeId: B, coffeeName: 'Sidamo', roasterName: 'Nomad', createdAt }),
+      ]),
+    );
+    open('#/audit', client);
+    await screen.findByRole('link', { name: 'Sidamo' });
+    await user.click(screen.getByRole('button', { name: 'Copy for Claude' }));
+    await screen.findByText('Copied 2 lines.');
+    expect(write).toHaveBeenCalledWith(
+      [
+        'Remembrew admin audit — dev — 2 entries, newest first — filter: none, any date',
+        `2026-12-16 18:02 | coffee_edit | Guji Hambela (Nomad) | coffee=${A} | Roast level: Light → Medium`,
+        `2026-12-16 18:02 | coffee_approve | Sidamo (Nomad) | coffee=${B} |`,
+      ].join('\n'),
+    );
+    write.mockRejectedValue(new Error('denied'));
+    await user.click(screen.getByRole('button', { name: 'Copy for Claude' }));
+    await screen.findByText('Your browser did not let the panel copy.');
   });
 
   it('says why a list did not load', async () => {

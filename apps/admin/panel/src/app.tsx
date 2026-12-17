@@ -181,6 +181,8 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   const panel = useMemo<Panel>(
     () => ({
       client,
+      uid: user?.uid ?? '',
+      env: environment(projectId),
       queue,
       toast,
       google: googleClientId ? { clientId: googleClientId, projectId } : undefined,
@@ -194,7 +196,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
         return describeError(error);
       },
     }),
-    [client, toast, googleClientId, projectId],
+    [client, user, toast, googleClientId, projectId],
   );
 
   const publish = () => {

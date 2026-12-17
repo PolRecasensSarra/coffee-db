@@ -452,6 +452,40 @@ export function replaceWrites(id: string, coffee: CoffeeSubmission, resolved: Re
   return writes;
 }
 
+const SUBMISSION_KEYS = [
+  'id', 'name', 'description', 'productUrl', 'edition', 'limitedEdition', 'discontinued', 'composition', 'importer',
+  'roastLevel', 'bestFor', 'species', 'arabicaPercent', 'isDecaf', 'decafMethod', 'isSpecialty', 'scaScore', 'roasterNotes', 'certifications',
+];
+
+/** The reads that `before` of an edit needs besides the coffee row. */
+function partReads(id: string): Query[] {
+  return [
+    { sql: CATALOG_QUERIES.coffeeOrigins, params: [id] },
+    { sql: CATALOG_QUERIES.coffeePackages, params: [id] },
+  ];
+}
+
+/**
+ * The coffee as it was, in the shape of the submission that replaces it, so the
+ * audit screen can compare them field by field. The roaster also gets its name.
+ */
+function asSubmission(
+  current: Record<string, unknown>,
+  origins: Record<string, unknown>[],
+  packages: Record<string, unknown>[],
+  roaster: RoasterRow | undefined,
+): Record<string, unknown> {
+  const filled = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
+  const coffee = view(current);
+  const part = (row: Record<string, unknown>) => filled(view(row, ['coffee_id', 'position']));
+  return {
+    ...filled(Object.fromEntries(SUBMISSION_KEYS.map((key) => [key, coffee[key] ?? null]))),
+    roaster: { id: String(current.roaster_id), ...(roaster === undefined ? {} : { name: roaster.name }) },
+    origins: origins.map(part),
+    packages: packages.map(part),
+  };
+}
+
 /** PUT /v1/admin/coffees/{id}: every field at once, If-Match. */
 export async function editCoffee(c: AdminCtx, deps: AdminDeps) {
   const id = idParam(c);
@@ -459,20 +493,23 @@ export async function editCoffee(c: AdminCtx, deps: AdminDeps) {
   const coffee = await readJson(c, coffeeSubmissionSchema);
   if (coffee.id !== id) throw badRequest(['id']);
   const now = deps.nowMs();
-  const [rows, roasters, taken] = (await c.get('db').batch([{ sql: CATALOG_QUERIES.coffeeById, params: [id] }, ...lookups(coffee)])) as unknown as [
-    CoffeeRow[],
-    RoasterRow[],
-    TakenRow[],
-  ];
+  const db = c.get('db');
+  const [rows, origins, packages, roasters, taken] = (await db.batch([
+    { sql: CATALOG_QUERIES.coffeeById, params: [id] },
+    ...partReads(id),
+    ...lookups(coffee),
+  ])) as unknown as [CoffeeRow[], Record<string, unknown>[], Record<string, unknown>[], RoasterRow[], TakenRow[]];
   const current = rows[0];
   if (current === undefined) throw notFound();
   if (!EDITABLE.includes(current.status)) throw new AdminError(409, 'wrong_status', { status: current.status });
   if (current.updated_at !== expected) throw conflict({ updatedAt: current.updated_at });
   const resolved = resolve(coffee, roasters, taken, [id], () => newUuidV7(now));
+  const old = await db.first<RoasterRow & Record<string, unknown>>({ sql: CATALOG_QUERIES.roasterById, params: [current.roaster_id] });
+  const before = asSubmission(current, origins, packages, old ?? undefined);
   await write(c, [
     ...replaceWrites(id, coffee, resolved, current, expected, now, [id]),
     ...tail(c, now, {
-      audits: [{ action: 'coffee_edit', coffee: id, roaster: resolved.roaster.id, before: current, after: coffee }],
+      audits: [{ action: 'coffee_edit', coffee: id, roaster: resolved.roaster.id, before, after: coffee }],
       events: [{ type: 'coffee_edited', coffee: id }],
       catalogChanged: true,
     }),
@@ -684,8 +721,17 @@ export async function mergeCoffee(c: AdminCtx, deps: AdminDeps) {
   if (body.coffee !== undefined && body.coffee.id !== body.into) throw badRequest(['coffee.id']);
   const now = deps.nowMs();
   const reads: Query[] = [{ sql: ADMIN_QUERIES.coffeesByIds, params: [JSON.stringify([id, body.into])] }];
-  if (body.coffee !== undefined) reads.push(...lookups(body.coffee));
-  const [rows, roasters, taken] = (await c.get('db').batch(reads)) as unknown as [BriefRow[], RoasterRow[] | undefined, TakenRow[] | undefined];
+  if (body.coffee !== undefined) {
+    reads.push(...lookups(body.coffee), { sql: CATALOG_QUERIES.coffeeById, params: [body.into] }, ...partReads(body.into));
+  }
+  const [rows, roasters, taken, full, origins, packages] = (await c.get('db').batch(reads)) as unknown as [
+    BriefRow[],
+    RoasterRow[] | undefined,
+    TakenRow[] | undefined,
+    CoffeeRow[] | undefined,
+    Record<string, unknown>[] | undefined,
+    Record<string, unknown>[] | undefined,
+  ];
   const source = rows.find((row) => row.id === id);
   const target = rows.find((row) => row.id === body.into);
   if (source === undefined) throw notFound();
@@ -702,7 +748,9 @@ export async function mergeCoffee(c: AdminCtx, deps: AdminDeps) {
   if (body.coffee !== undefined) {
     const resolved = resolve(body.coffee, roasters ?? [], taken ?? [], [id, body.into], () => newUuidV7(now));
     writes.push(...replaceWrites(body.into, body.coffee, resolved, target, body.intoUpdatedAt, now, [id, body.into]));
-    audits.push({ action: 'coffee_edit', coffee: body.into, roaster: resolved.roaster.id, before: target, after: body.coffee });
+    const old = await c.get('db').first<RoasterRow & Record<string, unknown>>({ sql: CATALOG_QUERIES.roasterById, params: [target.roaster_id] });
+    const before = asSubmission(full?.[0] ?? {}, origins ?? [], packages ?? [], old ?? undefined);
+    audits.push({ action: 'coffee_edit', coffee: body.into, roaster: resolved.roaster.id, before, after: body.coffee });
   } else {
     writes.push(
       ...guarded({ sql: ADMIN_WRITES.touchCoffee, params: [body.into, now, body.intoUpdatedAt] }),

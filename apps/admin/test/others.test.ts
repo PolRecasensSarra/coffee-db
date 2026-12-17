@@ -305,5 +305,24 @@ describe('system', () => {
     expect((await get('admin=someone-else')).map((a) => a.adminUid)).toEqual(['someone-else']);
     expect(await get('coffee=0199aaaa-0000-7000-8000-0000000000ff')).toEqual([]);
     expect((await h.call('GET', `/v1/admin/audit?coffee=${id}&admin=x`)).status).toBe(400);
+    expect((await h.call('GET', `/v1/admin/audit?action=roaster_edit&admin=x`)).status).toBe(400);
+  });
+
+  it('gives the names, filters by kind of action and between dates', async () => {
+    const roaster = await roasterFixture();
+    const { id } = await coffeeFixture({ roaster });
+    const insert = 'INSERT INTO audit_log (id, admin_uid, action, coffee_id, roaster_id, created_at) VALUES (?, ?, ?, ?, ?, ?)';
+    await sql(insert, '0199aaaa-0000-7000-8000-0000000000b0', ADMIN, 'test_kind', id, roaster, 1000);
+    await sql(insert, '0199aaaa-0000-7000-8000-0000000000b1', ADMIN, 'test_kind', null, null, 2000);
+    const get = async (query: string) =>
+      ((await (await h.call('GET', `/v1/admin/audit?${query}`)).json()) as { items: { createdAt: number; coffeeName: string | null; roasterName: string | null }[] }).items;
+    const all = await get('action=test_kind');
+    expect(all.map((a) => a.createdAt)).toEqual([2000, 1000]);
+    expect(all[0]).toMatchObject({ coffeeName: null, roasterName: null });
+    expect(all[1]?.coffeeName).toEqual(expect.any(String));
+    expect(all[1]?.roasterName).toEqual(expect.any(String));
+    expect((await get('action=test_kind&from=2000')).map((a) => a.createdAt)).toEqual([2000]);
+    expect((await get('action=test_kind&to=2000')).map((a) => a.createdAt)).toEqual([1000]);
+    expect((await get('action=test_kind&from=1001&to=2000'))).toEqual([]);
   });
 });
