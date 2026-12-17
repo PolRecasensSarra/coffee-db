@@ -42,7 +42,7 @@
         "FIREBASE_PROJECT_ID": "remembrew-dev",
         "FIREBASE_API_KEY": "AIzaSyCv4vSdrYwpzc9_vLnziYFjbwYEajkzVOE",
         "FIREBASE_APP_ID": "1:888389064916:web:79ff3306b4cd718bde0341",
-        "GOOGLE_OAUTH_CLIENT_ID": ""
+        "GOOGLE_OAUTH_CLIENT_ID": "888389064916-0qe2sad5qfncggrhnqvlh5t5sa158ajl.apps.googleusercontent.com"
       },
       "ratelimits": [
         { "name": "TOTP_LIMIT", "namespace_id": "3001", "simple": { "limit": 5, "period": 60 } }
