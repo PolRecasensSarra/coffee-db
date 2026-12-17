@@ -3,7 +3,10 @@ import { coffeeSubmissionSchema } from '@coffee-db/core-ts';
 import type { CoffeeDetail, MergeRequest } from '@coffee-db/data';
 import { toSubmission, toValues, type CoffeeFormDefaults, type CoffeeValues, type PackageValues } from '@coffee-db/ui';
 
-export const FIELDS: Record<keyof CoffeeValues, string> = {
+/** `roasterId` is not a field of its own: it goes with the roaster's name. */
+type Field = Exclude<keyof CoffeeValues, 'roasterId'>;
+
+export const FIELDS: Record<Field, string> = {
   name: 'Name',
   roasterName: 'Roaster',
   description: 'Description',
@@ -27,7 +30,7 @@ export const FIELDS: Record<keyof CoffeeValues, string> = {
   packages: 'Formats',
 };
 
-export const FIELD_KEYS = Object.keys(FIELDS) as (keyof CoffeeValues)[];
+export const FIELD_KEYS = Object.keys(FIELDS) as Field[];
 
 export function defaultsOf(detail: CoffeeDetail): CoffeeFormDefaults {
   return {
@@ -86,7 +89,10 @@ export function mergeRequest(
     if (choice === 'both') values.packages = bothPackages(kept.packages, from.packages);
     if (choice !== 'this') continue;
     Object.assign(values, { [key]: from[key] });
-    if (key === 'roasterName') defaults = { ...defaults, roaster: defaultsOf(source).roaster };
+    if (key === 'roasterName') {
+      values.roasterId = from.roasterId;
+      defaults = { ...defaults, roaster: defaultsOf(source).roaster };
+    }
   }
   if (FIELD_KEYS.every((key) => show(values, key) === show(kept, key))) return base;
   const parsed = coffeeSubmissionSchema.safeParse(toSubmission(values, defaults));

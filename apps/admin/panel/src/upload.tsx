@@ -4,11 +4,11 @@ import type { PhotoSide } from '@coffee-db/data';
 import { toWebp } from './import/webp.ts';
 import { FileButton } from './ui.tsx';
 
-const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PICKED_BYTES = 15 * 1024 * 1024;
 
 export function photoProblem(file: File): string | undefined {
-  if (!TYPES.includes(file.type)) return 'Pick a JPG, PNG or WebP photo.';
+  if (!PHOTO_TYPES.includes(file.type)) return 'Pick a JPG, PNG or WebP photo.';
   if (file.size > MAX_PICKED_BYTES) return 'The photo is too large (15 MB at most).';
   return undefined;
 }
@@ -21,5 +21,5 @@ export async function photoToSend(file: File): Promise<Blob | null> {
 }
 
 export function PhotoUpload({ side, disabled, onPick }: { side: PhotoSide; disabled: boolean; onPick: (file: File) => void }) {
-  return <FileButton label={`Replace ${side} photo`} accept={TYPES.join(',')} disabled={disabled} onPick={onPick} />;
+  return <FileButton label={`Replace ${side} photo`} accept={PHOTO_TYPES.join(',')} disabled={disabled} onPick={onPick} />;
 }

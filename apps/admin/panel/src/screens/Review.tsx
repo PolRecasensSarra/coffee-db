@@ -18,6 +18,7 @@ import { Photo } from '../photo.tsx';
 import { openItem } from '../queue-item.ts';
 import { go, href } from '../router.ts';
 import { RejectDialog } from '../reject-dialog.tsx';
+import { useFindRoasters } from '../roaster-picker.tsx';
 import { PhotoUpload, photoProblem, photoToSend } from '../upload.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
 import { CompareTable, MergeDialog } from './Compare.tsx';
@@ -48,6 +49,7 @@ export function Review({ id }: { id: string }) {
   const approveAfterSave = useRef(false);
   const [photos, setPhotos] = useState(0);
   useShortcuts();
+  const findRoasters = useFindRoasters();
   const guard = useLeaveGuard(dirty);
 
   const detail = card.data;
@@ -338,17 +340,16 @@ export function Review({ id }: { id: string }) {
               {status === 'approved' ? 'JPG, PNG or WebP. It is resized to WebP up to 120 KB and published with the next publication.' : 'Photos can be replaced once the coffee is approved.'}
             </p>
           </Section>
-          <Section title="Coffee card">
-            <CoffeeForm
-              key={`${id}:${at}`}
-              formId={FORM}
-              defaultValues={defaultsOf(detail)}
-              errors={refused}
-              onDirtyChange={setDirty}
-              onSubmit={submit}
-              readOnlyFields={editable ? [] : ['name', 'roasterName', 'description', 'productUrl', 'edition']}
-            />
-          </Section>
+          <CoffeeForm
+            key={`${id}:${at}`}
+            formId={FORM}
+            defaultValues={defaultsOf(detail)}
+            errors={refused}
+            findRoasters={findRoasters}
+            onDirtyChange={setDirty}
+            onSubmit={submit}
+            readOnlyFields={editable ? [] : ['name', 'roasterName', 'description', 'productUrl', 'edition']}
+          />
         </div>
 
         <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-20">

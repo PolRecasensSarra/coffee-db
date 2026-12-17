@@ -67,7 +67,7 @@ describe('CoffeeForm', () => {
     await user.click(screen.getByLabelText('Decaf'));
     await user.selectOptions(screen.getByLabelText('Decaf method'), screen.getByLabelText('Decaf method').querySelectorAll('option')[1] as HTMLOptionElement);
     await user.click(screen.getByLabelText('Espresso'));
-    await user.click(screen.getByRole('button', { name: 'Add origin' }));
+    await user.click(screen.getByRole('radio', { name: 'Blend' }));
     await user.selectOptions(within(screen.getByRole('group', { name: 'Origin 2' })).getByLabelText('Country'), 'ET');
     await user.click(screen.getByRole('button', { name: 'Add format' }));
     await user.click(within(screen.getByRole('group', { name: 'Format 1' })).getByRole('button', { name: 'Remove format' }));
@@ -88,6 +88,7 @@ describe('CoffeeForm', () => {
     await user.clear(screen.getByLabelText('Name'));
     await user.clear(screen.getByLabelText('Roaster'));
     await user.type(screen.getByLabelText('Product URL'), 'http://example.com');
+    await user.selectOptions(screen.getByLabelText('Species'), 'arabicaRobusta');
     await user.type(screen.getByLabelText('Arabica %'), 'lots');
     submit();
     await screen.findByRole('alert');
@@ -99,7 +100,7 @@ describe('CoffeeForm', () => {
 
   it('marks the fields the server refused', () => {
     setup({ errors: ['roaster.name', 'origins.0.region', 'roasterNotes'] });
-    for (const label of ['Roaster', 'Region', 'Roaster notes (comma separated)']) {
+    for (const label of ['Roaster', 'Region', 'Roaster notes']) {
       expect(screen.getByLabelText(label).getAttribute('aria-invalid'), label).toBe('true');
     }
     expect(screen.getByRole('alert').textContent).toContain('origins.0.region');
@@ -116,7 +117,7 @@ describe('CoffeeForm', () => {
   });
 
   it('starts empty for a new coffee', () => {
-    expect(toValues({ id: ID })).toMatchObject({ name: '', composition: 'singleOrigin', origins: [], packages: [], bestFor: [] });
+    expect(toValues({ id: ID })).toMatchObject({ name: '', composition: 'singleOrigin', origins: [expect.objectContaining({ countryCode: '' })], packages: [{ weightG: '250', form: 'wholeBean', barcode: '' }], bestFor: [] });
   });
 
   it('shows hostile content as text only (XSS)', () => {
