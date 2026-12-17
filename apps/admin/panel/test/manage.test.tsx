@@ -4,6 +4,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { photoProblem } from '../src/upload.tsx';
 import { apiError, fakeClient, start, type FakeClient } from './fakes.tsx';
+import { date } from '../src/format.ts';
 
 const A = '0199aaaa-0000-7000-8000-000000000001';
 const B = '0199aaaa-0000-7000-8000-000000000002';
@@ -308,6 +309,38 @@ describe('users', () => {
     expect(client.listUsers).toHaveBeenCalledTimes(1);
   });
 
+  it('opens a row in a side panel that changes, and closes with the button, the row or Escape', async () => {
+    const client = fakeClient();
+    client.listUsers.mockResolvedValue(page([listed, { ...listed, uid: 'u-2' }]));
+    client.getUser.mockImplementation((uid) => Promise.resolve({ ...user, uid }));
+    open('#/users', client);
+    const row = async (uid: string) => (await screen.findByRole('link', { name: uid })).closest('tr') as HTMLElement;
+    const panel = (uid: string) => screen.queryByRole('complementary', { name: uid });
+    await userEvent.click((await row('u-1')).lastElementChild as HTMLElement);
+    await waitFor(() => expect(panel('u-1')).not.toBeNull());
+    await userEvent.click((await row('u-2')).lastElementChild as HTMLElement);
+    await waitFor(() => expect(panel('u-2')).not.toBeNull());
+    expect(panel('u-1')).toBeNull();
+    await click('Close');
+    await waitFor(() => expect(panel('u-2')).toBeNull());
+    await userEvent.click(await row('u-1'));
+    await screen.findByRole('button', { name: 'Ban' });
+    await click('Ban');
+    await userEvent.keyboard('{Escape}');
+    expect(panel('u-1')).not.toBeNull();
+    await click('Cancel');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(panel('u-1')).toBeNull());
+    await userEvent.click((await row('u-1')).lastElementChild as HTMLElement);
+    await waitFor(() => expect(panel('u-1')).not.toBeNull());
+    await userEvent.click((await row('u-1')).lastElementChild as HTMLElement);
+    await waitFor(() => expect(panel('u-1')).toBeNull());
+  });
+
+  it('writes dates without seconds', () => {
+    expect(date(1_765_300_000_000)).not.toMatch(/\d:\d{2}:\d{2}/);
+  });
+
   it('says when nobody sent a coffee', async () => {
     const client = fakeClient();
     client.listUsers.mockResolvedValue(page([]));
@@ -431,7 +464,7 @@ describe('system', () => {
     });
     open('#/system', client);
     const value = async (key: string) => (await screen.findByText(key)).nextSibling?.textContent;
-    const when = new Date(1_765_300_000_000).toLocaleString();
+    const when = date(1_765_300_000_000);
     expect(await value('cron')).toBe(`ran ${when}`);
     expect(await value('health')).toBe('requests 1.2% · rowsWritten 71%');
     expect(await value('job.publish')).toBe(`✓ ${when}`);
