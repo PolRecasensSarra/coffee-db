@@ -150,7 +150,7 @@ describe('review', () => {
   it('says why a rejected coffee was rejected', async () => {
     open({ [A]: detail(A, { status: 'rejected', rejectReason: 'duplicate', rejectNote: 'Same bag' }) });
     await ready();
-    expect(screen.getByText('Rejected: Duplicate “Same bag”', { normalizer: (text) => text.replace(/\s+/g, ' ').trim() })).toBeTruthy();
+    expect(screen.getByText('Duplicate “Same bag”', { normalizer: (text) => text.replace(/\s+/g, ' ').trim() })).toBeTruthy();
   });
 
   it('goes back to the queue after the last one, and J / K move through it', async () => {

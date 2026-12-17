@@ -199,7 +199,7 @@ export function Review({ id }: { id: string }) {
             <StatusBadge status={status} />
             {why === undefined ? null : (
               <span className="text-sm font-normal tracking-normal break-words text-stone-600">
-                Rejected: {why.label}
+                {why.label}
                 {coffee.rejectNote === null ? '' : ` “${coffee.rejectNote}”`}
               </span>
             )}
