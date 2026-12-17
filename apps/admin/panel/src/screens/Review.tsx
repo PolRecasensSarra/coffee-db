@@ -17,7 +17,7 @@ import { useLoad, usePanel } from '../panel.ts';
 import { Photo } from '../photo.tsx';
 import { openItem } from '../queue-item.ts';
 import { go, href } from '../router.ts';
-import { PhotoUpload, photoProblem } from '../upload.tsx';
+import { PhotoUpload, photoProblem, photoToSend } from '../upload.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
 import { CompareTable, MergeDialog } from './Compare.tsx';
 
@@ -38,7 +38,7 @@ export function Review({ id }: { id: string }) {
   const card = useLoad(() => client.getCoffee(id), id);
   const [other, setOther] = useState<CoffeeDetail>();
   const [otherId, setOtherId] = useState('');
-  const [dialog, setDialog] = useState<'reject' | 'delete' | 'merge' | 'help'>();
+  const [dialog, setDialog] = useState<'reject' | 'delete' | 'merge' | 'help' | 'remove-front' | 'remove-back'>();
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -149,12 +149,24 @@ export function Review({ id }: { id: string }) {
       return;
     }
     run(async () => {
-      await client.putPhoto(id, side, file, at);
+      const photo = await photoToSend(file);
+      if (photo === null) {
+        setMessage('This photo could not be made small enough. Try another one.');
+        return;
+      }
+      await client.putPhoto(id, side, photo, at);
       setPhotos((n) => n + 1);
       toast('Photo replaced.');
       card.reload();
     });
   };
+
+  const removePhoto = (side: PhotoSide) =>
+    run(async () => {
+      await client.deletePhoto(id, side, at);
+      toast('Photo removed.');
+      card.reload();
+    });
 
   const startMerge = () => {
     if (other !== undefined) setDialog('merge');
@@ -304,11 +316,17 @@ export function Review({ id }: { id: string }) {
                 <div key={side} className="flex w-48 flex-col gap-2.5">
                   <Photo id={id} side={side} present={side === 'front' ? coffee.hasFrontPhoto : coffee.hasBackPhoto} version={photos} />
                   {status === 'approved' ? <PhotoUpload side={side} disabled={busy} onPick={(file) => replacePhoto(side, file)} /> : null}
+                  {open && (side === 'front' ? coffee.hasFrontPhoto : coffee.hasBackPhoto) ? (
+                    <Button variant="dangerOutline" className="py-1.5! text-xs!" disabled={busy} onClick={() => setDialog(`remove-${side}`)}>
+                      <Icon name="trash" className="size-3.5 shrink-0" />
+                      Remove {side} photo
+                    </Button>
+                  ) : null}
                 </div>
               ))}
             </div>
             <p className="text-xs text-stone-600">
-              {status === 'approved' ? 'WebP only, up to 120 KB. The new photo is published with the next publication.' : 'Photos can be replaced once the coffee is approved.'}
+              {status === 'approved' ? 'JPG, PNG or WebP. It is resized to WebP up to 120 KB and published with the next publication.' : 'Photos can be replaced once the coffee is approved.'}
             </p>
           </Section>
           <Section title="Coffee card">
@@ -396,6 +414,19 @@ export function Review({ id }: { id: string }) {
           })
         }
       />
+      {(['front', 'back'] as const).map((side) => (
+        <ConfirmDialog
+          key={side}
+          open={dialog === `remove-${side}`}
+          title={`Remove the ${side} photo?`}
+          confirmLabel="Remove"
+          danger
+          onClose={() => setDialog(undefined)}
+          onConfirm={() => removePhoto(side)}
+        >
+          <p className="text-sm">It disappears from the app with the next publication.</p>
+        </ConfirmDialog>
+      ))}
       {other === undefined ? null : (
         <MergeDialog open={dialog === 'merge'} source={detail} target={other} onMerge={merge} onClose={() => setDialog(undefined)} />
       )}

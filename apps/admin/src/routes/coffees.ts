@@ -747,3 +747,20 @@ export async function putPhoto(c: AdminCtx, deps: AdminDeps) {
   ]);
   return c.json({ id, side, updatedAt: now });
 }
+
+/**
+ * DELETE /v1/admin/coffees/{id}/photos/{side}: remove a photo of a pending or
+ * approved coffee, If-Match. The published one goes with the next publication.
+ */
+export async function deletePhoto(c: AdminCtx, deps: AdminDeps) {
+  const id = idParam(c);
+  const side = sideParam(c);
+  const expected = ifMatch(c);
+  const now = deps.nowMs();
+  await write(c, [
+    ...guarded({ sql: ADMIN_WRITES.unmarkPhoto, params: [id, side, now, expected] }),
+    { sql: ADMIN_WRITES.deletePendingPhoto, params: [id, side] },
+    ...tail(c, now, { audits: [{ action: 'coffee_photo_delete', coffee: id, after: { side } }], catalogChanged: true }),
+  ]);
+  return c.json({ id, side, updatedAt: now });
+}

@@ -270,6 +270,13 @@ export const ADMIN_WRITES = {
   markPhoto:
     "UPDATE coffees SET has_front_photo = CASE WHEN ?2 = 'front' THEN 1 ELSE has_front_photo END, " +
     "has_back_photo = CASE WHEN ?2 = 'back' THEN 1 ELSE has_back_photo END, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4",
+  /** Params: coffee id, side, now, expected updated_at. The publication drops the published photo (block A10). */
+  unmarkPhoto:
+    "UPDATE coffees SET has_front_photo = CASE WHEN ?2 = 'front' THEN 0 ELSE has_front_photo END, " +
+    "has_back_photo = CASE WHEN ?2 = 'back' THEN 0 ELSE has_back_photo END, updated_at = ?3 " +
+    "WHERE id = ?1 AND updated_at = ?4 AND status IN ('pending', 'approved')",
+  /** Params: coffee id, side. */
+  deletePendingPhoto: 'DELETE FROM pending_photos WHERE coffee_id = ?1 AND side = ?2',
 } as const;
 
 /** The batch stopped at an assertChanges: someone changed the row first (409). */
