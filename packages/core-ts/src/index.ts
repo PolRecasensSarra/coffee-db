@@ -10,5 +10,6 @@ export * from './gtin.ts';
 export * from './ids.ts';
 export * from './normalize.ts';
 export * from './published.ts';
+export * from './reject.ts';
 export * from './suggestion.ts';
 export * from './webp.ts';

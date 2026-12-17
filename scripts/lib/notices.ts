@@ -3,6 +3,7 @@
  * the admin and one per author. No network here. Emails are plain text, and
  * anything a user typed goes through `clean()`.
  */
+import { REJECT_NOTE_MAX, rejectReason } from '@coffee-db/core-ts';
 import type { AlertCode } from '@coffee-db/db/jobs';
 
 /** One item of `GET /v1/internal/events`. */
@@ -21,6 +22,8 @@ export interface NoticeEvent {
   duplicates: boolean;
   pendingCoffees: number | null;
   openReports: number | null;
+  rejectReason?: string | null;
+  rejectNote?: string | null;
 }
 
 export interface PendingCoffee {
@@ -64,20 +67,27 @@ const ALERT = /^alert\.([a-z0-9_]{1,36})$/;
 
 /**
  * Text a user typed, safe to put in an email: one line, no control or
- * direction characters, at most 80 characters, and nothing a mail client
- * would turn into a link.
+ * direction characters, at most `max` characters (80 for names), and nothing a
+ * mail client would turn into a link.
  */
-export function clean(text: string | null | undefined): string {
+export function clean(text: string | null | undefined, max = 80): string {
   const flat = (text ?? '')
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return Array.from(flat)
-    .slice(0, 80)
+    .slice(0, max)
     .join('')
     .replace(/:\/\//g, '[:]//')
     .replace(/@/g, '(at)')
     .replace(/(?<=[\p{L}\p{N}_-])\.(?=\p{L}{2})/gu, '[.]');
+}
+
+/** A rejected coffee's line: its name, then why, if the admin said. */
+function rejectedLine(event: NoticeEvent): string {
+  const note = clean(event.rejectNote, REJECT_NOTE_MAX);
+  const why = [rejectReason(event.rejectReason)?.sentence ?? '', note === '' ? '' : `Note: «${note}»`].filter((part) => part !== '').join(' ');
+  return why === '' ? clean(event.coffeeName) : `${clean(event.coffeeName)} — ${why}`;
 }
 
 export function planNotices(events: readonly NoticeEvent[]): Plan {
@@ -98,7 +108,7 @@ export function planNotices(events: readonly NoticeEvent[]): Plan {
       author = { verified: new Map(), rejected: new Map(), eventIds: [] };
       authors.set(event.author, author);
     }
-    author[list].set(event.coffee_id, clean(event.coffeeName));
+    author[list].set(event.coffee_id, list === 'rejected' ? rejectedLine(event) : clean(event.coffeeName));
     author.eventIds.push(event.id);
   };
 

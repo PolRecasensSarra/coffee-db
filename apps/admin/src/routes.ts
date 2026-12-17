@@ -39,7 +39,7 @@ export const ROUTES = [
   { method: 'GET', path: '/v1/admin/barcodes/:code', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'PUT', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 22, maxBody: COFFEE_JSON },
   { method: 'POST', path: '/v1/admin/coffees/:id/approve', level: 'admin', maxQueries: 10, maxBody: 0 },
-  { method: 'POST', path: '/v1/admin/coffees/:id/reject', level: 'admin', maxQueries: 10, maxBody: 0 },
+  { method: 'POST', path: '/v1/admin/coffees/:id/reject', level: 'admin', maxQueries: 10, maxBody: 900 },
   { method: 'POST', path: '/v1/admin/coffees/:id/delete', level: 'adminRecent', maxQueries: 10, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees/:id/restore', level: 'admin', maxQueries: 12, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees/:id/merge', level: 'adminRecent', maxQueries: 30, maxBody: COFFEE_JSON },

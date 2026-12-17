@@ -44,6 +44,8 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       reviewedBy: null,
       reviewedAt: null,
       mergedInto: null,
+      rejectReason: null,
+      rejectNote: null,
       ...change,
     },
     origins: [],
@@ -125,10 +127,30 @@ describe('review', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'First' }));
     await ready();
     await userEvent.click(button(label));
-    if (method === 'reject') await confirm('Reject');
+    if (method === 'reject') await confirm('Duplicate');
     await screen.findByRole('heading', { name: 'Coffee 2' });
-    expect(client[method]).toHaveBeenCalledWith(A, 100);
+    if (method === 'reject') expect(client.reject).toHaveBeenCalledWith(A, 100, { reason: 'duplicate' });
+    else expect(client.approve).toHaveBeenCalledWith(A, 100);
     expect(client.queue).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a note before rejecting with "Other", and sends it', async () => {
+    const client = fakeClient();
+    open({ [A]: detail(A) }, client);
+    await ready();
+    await userEvent.click(button('Reject'));
+    await confirm('Other…');
+    expect(screen.getByText('Write a note for “Other”.')).toBeTruthy();
+    expect(client.reject).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText('Note for the author (optional)'), '  Blurry  ');
+    await confirm('Other…');
+    expect(client.reject).toHaveBeenCalledWith(A, 100, { reason: 'other', note: 'Blurry' });
+  });
+
+  it('says why a rejected coffee was rejected', async () => {
+    open({ [A]: detail(A, { status: 'rejected', rejectReason: 'duplicate', rejectNote: 'Same bag' }) });
+    await ready();
+    expect(screen.getByText('Duplicate “Same bag”', { normalizer: (text) => text.replace(/\s+/g, ' ').trim() })).toBeTruthy();
   });
 
   it('goes back to the queue after the last one, and J / K move through it', async () => {

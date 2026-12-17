@@ -161,6 +161,10 @@ export const ADMIN_WRITES = {
   setStatus:
     'UPDATE coffees SET status = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 ' +
     'WHERE id IN (SELECT value FROM json_each(?1)) AND status IN (SELECT value FROM json_each(?5)) AND (?6 IS NULL OR updated_at = ?6)',
+  /** Why it was rejected (block A13). Params: id, reason, note. */
+  setRejectReason: 'UPDATE coffees SET reject_reason = ?2, reject_note = ?3 WHERE id = ?1',
+  /** Params: JSON ids. */
+  clearRejectReason: 'UPDATE coffees SET reject_reason = NULL, reject_note = NULL WHERE id IN (SELECT value FROM json_each(?1))',
   /** Batch edit (block A5). Params: JSON ids, 0|1, now. */
   setDiscontinued:
     "UPDATE coffees SET discontinued = ?2, updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?1)) AND status <> 'merged'",

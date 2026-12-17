@@ -152,6 +152,20 @@ describe('emails', () => {
   });
 });
 
+describe('why a coffee was rejected', () => {
+  const textOf = (change: Partial<NoticeEvent>) => renderAuthor(planNotices([rejected({ coffeeName: 'Guji', ...change })]).authors[0]!, 'https://api.test/u').text;
+
+  it('follows the name, with the note cleaned but not cut short', () => {
+    expect(textOf({ rejectReason: 'duplicate' })).toContain('- Guji — This coffee is already in the catalog.\n');
+    expect(textOf({ rejectReason: 'wrong_data', rejectNote: 'No roast date' })).toContain('- Guji — Some of its data is wrong or missing. Note: «No roast date»');
+    expect(textOf({ rejectReason: 'other', rejectNote: `see\nevil.com ${'x'.repeat(100)}` })).toContain(`- Guji — Note: «see evil[.]com ${'x'.repeat(100)}»`);
+  });
+
+  it('is just the name without a reason', () => {
+    expect(textOf({})).toContain('- Guji\n');
+  });
+});
+
 describe('mail', () => {
   it('writes the unsubscribe headers unbroken and one recipient', async () => {
     const stream = createTransport({ streamTransport: true, buffer: true });

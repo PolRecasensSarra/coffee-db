@@ -443,6 +443,24 @@ describe('state changes', () => {
     expect(await row('SELECT barcode FROM barcodes WHERE barcode = ?', ean(4))).toBeNull();
   });
 
+  it('reject keeps the reason and the note until the coffee is restored', async () => {
+    const coffee = await coffeeFixture();
+    const url = `/v1/admin/coffees/${coffee.id}/reject`;
+    await json(await h.call('POST', url, { ifMatch: coffee.updatedAt, json: { reason: 'other' } }), 400);
+    await json(await h.call('POST', url, { ifMatch: coffee.updatedAt, json: { reason: 'nope' } }), 400);
+    await json(await h.call('POST', url, { ifMatch: coffee.updatedAt, json: { reason: 'duplicate', note: '  Same bag  ' } }), 200);
+    const kept = () => row('SELECT reject_reason, reject_note, updated_at FROM coffees WHERE id = ?', coffee.id);
+    expect(await kept()).toMatchObject({ reject_reason: 'duplicate', reject_note: 'Same bag' });
+    const audit = await row<{ after: string }>("SELECT after FROM audit_log WHERE coffee_id = ? AND action = 'coffee_reject'", coffee.id);
+    expect(JSON.parse(String(audit?.after))).toEqual({ status: 'rejected', reason: 'duplicate', note: 'Same bag' });
+    const card = await json<{ coffee: { rejectReason: string; rejectNote: string } }>(await h.call('GET', `/v1/admin/coffees/${coffee.id}`), 200);
+    expect(card.coffee).toMatchObject({ rejectReason: 'duplicate', rejectNote: 'Same bag' });
+    const at = (await kept()) as { updated_at: number };
+    h.clock.now += 1;
+    await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/restore`, { ifMatch: at.updated_at }), 200);
+    expect(await kept()).toMatchObject({ reject_reason: null, reject_note: null });
+  });
+
   it('restore puts a rejected coffee back with its codes, unless someone took them', async () => {
     const coffee = await coffeeFixture({ barcode: ean(5) });
     await h.call('POST', `/v1/admin/coffees/${coffee.id}/reject`, { ifMatch: coffee.updatedAt });
