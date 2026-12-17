@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { photoProblem } from '../src/upload.tsx';
 import { apiError, fakeClient, start, type FakeClient } from './fakes.tsx';
 import { date } from '../src/format.ts';
+import { toWebp } from '../src/import/webp.ts';
+
+vi.mock('../src/import/webp.ts', async (original) => ({ ...(await original()), toWebp: vi.fn() }));
 
 const A = '0199aaaa-0000-7000-8000-000000000001';
 const B = '0199aaaa-0000-7000-8000-000000000002';
@@ -172,23 +175,59 @@ describe('replacing a photo', () => {
   const file = (type: string, size = 10) => new File([new Uint8Array(size)], 'p', { type });
 
   it('checks type and size before sending', () => {
-    expect(photoProblem(file('image/png'))).toContain('WebP');
-    expect(photoProblem(file('image/webp', 122_881))).toContain('120 KB');
+    expect(photoProblem(file('image/gif'))).toBe('Pick a JPG, PNG or WebP photo.');
+    expect(photoProblem(file('image/jpeg', 15 * 1024 * 1024 + 1))).toBe('The photo is too large (15 MB at most).');
+    expect(photoProblem(file('image/png', 1_000_000))).toBeUndefined();
     expect(photoProblem(file('image/webp'))).toBeUndefined();
   });
 
-  it('sends a WebP with If-Match', async () => {
+  it('sends a WebP as it is, with If-Match', async () => {
     const client = fakeClient();
     client.getCoffee.mockResolvedValue(card);
     open(`#/coffee/${A}`, client);
     const input = await screen.findByLabelText('Replace front photo');
-    fireEvent.change(input, { target: { files: [file('image/png')] } });
-    await screen.findByText('The photo must be a WebP file.');
+    fireEvent.change(input, { target: { files: [file('image/gif')] } });
+    await screen.findByText('Pick a JPG, PNG or WebP photo.');
     expect(client.putPhoto).not.toHaveBeenCalled();
     const photo = file('image/webp');
     fireEvent.change(input, { target: { files: [photo] } });
     await screen.findByText('Photo replaced.');
     expect(client.putPhoto).toHaveBeenCalledWith(A, 'front', photo, 7);
+    expect(toWebp).not.toHaveBeenCalled();
+  });
+
+  it('converts a JPG to WebP first, and says when it cannot', async () => {
+    const client = fakeClient();
+    client.getCoffee.mockResolvedValue(card);
+    open(`#/coffee/${A}`, client);
+    const input = await screen.findByLabelText('Replace back photo');
+    vi.mocked(toWebp).mockResolvedValueOnce(null);
+    fireEvent.change(input, { target: { files: [file('image/jpeg')] } });
+    await screen.findByText('This photo could not be made small enough. Try another one.');
+    expect(client.putPhoto).not.toHaveBeenCalled();
+    const converted = new Blob(['webp'], { type: 'image/webp' });
+    vi.mocked(toWebp).mockResolvedValueOnce(converted);
+    const jpg = file('image/jpeg');
+    fireEvent.change(input, { target: { files: [jpg] } });
+    await screen.findByText('Photo replaced.');
+    expect(toWebp).toHaveBeenLastCalledWith(jpg);
+    expect(client.putPhoto).toHaveBeenCalledWith(A, 'back', converted, 7);
+  });
+
+  it('removes a photo only after confirming, and offers it only where there is one', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:photo');
+    URL.revokeObjectURL = vi.fn();
+    const client = fakeClient();
+    client.getCoffee.mockResolvedValue({ ...card, coffee: { ...card.coffee, hasFrontPhoto: true } });
+    client.getPhoto.mockResolvedValue(new Blob(['webp']));
+    open(`#/coffee/${A}`, client);
+    await screen.findByRole('button', { name: 'Remove front photo' });
+    expect(screen.queryByRole('button', { name: 'Remove back photo' })).toBeNull();
+    await click('Remove front photo');
+    expect(client.deletePhoto).not.toHaveBeenCalled();
+    await confirm('Remove');
+    await screen.findByText('Photo removed.');
+    expect(client.deletePhoto).toHaveBeenCalledWith(A, 'front', 7);
   });
 });
 

@@ -47,6 +47,7 @@ import {
   listCoffees,
   mergeCoffee,
   putPhoto,
+  deletePhoto,
 } from './routes/coffees.ts';
 import { getPublishedFile } from './routes/export.ts';
 import { checkImport } from './routes/import.ts';
@@ -264,6 +265,7 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'POST /v1/admin/coffees/:id/merge': mergeCoffee,
   'GET /v1/admin/coffees/:id/photos/:side': (c) => getPhoto(c),
   'PUT /v1/admin/coffees/:id/photos/:side': putPhoto,
+  'DELETE /v1/admin/coffees/:id/photos/:side': deletePhoto,
   'POST /v1/admin/import/check': (c) => checkImport(c),
   'POST /v1/admin/import': importCoffee,
   'GET /v1/admin/export/file': (c) => getPublishedFile(c),

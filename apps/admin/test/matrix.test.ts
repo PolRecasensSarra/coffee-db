@@ -168,6 +168,17 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     },
     badStatus: 428,
   },
+  'DELETE /v1/admin/coffees/:id/photos/:side': {
+    ok: async () => {
+      const c = await coffeeFixture({ status: 'approved' });
+      return { path: `/v1/admin/coffees/${c.id}/photos/front`, ifMatch: c.updatedAt };
+    },
+    bad: async () => {
+      const c = await coffeeFixture({ status: 'rejected' });
+      return { path: `/v1/admin/coffees/${c.id}/photos/front`, ifMatch: c.updatedAt };
+    },
+    badStatus: 409,
+  },
   'POST /v1/admin/import/check': {
     ok: async () => ({ path: '/v1/admin/import/check', json: { items: [{ key: 'a', id: newUuidV7(1), name: 'x', roaster: 'y', barcodes: [] }] } }),
     bad: async () => ({ path: '/v1/admin/import/check', json: { items: [] } }),

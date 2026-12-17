@@ -641,4 +641,21 @@ describe('photos', () => {
     const coffee = await coffeeFixture({ status: 'approved' });
     expect((await h.call('PUT', `/v1/admin/coffees/${coffee.id}/photos/back`, { body, headers: { 'Content-Type': type as string }, ifMatch: coffee.updatedAt })).status).toBe(status);
   });
+
+  it('removes a photo, its pending bytes and records it', async () => {
+    const coffee = await coffeeFixture({ status: 'approved' });
+    const url = `/v1/admin/coffees/${coffee.id}/photos/front`;
+    const put = await json<{ updatedAt: number }>(await h.call('PUT', url, { body: webp(), headers: { 'Content-Type': 'image/webp' }, ifMatch: coffee.updatedAt }), 200);
+    await json(await h.call('DELETE', url, { ifMatch: put.updatedAt }), 200);
+    expect(await row('SELECT has_front_photo, has_back_photo FROM coffees WHERE id = ?', coffee.id)).toEqual({ has_front_photo: 0, has_back_photo: 0 });
+    expect(await row('SELECT COUNT(*) AS n FROM pending_photos WHERE coffee_id = ?', coffee.id)).toEqual({ n: 0 });
+    expect(await row("SELECT COUNT(*) AS n FROM audit_log WHERE coffee_id = ? AND action = 'coffee_photo_delete'", coffee.id)).toEqual({ n: 1 });
+  });
+
+  it('does not remove the photo of a rejected coffee, nor with an old version', async () => {
+    const rejected = await coffeeFixture({ status: 'rejected' });
+    expect((await h.call('DELETE', `/v1/admin/coffees/${rejected.id}/photos/front`, { ifMatch: rejected.updatedAt })).status).toBe(409);
+    const coffee = await coffeeFixture({ status: 'approved' });
+    expect((await h.call('DELETE', `/v1/admin/coffees/${coffee.id}/photos/front`, { ifMatch: coffee.updatedAt - 1 })).status).toBe(409);
+  });
 });

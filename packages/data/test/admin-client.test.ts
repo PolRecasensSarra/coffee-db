@@ -62,6 +62,7 @@ const ROUTES: Case[] = [
   ['updateRoaster', (c) => c.updateRoaster('r1', { name: 'N' }, 8), 'PUT', '/v1/admin/roasters/r1', { body: { name: 'N' }, ifMatch: '8' }],
   ['mergeRoaster', (c) => c.mergeRoaster('r1', 'r2', 9), 'POST', '/v1/admin/roasters/r1/merge', { body: { into: 'r2' }, ifMatch: '9' }],
   ['deleteRoaster', (c) => c.deleteRoaster('r1', 9), 'POST', '/v1/admin/roasters/r1/delete', { ifMatch: '9' }],
+  ['deletePhoto', (c) => c.deletePhoto('c1', 'front', 9), 'DELETE', '/v1/admin/coffees/c1/photos/front', { ifMatch: '9' }],
   ['getUser', (c) => c.getUser('u1'), 'GET', '/v1/admin/users/u1', {}],
   ['banUser', (c) => c.banUser('u1'), 'POST', '/v1/admin/users/u1/ban', {}],
   ['unbanUser', (c) => c.unbanUser('u1'), 'POST', '/v1/admin/users/u1/unban', {}],

@@ -158,6 +158,8 @@ export function createAdminClient(options: AdminClientOptions) {
     getPhoto: async (id: string, side: PhotoSide) => (await raw('GET', `${coffee(id)}/photos/${side}`)).blob(),
     putPhoto: (id: string, side: PhotoSide, photo: Blob, updatedAt: number) =>
       call<{ id: string; side: PhotoSide; updatedAt: number }>('PUT', `${coffee(id)}/photos/${side}`, { photo, updatedAt }),
+    deletePhoto: (id: string, side: PhotoSide, updatedAt: number) =>
+      call<{ id: string; side: PhotoSide; updatedAt: number }>('DELETE', `${coffee(id)}/photos/${side}`, { updatedAt }),
     // Proposed changes
     getSuggestion: (id: string) => call<SuggestionDetail>('GET', `/v1/admin/suggestions/${seg(id)}`),
     /** `updatedAt` is the coffee's. */
