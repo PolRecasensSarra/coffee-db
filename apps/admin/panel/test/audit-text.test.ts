@@ -38,6 +38,7 @@ describe('describeAudit', () => {
     ['coffee_delete', {}, 'You deleted Guji'],
     ['coffee_restore', {}, 'You restored Guji'],
     ['coffee_merge', { after: { into: 'c2' } }, 'You merged Guji into another coffee'],
+    ['coffee_not_duplicate', { after: { other: 'c2' } }, 'You marked Guji and another coffee as not duplicates'],
     ['coffee_photo', { after: { side: 'back' } }, 'You replaced the back photo of Guji'],
     ['coffee_photo_delete', { after: { side: 'front' } }, 'You removed the front photo of Guji'],
     ['coffee_batch_edit', { after: { discontinued: true } }, 'You marked Guji as discontinued'],

@@ -108,6 +108,10 @@ export const ADMIN_QUERIES = {
   /** Import check: exact duplicates by roaster and name. Param: JSON array of dedupe keys. */
   importTwins:
     "SELECT id, name, status, dedupe_key FROM coffees WHERE dedupe_key IN (SELECT value FROM json_each(?)) AND status IN ('pending', 'approved') LIMIT 20",
+  /** Pairs the admin said are different coffees (Duplicates). The range is what keeps it on the key. */
+  notDuplicates: "SELECT first_id, second_id FROM not_duplicates WHERE first_id > '' LIMIT 5000",
+  /** Those of one coffee. Param: coffee id. */
+  notDuplicatesOf: 'SELECT first_id, second_id FROM not_duplicates WHERE first_id = ?1 OR second_id = ?1 LIMIT 500',
   barcodesOfCoffee: 'SELECT barcode FROM barcodes WHERE coffee_id = ? ORDER BY barcode LIMIT 20',
   /** Who holds each of these codes now. Param: JSON array of codes. */
   barcodeOwners: 'SELECT barcode, coffee_id FROM barcodes WHERE barcode IN (SELECT value FROM json_each(?)) ORDER BY barcode LIMIT 20',
@@ -271,6 +275,8 @@ export const ADMIN_WRITES = {
   /** Params: id, `applied` or `rejected`, admin uid, now. */
   closeSuggestion:
     "UPDATE suggestions SET status = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 WHERE id = ?1 AND status = 'open'",
+  /** Params: the lower coffee id, the higher one, now. */
+  addNotDuplicate: 'INSERT OR IGNORE INTO not_duplicates (first_id, second_id, created_at) VALUES (?1, ?2, ?3)',
   resolveReport: "UPDATE reports SET status = 'resolved' WHERE id = ?1 AND status = 'open'",
   /** Params: coffee id, side, bytes. */
   putPendingPhoto:

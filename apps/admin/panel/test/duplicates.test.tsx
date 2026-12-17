@@ -72,7 +72,7 @@ const gz = async (value: unknown) =>
   new Blob([await new Response(new Response(JSON.stringify(value)).body!.pipeThrough(new CompressionStream('gzip'))).arrayBuffer()]);
 const file = (name: string) => ({ file: name, bytes: 1, sha256: 'a'.repeat(64) });
 
-function open() {
+function open(different: { first: string; second: string }[] = []) {
   location.hash = '#/duplicates';
   const files: Record<string, Blob | Promise<Blob>> = {
     'data/version.json': new Blob([JSON.stringify({ version: 1, schemaVersion: 2, publishedAt: 5, full: file('coffees.json.gz'), roasters: file('roasters.json.gz'), patches: [] })]),
@@ -81,6 +81,7 @@ function open() {
   };
   const client = fakeClient();
   client.publishedFile.mockImplementation(async (path: string) => files[path]!);
+  client.notDuplicates.mockResolvedValue({ pairs: different });
   start({ client });
   return { client, user: userEvent.setup() };
 }
@@ -105,5 +106,30 @@ describe('Duplicates screen', () => {
     client.publishedFile.mockRejectedValue(apiError('not_found', 404));
     await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
+  it('leaves out the pairs already marked as different', async () => {
+    const { user } = open([{ first: id(1), second: id(2) }]);
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    expect(await screen.findByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
+  });
+
+  it('takes a pair away for good with Not a duplicate', async () => {
+    const { client, user } = open();
+    client.addNotDuplicate.mockResolvedValue({ first: id(1), second: id(2) });
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await user.click(await screen.findByRole('button', { name: 'Not a duplicate' }));
+    expect(client.addNotDuplicate).toHaveBeenCalledWith(id(1), id(2));
+    expect(await screen.findByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Guji Hambela 250g' })).toBeNull();
+  });
+
+  it('keeps the row and says so when it cannot be saved', async () => {
+    const { client, user } = open();
+    client.addNotDuplicate.mockRejectedValue(apiError('not_found', 404));
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await user.click(await screen.findByRole('button', { name: 'Not a duplicate' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Scanned 4 coffees: 1 possible duplicate.')).toBeTruthy();
   });
 });

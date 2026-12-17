@@ -101,6 +101,13 @@ export const EXPORT_TABLES: Record<string, ExportTable> = {
     page: 500,
   },
   'catalog.barcodes': { db: 'catalog', sql: 'SELECT * FROM barcodes WHERE barcode > ?1 ORDER BY barcode LIMIT ?2', keys: ['barcode'], start: [''], page: 500 },
+  'catalog.not_duplicates': {
+    db: 'catalog',
+    sql: 'SELECT * FROM not_duplicates WHERE (first_id, second_id) > (?1, ?2) ORDER BY first_id, second_id LIMIT ?3',
+    keys: ['first_id', 'second_id'],
+    start: ['', ''],
+    page: 500,
+  },
   'catalog.pending_photos': {
     db: 'catalog',
     sql: 'SELECT * FROM pending_photos WHERE (coffee_id, side) > (?1, ?2) ORDER BY coffee_id, side LIMIT ?3',

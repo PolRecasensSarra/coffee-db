@@ -309,6 +309,40 @@ describe('GET /v1/admin/coffees/{id}', () => {
   });
 });
 
+describe('not duplicates', () => {
+  const pairs = async () => (await json<{ pairs: { first: string; second: string }[] }>(await h.call('GET', '/v1/admin/not-duplicates'), 200)).pairs;
+  const mark = (first: string, second: string) => h.call('POST', '/v1/admin/not-duplicates', { json: { first, second } });
+
+  it('saves the pair ordered, once, with its audit row', async () => {
+    const roaster = await roasterFixture();
+    const one = await coffeeFixture({ roaster, name: 'Naranja Lavado' });
+    const two = await coffeeFixture({ roaster, name: 'Naranja Natural' });
+    const [first, second] = [one.id, two.id].sort() as [string, string];
+    await json(await mark(second, first), 200);
+    await json(await mark(first, second), 200);
+    expect((await pairs()).filter((p) => p.first === first)).toEqual([{ first, second }]);
+    expect((await auditsFor(first)).map((a) => a.action)).toContain('coffee_not_duplicate');
+  });
+
+  it('refuses one coffee twice and a coffee that does not exist', async () => {
+    const one = await coffeeFixture();
+    await json(await mark(one.id, one.id), 400);
+    await json(await mark(one.id, '0199ffff-0000-7000-8000-00000000f00d'), 404);
+  });
+
+  it('takes the other one out of the similar coffees, and goes with a deleted row', async () => {
+    const roaster = await roasterFixture();
+    const one = await coffeeFixture({ roaster, name: 'Bourbon Naranja Lavado' });
+    const two = await coffeeFixture({ roaster, name: 'Bourbon Naranja Natural' });
+    const similar = async () => (await json<{ similar: { id: string }[] }>(await h.call('GET', `/v1/admin/coffees/${one.id}`), 200)).similar.map((s) => s.id);
+    expect(await similar()).toContain(two.id);
+    await json(await mark(one.id, two.id), 200);
+    expect(await similar()).not.toContain(two.id);
+    await sql('DELETE FROM coffees WHERE id = ?', two.id);
+    expect((await pairs()).some((p) => p.first === two.id || p.second === two.id)).toBe(false);
+  });
+});
+
 describe('POST /v1/admin/coffees', () => {
   it('creates an approved coffee with a new approved roaster, audit and event, and is idempotent', async () => {
     const before = await stat('coffees.approved');

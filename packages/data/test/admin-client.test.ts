@@ -54,6 +54,8 @@ const ROUTES: Case[] = [
   ['checkImport', (c) => c.checkImport([]), 'POST', '/v1/admin/import/check', { body: { items: [] } }],
   ['importCoffee', (c) => c.importCoffee(coffee), 'POST', '/v1/admin/import', { body: coffee }],
   ['publishedFile', (c) => c.publishedFile('data/version.json'), 'GET', '/v1/admin/export/file?path=data%2Fversion.json', {}],
+  ['notDuplicates', (c) => c.notDuplicates(), 'GET', '/v1/admin/not-duplicates', {}],
+  ['addNotDuplicate', (c) => c.addNotDuplicate('a', 'b'), 'POST', '/v1/admin/not-duplicates', { body: { first: 'a', second: 'b' } }],
   ['searchRoasters', (c) => c.searchRoasters('ro'), 'GET', '/v1/admin/roasters?q=ro', {}],
   ['listRoasters', (c) => c.listRoasters(), 'GET', '/v1/admin/roasters', {}],
   ['coffeeByBarcode', (c) => c.coffeeByBarcode('8412345678905'), 'GET', '/v1/admin/barcodes/8412345678905', {}],

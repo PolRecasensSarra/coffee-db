@@ -277,6 +277,29 @@ export async function getBarcode(c: AdminCtx) {
   return c.json({ barcode: code, coffeeId: owner.coffee_id });
 }
 
+/** GET /v1/admin/not-duplicates: the pairs the Duplicates screen leaves out. */
+export async function listNotDuplicates(c: AdminCtx) {
+  const rows = await c.get('db').all<{ first_id: string; second_id: string }>({ sql: ADMIN_QUERIES.notDuplicates, params: [] });
+  return c.json({ pairs: rows.map((row) => ({ first: row.first_id, second: row.second_id })) });
+}
+
+const notDuplicateSchema = z.strictObject({ first: uuidV7Schema, second: uuidV7Schema });
+
+/** POST /v1/admin/not-duplicates: these two are different coffees. Repeating it changes nothing. */
+export async function addNotDuplicate(c: AdminCtx, deps: AdminDeps) {
+  const body = await readJson(c, notDuplicateSchema);
+  if (body.first === body.second) throw badRequest(['second']);
+  const [first, second] = [body.first, body.second].sort() as [string, string];
+  const found = await c.get('db').all({ sql: ADMIN_QUERIES.coffeesByIds, params: [JSON.stringify([first, second])] });
+  if (found.length !== 2) throw notFound();
+  const now = deps.nowMs();
+  await write(c, [
+    { sql: ADMIN_WRITES.addNotDuplicate, params: [first, second, now] },
+    ...tail(c, now, { audits: [{ action: 'coffee_not_duplicate', coffee: first, after: { other: second } }] }),
+  ]);
+  return c.json({ first, second });
+}
+
 /** GET /v1/admin/coffees/{id}: the whole card and its similar coffees, recomputed now. */
 export async function getCoffee(c: AdminCtx) {
   const id = idParam(c);
@@ -289,12 +312,15 @@ export async function getCoffee(c: AdminCtx) {
   ])) as unknown as [CoffeeRow[], Record<string, unknown>[], Record<string, unknown>[], { barcode: string }[]];
   const coffee = coffees[0];
   if (coffee === undefined) throw notFound();
-  const [roasters, candidates] = (await db.batch([
+  const [roasters, candidates, different] = (await db.batch([
     { sql: CATALOG_QUERIES.roasterById, params: [coffee.roaster_id] },
     { sql: CATALOG_QUERIES.sameRoasterCandidates, params: [coffee.roaster_id] },
-  ])) as unknown as [Record<string, unknown>[], { id: string; name: string; name_key: string; status: string; components: string | null }[]];
+    { sql: ADMIN_QUERIES.notDuplicatesOf, params: [id] },
+  ])) as unknown as [Record<string, unknown>[], { id: string; name: string; name_key: string; status: string; components: string | null }[], { first_id: string; second_id: string }[]];
   const components = componentsKey(origins.map((o) => ({ countryCode: String(o.country_code), process: (o.process as string | null) ?? null })));
-  const others = candidates.filter((row) => row.id !== id);
+  // Those the admin said are different (Duplicates) are not similar any more.
+  const apart = new Set(different.map((pair) => (pair.first_id === id ? pair.second_id : pair.first_id)));
+  const others = candidates.filter((row) => row.id !== id && !apart.has(row.id));
   const stored = (JSON.parse(String(coffee.possible_duplicates)) as { id: string; dismissed?: boolean }[]).filter((d) => d.dismissed === true);
   const similar = findSimilar(coffee.name_key, components, others, new Set(stored.map((d) => d.id)), LIMITS.possibleDuplicates).map(
     (found) => ({ ...found, name: others.find((row) => row.id === found.id)?.name, status: others.find((row) => row.id === found.id)?.status }),

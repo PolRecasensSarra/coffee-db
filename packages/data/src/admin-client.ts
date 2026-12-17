@@ -9,6 +9,7 @@ import type {
   AuditRow,
   Changed,
   CoffeeDetail,
+  CoffeePair,
   CoffeeFilters,
   CoffeeListItem,
   Health,
@@ -176,6 +177,9 @@ export function createAdminClient(options: AdminClientOptions) {
     importCoffee: (body: CoffeeSubmissionInput) => call<Imported>('POST', '/v1/admin/import', { json: body }),
     /** A published file, e.g. `data/version.json` or a photo. */
     publishedFile: async (path: string) => (await raw('GET', `/v1/admin/export/file?path=${seg(path)}`)).blob(),
+    // Duplicates: pairs that are not the same coffee
+    notDuplicates: () => call<{ pairs: CoffeePair[] }>('GET', '/v1/admin/not-duplicates'),
+    addNotDuplicate: (first: string, second: string) => call<CoffeePair>('POST', '/v1/admin/not-duplicates', { json: { first, second } }),
     // Roasters
     searchRoasters: (q: string) => call<{ items: RoasterListItem[] }>('GET', '/v1/admin/roasters', { query: { q } }),
     /** Which coffee holds a barcode (block 22). */

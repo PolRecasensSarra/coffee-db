@@ -66,8 +66,13 @@ export async function readPublished(client: AdminClient): Promise<{ coffees: Pub
   return { coffees, roasters };
 }
 
-/** Reads the published files and compares them here: no API call to D1. */
+/** The same for both orders of the two ids. */
+export const pairKey = (first: string, second: string) => [first, second].sort().join(' ');
+
+/** Reads the published files and compares them here; from D1 only the pairs marked as different. */
 export async function scanCatalog(client: AdminClient): Promise<ScanResult> {
-  const { coffees, roasters } = await readPublished(client);
-  return { scanned: coffees.length, pairs: findDuplicatePairs(coffees, roasters) };
+  const [{ coffees, roasters }, different] = await Promise.all([readPublished(client), client.notDuplicates()]);
+  const hidden = new Set(different.pairs.map((pair) => pairKey(pair.first, pair.second)));
+  const pairs = findDuplicatePairs(coffees, roasters).filter((pair) => !hidden.has(pairKey(pair.first.id, pair.second.id)));
+  return { scanned: coffees.length, pairs };
 }
