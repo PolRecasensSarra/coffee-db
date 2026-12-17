@@ -316,7 +316,7 @@ describe('users', () => {
 });
 
 describe('reports', () => {
-  const report: Report = { id: 'r1', coffeeId: A, reason: 'spam', text: '<img src=x onerror=alert(1)>', createdAt: 1 };
+  const report: Report = { id: 'r1', coffeeId: A, reason: 'spam', text: '<img src=x onerror=alert(1)>', createdAt: 1, status: 'open', coffeeName: 'Guji', coffeeStatus: 'approved', roasterName: 'Nomad' };
 
   it('pages, shows the text as text, and resolves without reading the list again', async () => {
     const client = fakeClient();

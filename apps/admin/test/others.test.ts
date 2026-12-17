@@ -135,6 +135,39 @@ describe('reports', () => {
     expect(await stat('reports.open')).toBe(open - 1);
     expect((await h.call('POST', `/v1/admin/reports/${id}/resolve`)).status).toBe(409);
   });
+
+  it('names the coffee and roaster, and lists the resolved ones newest first', async () => {
+    const coffee = await coffeeFixture({ status: 'approved' });
+    const [older, newer] = ['0199eeee-0000-7000-8000-000000000002', '0199eeee-0000-7000-8000-000000000003'] as const;
+    for (const [id, at] of [[older, 10], [newer, 11]] as const) {
+      await sql("INSERT INTO reports (id, coffee_id, reason, created_by, created_at) VALUES (?, ?, 'wrongData', NULL, ?)", id, coffee.id, at);
+    }
+    interface Listed {
+      items: { id: string; status: string; coffeeName: string | null; coffeeStatus: string | null; roasterName: string | null }[];
+      cursor: string | null;
+    }
+    const get = async (query: string) => (await (await h.call('GET', `/v1/admin/reports${query}`)).json()) as Listed;
+    const names = await row<{ name: string; roaster: string }>(
+      'SELECT c.name, r.name AS roaster FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id = ?',
+      coffee.id,
+    );
+
+    const open = await get('');
+    expect(open.items.find((r) => r.id === older)).toMatchObject({
+      status: 'open',
+      coffeeName: names?.name,
+      coffeeStatus: 'approved',
+      roasterName: names?.roaster,
+    });
+
+    await h.call('POST', `/v1/admin/reports/${older}/resolve`);
+    await h.call('POST', `/v1/admin/reports/${newer}/resolve`);
+    const first = await get('?status=resolved&limit=1');
+    expect(first.items).toMatchObject([{ id: newer, status: 'resolved', coffeeName: names?.name }]);
+    const second = await get(`?status=resolved&limit=1&cursor=${first.cursor}`);
+    expect(second.items.map((r) => r.id)).toEqual([older]);
+    expect((await h.call('GET', '/v1/admin/reports?status=foo')).status).toBe(400);
+  });
 });
 
 describe('system', () => {
