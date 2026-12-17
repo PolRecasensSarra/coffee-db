@@ -1,5 +1,5 @@
 /** Roasters: search, edit, merge two that are the same and delete an empty one. */
-import { AdminApiError, type CoffeeStatus, type Roaster, type RoasterListItem } from '@coffee-db/data';
+import { AdminApiError, type CoffeeStatus, type PhotoPermission, type RoasterDetail, type RoasterListItem } from '@coffee-db/data';
 import { Badge, Button, ConfirmDialog, countryName, Empty, Notice, PageHeader, SafeLink, safeUrl, Section, Select, TextField } from '@coffee-db/ui';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useDebounced } from '../debounce.ts';
@@ -10,6 +10,7 @@ import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
+import { Segmented } from '../segmented.tsx';
 import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
 
 function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((roaster: RoasterListItem) => void) | undefined }) {
@@ -191,6 +192,71 @@ export function Roasters() {
   );
 }
 
+/** The roaster's approved coffees at a glance. */
+function RoasterStats({ stats }: { stats: RoasterDetail['stats'] }) {
+  const { approved, withPhoto, withSca } = stats;
+  const share = (name: string, count: number) =>
+    [
+      name,
+      `${count} of ${approved}`,
+      approved > 0 ? `(${Math.round((count / approved) * 100)} %)` : null,
+    ] as const;
+  return (
+    <dl className="grid grid-cols-3 gap-2 rounded-xl border border-stone-200 bg-white p-3 shadow-xs">
+      {/* eslint-disable-next-line no-restricted-syntax -- labels that start with "With", not SQL. */}
+      {([['Approved coffees', String(approved), null], share('With photo', withPhoto), share('With SCA score', withSca)] as const).map(
+        ([name, value, percent]) => (
+          <div key={name} className="flex flex-col gap-1 rounded-lg bg-stone-50 px-3 py-2">
+            <dt className="min-h-8 text-xs text-stone-500">{name}</dt>
+            <dd className="font-semibold tabular-nums">
+              {value} {percent === null ? null : <span className="block text-xs font-normal text-stone-500">{percent}</span>}
+            </dd>
+          </div>
+        ),
+      )}
+    </dl>
+  );
+}
+
+const PERMISSIONS = [
+  ['none', 'Not asked'],
+  ['pending', 'Pending'],
+  ['yes', 'Yes'],
+  ['no', 'No'],
+] as const;
+
+const PERMISSION_DATE = { pending: 'Asked on', yes: 'Granted on', no: 'Refused on' } as const;
+
+/** A day as a date input holds it (YYYY-MM-DD); it is stored as that day's midnight UTC. */
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const today = () => {
+  const now = new Date();
+  return dayOf(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+};
+
+/** Part of the Details form: the parent reads both values from its fields. */
+function PhotoPermissionField({ permission, at }: { permission: PhotoPermission | null; at: number | null }) {
+  const [value, setValue] = useState<PhotoPermission | 'none'>(permission ?? 'none');
+  const [day, setDay] = useState(at === null ? '' : dayOf(at));
+  const choose = (next: PhotoPermission | 'none') => {
+    setValue(next);
+    if (next !== 'none' && day === '') setDay(today());
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium text-stone-700">Photo permission</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented label="Photo permission" options={PERMISSIONS} value={value} onChange={choose} />
+        <input type="hidden" name="photoPermission" value={value} />
+      </div>
+      {value === 'none' ? null : (
+        <TextField label={PERMISSION_DATE[value]} type="date" name="photoPermissionDay" value={day} onChange={(event) => setDay(event.target.value)} />
+      )}
+      <p className="text-xs text-stone-500">Only for you: it is never published.</p>
+    </div>
+  );
+}
+
 export function RoasterPage({ id }: { id: string }) {
   const { client } = usePanel();
   const card = useLoad(() => client.getRoaster(id), id);
@@ -200,7 +266,7 @@ export function RoasterPage({ id }: { id: string }) {
   return <RoasterCard roaster={card.data} reload={card.reload} />;
 }
 
-function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void }) {
+function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () => void }) {
   const { client, toast } = usePanel();
   const [into, setInto] = useState<RoasterListItem>();
   const [twins, setTwins] = useState(false);
@@ -228,10 +294,18 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? '').trim();
+    const permission = value('photoPermission') as PhotoPermission | 'none';
+    const day = value('photoPermissionDay');
     run(async () => {
       await client.updateRoaster(
         roaster.id,
-        { name: value('name'), countryCode: value('countryCode').toUpperCase() || null, website: value('website') || null },
+        {
+          name: value('name'),
+          countryCode: value('countryCode').toUpperCase() || null,
+          website: value('website') || null,
+          photoPermission: permission === 'none' ? null : permission,
+          photoPermissionAt: permission === 'none' || day === '' ? null : Date.parse(day),
+        },
         roaster.updatedAt,
       );
       reload();
@@ -282,6 +356,7 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
       {/* Block 22 layout: the coffees take the wide column; Details and Merge stay in view beside them (above them on narrow screens). */}
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1">
+          <RoasterStats stats={roaster.stats} />
           <Section title="Details">
             {roaster.website === null ? null : (
               <p className="-mt-2 text-sm">
@@ -294,6 +369,7 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
               {/* Any ISO country: roasters are not only in producing countries. */}
               <TextField label="Country code (2 letters)" name="countryCode" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={roaster.countryCode ?? ''} />
               <TextField label="Website (https)" name="website" maxLength={500} defaultValue={roaster.website ?? ''} />
+              <PhotoPermissionField permission={roaster.photoPermission} at={roaster.photoPermissionAt} />
               <Button type="submit" variant="primary" className="self-start" disabled={busy || merged}>
                 Save
               </Button>

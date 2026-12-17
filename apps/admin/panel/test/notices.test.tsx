@@ -79,7 +79,7 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       countryCode: null,
       website: null,
       status: 'approved',
-      mergedInto: null,
+      mergedInto: null, photoPermission: null, photoPermissionAt: null,
       coffeeCount: 2,
       createdAt: 1,
       updatedAt: 1,

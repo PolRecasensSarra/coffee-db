@@ -99,6 +99,28 @@ describe('roasters', () => {
     expect(await search('Syra Cu')).toEqual([other]);
   });
 
+  it("counts the approved coffees, with a front photo and with an SCA score", async () => {
+    const roaster = await roasterFixture();
+    const coffees = [];
+    for (const status of ['approved', 'approved', 'approved', 'pending']) coffees.push(await coffeeFixture({ roaster, status }));
+    for (const c of [coffees[0]!, coffees[1]!, coffees[3]!]) await sql('UPDATE coffees SET has_front_photo = 1 WHERE id = ?', c.id);
+    for (const c of [coffees[0]!, coffees[3]!]) await sql('UPDATE coffees SET sca_score = 86 WHERE id = ?', c.id);
+    const res = await h.call('GET', `/v1/admin/roasters/${roaster}`);
+    expect(await res.json()).toMatchObject({ stats: { approved: 3, withPhoto: 2, withSca: 1 }, photoPermission: null, photoPermissionAt: null });
+  });
+
+  it('saves and reads the photo permission', async () => {
+    const id = await roasterFixture();
+    const put = async (fields: Record<string, unknown>) =>
+      (await h.call('PUT', `/v1/admin/roasters/${id}`, { json: { name: 'Permission Roasters', ...fields }, ifMatch: await roasterAt(id) })).status;
+    const read = async () => (await h.call('GET', `/v1/admin/roasters/${id}`)).json();
+    expect(await put({ photoPermission: 'pending', photoPermissionAt: 1_765_000_000_000 })).toBe(200);
+    expect(await read()).toMatchObject({ photoPermission: 'pending', photoPermissionAt: 1_765_000_000_000 });
+    expect(await put({ photoPermission: null, photoPermissionAt: 1_765_000_000_000 })).toBe(200);
+    expect(await read()).toMatchObject({ photoPermission: null, photoPermissionAt: null });
+    expect(await put({ photoPermission: 'maybe' })).toBe(400);
+  });
+
   it('edits with If-Match and audits', async () => {
     const id = await roasterFixture();
     const res = await h.call('PUT', `/v1/admin/roasters/${id}`, { json: { name: 'Right Side Coffee', countryCode: 'ES', website: 'https://example.com' }, ifMatch: await roasterAt(id) });

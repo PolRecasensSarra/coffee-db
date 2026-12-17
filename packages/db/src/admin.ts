@@ -65,6 +65,11 @@ export const ADMIN_QUERIES = {
   roastersWithText:
     "SELECT id, name, status, country_code, website, coffee_count FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 " +
     'AND merged_into IS NULL ORDER BY name_key LIMIT ?',
+  /** A roaster's approved coffees: how many, with a front photo and with an SCA score (block A9). Param: roaster id. */
+  roasterCoffeeStats:
+    'SELECT COUNT(*) AS total, COALESCE(SUM(has_front_photo), 0) AS with_photo, ' +
+    'COALESCE(SUM(sca_score IS NOT NULL), 0) AS with_sca ' +
+    "FROM coffees WHERE roaster_id = ? AND status = 'approved' LIMIT 1",
   /** Whether a roaster has any coffee, in any state, or another one merged into it. Param: roaster id. */
   roasterHasCoffees: 'SELECT id FROM coffees WHERE roaster_id = ? LIMIT 1',
   roasterHasMerged: 'SELECT id FROM roasters WHERE merged_into = ? LIMIT 1',
@@ -238,10 +243,10 @@ export const ADMIN_WRITES = {
   /** Params: id, name, name_key, now. */
   insertApprovedRoaster:
     "INSERT INTO roasters (id, name, name_key, status, coffee_count, created_at, updated_at) VALUES (?1, ?2, ?3, 'approved', 0, ?4, ?4)",
-  /** Params: id, name, name_key, country_code, website, now, expected updated_at. */
+  /** Params: id, name, name_key, country_code, website, photo_permission, photo_permission_at, now, expected updated_at. */
   updateRoaster:
-    'UPDATE roasters SET name = ?2, name_key = ?3, country_code = ?4, website = ?5, updated_at = ?6 ' +
-    "WHERE id = ?1 AND updated_at = ?7 AND status <> 'merged'",
+    'UPDATE roasters SET name = ?2, name_key = ?3, country_code = ?4, website = ?5, photo_permission = ?6, photo_permission_at = ?7, ' +
+    "updated_at = ?8 WHERE id = ?1 AND updated_at = ?9 AND status <> 'merged'",
   /** A roaster without coffees (block A8), If-Match. Params: id, expected updated_at. */
   deleteRoaster: "DELETE FROM roasters WHERE id = ?1 AND updated_at = ?2 AND status <> 'merged'",
   /** Params: id, into, now, expected updated_at. */

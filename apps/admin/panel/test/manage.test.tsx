@@ -1,4 +1,4 @@
-import type { AuditRow, CoffeeDetail, Health, Report, Roaster, User } from '@coffee-db/data';
+import type { AuditRow, CoffeeDetail, Health, Report, RoasterDetail, User } from '@coffee-db/data';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -20,7 +20,7 @@ const confirm = (name: string) => userEvent.click(within(screen.getByRole('dialo
 const type = (label: string, text: string) => userEvent.type(screen.getByLabelText(label), text);
 const page = <T,>(items: T[], cursor: string | null = null) => ({ items, cursor, more: cursor !== null });
 
-const roaster: Roaster = {
+const roaster: RoasterDetail = {
   id: A,
   name: 'Nomad',
   countryCode: 'ES',
@@ -30,6 +30,9 @@ const roaster: Roaster = {
   coffeeCount: 3,
   createdAt: 1,
   updatedAt: 40,
+  stats: { approved: 3, withPhoto: 2, withSca: 1 },
+  photoPermission: null,
+  photoPermissionAt: null,
 };
 
 describe('catalog', () => {
@@ -303,7 +306,29 @@ describe('roasters', () => {
     await userEvent.clear(screen.getByLabelText('Website (https)'));
     await click('Save');
     await screen.findByText('Saved.');
-    expect(client.updateRoaster).toHaveBeenLastCalledWith(A, { name: 'Nomad', countryCode: 'ES', website: null }, 40);
+    expect(client.updateRoaster).toHaveBeenLastCalledWith(
+      A,
+      { name: 'Nomad', countryCode: 'ES', website: null, photoPermission: null, photoPermissionAt: null },
+      40,
+    );
+  });
+
+  it("shows the roaster's numbers, and saves the photo permission with today's date", async () => {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue({ ...roaster, stats: { approved: 20, withPhoto: 12, withSca: 5 } });
+    client.updateRoaster.mockResolvedValue({ id: A, updatedAt: 41 });
+    open(`#/roasters/${A}`, client);
+    await screen.findByRole('heading', { name: 'Nomad' });
+    const numbers = screen.getAllByRole('definition').map((node) => node.textContent?.trim());
+    expect(numbers).toEqual(['20', '12 of 20 (60 %)', '5 of 20 (25 %)']);
+    expect(screen.queryByLabelText('Asked on')).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: 'Pending' }));
+    const now = new Date();
+    const day = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    expect(screen.getByLabelText<HTMLInputElement>('Asked on').value).toBe(day.toISOString().slice(0, 10));
+    await click('Save');
+    await screen.findByText('Saved.');
+    expect(client.updateRoaster).toHaveBeenLastCalledWith(A, expect.objectContaining({ photoPermission: 'pending', photoPermissionAt: day.getTime() }), 40);
   });
 
   it('merges into another one after confirming, and explains a repeated coffee', async () => {
