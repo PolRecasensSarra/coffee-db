@@ -56,8 +56,18 @@ export const ADMIN_QUERIES = {
    * Params: after name_key, after id, limit.
    */
   roastersPage:
-    'SELECT id, name, name_key, status FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ' +
+    'SELECT id, name, name_key, status, country_code, website, coffee_count FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ' +
     'ORDER BY name_key, id LIMIT ?',
+  /**
+   * Roasters with the text anywhere in their name (block A8), read along the
+   * name index (every name_key is above ''). Params: text, limit.
+   */
+  roastersWithText:
+    "SELECT id, name, status, country_code, website, coffee_count FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 " +
+    'AND merged_into IS NULL ORDER BY name_key LIMIT ?',
+  /** Whether a roaster has any coffee, in any state, or another one merged into it. Param: roaster id. */
+  roasterHasCoffees: 'SELECT id FROM coffees WHERE roaster_id = ? LIMIT 1',
+  roasterHasMerged: 'SELECT id FROM roasters WHERE merged_into = ? LIMIT 1',
   /**
    * Users who sent a coffee, most recent submission first (block A6), paged by
    * (last_submit_at, uid). Params: before last_submit_at, before uid, limit.
@@ -232,6 +242,8 @@ export const ADMIN_WRITES = {
   updateRoaster:
     'UPDATE roasters SET name = ?2, name_key = ?3, country_code = ?4, website = ?5, updated_at = ?6 ' +
     "WHERE id = ?1 AND updated_at = ?7 AND status <> 'merged'",
+  /** A roaster without coffees (block A8), If-Match. Params: id, expected updated_at. */
+  deleteRoaster: "DELETE FROM roasters WHERE id = ?1 AND updated_at = ?2 AND status <> 'merged'",
   /** Params: id, into, now, expected updated_at. */
   mergeRoaster:
     "UPDATE roasters SET status = 'merged', merged_into = ?2, coffee_count = 0, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4 AND status <> 'merged'",

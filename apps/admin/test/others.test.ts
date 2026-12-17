@@ -17,6 +17,39 @@ async function roasterAt(id: string): Promise<number> {
 }
 
 describe('roasters', () => {
+  it('finds a roaster by any part of its name, without accents', async () => {
+    const id = await roasterFixture({ name: 'El Magnífico' });
+    const res = await h.call('GET', '/v1/admin/roasters?q=mag');
+    const found = ((await res.json()) as { items: { id: string; coffeeCount: number; countryCode: string | null; website: string | null }[] }).items.find((r) => r.id === id);
+    expect(found).toMatchObject({ coffeeCount: 1, countryCode: null, website: null });
+  });
+
+  it('deletes a roaster without coffees and counts one pending fewer', async () => {
+    const id = await roasterFixture({ status: 'pending' });
+    await sql("INSERT INTO stats (key, value, updated_at) VALUES ('roasters.pending', 3, 1) ON CONFLICT (key) DO UPDATE SET value = 3");
+    expect((await h.call('POST', `/v1/admin/roasters/${id}/delete`, { ifMatch: 1 })).status).toBe(409);
+    const res = await h.call('POST', `/v1/admin/roasters/${id}/delete`, { ifMatch: await roasterAt(id) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id, deleted: true });
+    expect(await rows('SELECT id FROM roasters WHERE id = ?', id)).toEqual([]);
+    expect(await stat('roasters.pending')).toBe(2);
+    expect(await row("SELECT action FROM audit_log WHERE roaster_id = ? AND action = 'roaster_delete'", id)).toEqual({ action: 'roaster_delete' });
+  });
+
+  it('does not delete a roaster with a coffee in any state, or with one merged into it', async () => {
+    const used = await roasterFixture();
+    await coffeeFixture({ roaster: used, status: 'rejected' });
+    const refused = await h.call('POST', `/v1/admin/roasters/${used}/delete`, { ifMatch: await roasterAt(used) });
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain('has_coffees');
+    const kept = await roasterFixture();
+    const gone = await roasterFixture();
+    await sql("UPDATE roasters SET status = 'merged', merged_into = ? WHERE id = ?", kept, gone);
+    const merged = await h.call('POST', `/v1/admin/roasters/${kept}/delete`, { ifMatch: await roasterAt(kept) });
+    expect(merged.status).toBe(409);
+    expect(await merged.text()).toContain('has_merged');
+  });
+
   it('searches by name prefix', async () => {
     const id = await roasterFixture({ name: 'Nomad Coffee' });
     const res = await h.call('GET', '/v1/admin/roasters?q=nomad');

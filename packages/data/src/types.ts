@@ -158,7 +158,7 @@ export interface Roaster {
   updatedAt: number;
 }
 
-export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status'>;
+export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status' | 'countryCode' | 'website' | 'coffeeCount'>;
 
 export interface SimilarCoffee {
   id: string;

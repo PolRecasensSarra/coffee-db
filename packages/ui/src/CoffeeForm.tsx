@@ -24,7 +24,7 @@ export interface CoffeeFormProps {
 }
 
 const options = (name: EnumName): Option[] => catalog.enums[name].map((entry) => ({ value: entry.value, label: entry.label }));
-const countryName = new Map<string, string>(catalog.countries.map((country) => [country.code, country.name]));
+export const countryName = new Map<string, string>(catalog.countries.map((country) => [country.code, country.name]));
 export const countries: Option[] = COUNTRY_CODES.map((code) => ({ value: code, label: countryName.get(code) ?? code })).sort((a, b) =>
   a.label.localeCompare(b.label),
 );

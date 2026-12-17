@@ -190,6 +190,15 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     bad: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}`, json: { name: 'x', extra: true }, ifMatch: 1 }),
     badStatus: 400,
   },
+  'POST /v1/admin/roasters/:id/delete': {
+    ok: async () => {
+      const id = await roasterFixture();
+      const at = (await (await h.call('GET', `/v1/admin/roasters/${id}`)).json()) as { updatedAt: number };
+      return { path: `/v1/admin/roasters/${id}/delete`, ifMatch: at.updatedAt };
+    },
+    bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}/delete`, ifMatch: 1 }),
+    badStatus: 404,
+  },
   'POST /v1/admin/roasters/:id/merge': {
     ok: async () => {
       const [a, b] = [await roasterFixture(), await roasterFixture()];

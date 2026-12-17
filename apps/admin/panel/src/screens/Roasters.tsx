@@ -1,6 +1,6 @@
-/** Roasters: search, edit and merge two that are the same. */
+/** Roasters: search, edit, merge two that are the same and delete an empty one. */
 import { AdminApiError, type CoffeeStatus, type Roaster, type RoasterListItem } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader, SafeLink, Section, Select, TextField } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, countryName, Empty, Notice, PageHeader, SafeLink, safeUrl, Section, Select, TextField } from '@coffee-db/ui';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
@@ -10,7 +10,7 @@ import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
-import { Loading, ROW_LINK } from '../ui.tsx';
+import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
 
 function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((roaster: RoasterListItem) => void) | undefined }) {
   return (
@@ -32,8 +32,63 @@ function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((r
   );
 }
 
+/** Roasters can be anywhere; the form's map only has the producing countries. */
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryOf = (code: string) => countryName.get(code) ?? regionNames.of(code) ?? code;
+
+/** The website's domain, linked. */
+function Website({ url }: { url: string | null }) {
+  if (url === null) return '—';
+  const href = safeUrl(url);
+  if (href === null) return <span className="break-all">{url}</span>;
+  return (
+    <a className="break-all underline" href={href} rel="noopener noreferrer" target="_blank">
+      {new URL(href).hostname.replace(/^www\./, '')}
+    </a>
+  );
+}
+
+/** The Roasters screen: the same rows as RoasterList, with what the admin compares. */
+function RoasterTable({ items }: { items: RoasterListItem[] }) {
+  return (
+    <div className={TABLE_BOX}>
+      <table className={TABLE}>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Country</th>
+            <th scope="col">Website</th>
+            <th scope="col" className="text-right">
+              Coffees
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((roaster) => (
+            <tr key={roaster.id}>
+              <td>
+                <span className="flex items-center gap-3">
+                  <a className={ROW_LINK} href={href('roasters', roaster.id)}>
+                    {roaster.name}
+                  </a>
+                  {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
+                </span>
+              </td>
+              <td className="whitespace-nowrap">{roaster.countryCode === null ? '—' : countryOf(roaster.countryCode)}</td>
+              <td>
+                <Website url={roaster.website} />
+              </td>
+              <td className="text-right tabular-nums">{roaster.coffeeCount}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /**
- * Search by the start of the name. With `all` (the Roasters screen), every
+ * Search by any part of the name. With `all` (the Roasters screen), every
  * roaster is listed A to Z until the admin searches, 20 at a time.
  */
 function RoasterSearch({ label, onPick, without, all = false }: { label: string; onPick?: (roaster: RoasterListItem) => void; without?: string; all?: boolean }) {
@@ -93,7 +148,7 @@ function RoasterSearch({ label, onPick, without, all = false }: { label: string;
       </form>
       {message === undefined ? null : <Notice kind="error">{message}</Notice>}
       {items?.length === 0 ? <Empty>No roasters found.</Empty> : null}
-      {items === undefined || items.length === 0 ? null : <RoasterList items={items} onPick={onPick} />}
+      {items === undefined || items.length === 0 ? null : all ? <RoasterTable items={items} /> : <RoasterList items={items} onPick={onPick} />}
       {all && found === undefined ? <AllRoasters /> : null}
     </div>
   );
@@ -114,7 +169,7 @@ function AllRoasters() {
       ) : list.items.length === 0 ? (
         <Empty>There are no roasters yet.</Empty>
       ) : (
-        <RoasterList items={list.items} />
+        <RoasterTable items={list.items} />
       )}
       {list.more ? (
         <Button className="self-start" disabled={list.busy} onClick={list.loadMore}>
@@ -128,9 +183,9 @@ function AllRoasters() {
 export function Roasters() {
   return (
     <>
-      <PageHeader title="Roasters" description="Every roaster A to Z. Open one to fix its name, country or website, or to merge two that are the same." />
+      <PageHeader title="Roasters" description="Every roaster A to Z. Search by any part of the name. Open one to fix its details, merge it or delete it." />
       <Section>
-        <RoasterSearch label="Roaster name starts with" all />
+        <RoasterSearch label="Name contains" all />
       </Section>
     </>
   );
@@ -149,12 +204,25 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
   const { client, toast } = usePanel();
   const [into, setInto] = useState<RoasterListItem>();
   const [twins, setTwins] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [refused, setRefused] = useState(false);
   const { busy, message, run } = useAction((error) => {
     if (!(error instanceof AdminApiError)) return;
     if (error.code === 'duplicate') setTwins(true);
+    if (error.code === 'has_coffees' || error.code === 'has_merged') setRefused(true);
     if (error.code === 'conflict' || error.code === 'wrong_status') reload();
   });
   const merged = roaster.status === 'merged';
+
+  const remove = () => {
+    setDeleting(false);
+    setRefused(false);
+    run(async () => {
+      await client.deleteRoaster(roaster.id, roaster.updatedAt);
+      toast('Roaster deleted.');
+      go('roasters');
+    });
+  };
 
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -197,7 +265,7 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
           </>
         }
       />
-      {message === undefined || twins ? null : <Notice>{message}</Notice>}
+      {message === undefined || twins ? null : <Notice kind={refused ? 'error' : 'info'}>{message}</Notice>}
       {twins ? (
         <Notice kind="error">
           Both roasters have the same coffee. Merge those coffees first.{' '}
@@ -237,6 +305,14 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
               <RoasterSearch label="Roaster to keep" without={roaster.id} onPick={setInto} />
             </Section>
           )}
+          {merged || roaster.coffeeCount !== 0 ? null : (
+            <Section title="Delete">
+              <p className="-mt-2 text-sm text-stone-600">This roaster has no coffees. Deleting it cannot be undone.</p>
+              <Button variant="dangerOutline" className="self-start" disabled={busy} onClick={() => setDeleting(true)}>
+                Delete roaster
+              </Button>
+            </Section>
+          )}
         </div>
         <RoasterCoffees roasterId={roaster.id} />
       </div>
@@ -247,6 +323,14 @@ function RoasterCard({ roaster, reload }: { roaster: Roaster; reload: () => void
         danger
         onConfirm={merge}
         onClose={() => setInto(undefined)}
+      />
+      <ConfirmDialog
+        open={deleting}
+        title={`Delete “${roaster.name}”?`}
+        confirmLabel="Delete"
+        danger
+        onConfirm={remove}
+        onClose={() => setDeleting(false)}
       />
     </>
   );
