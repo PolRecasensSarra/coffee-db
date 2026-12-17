@@ -25,6 +25,7 @@ import type {
   Saved,
   Stats,
   User,
+  UserListItem,
   Whoami,
 } from './types.ts';
 
@@ -170,6 +171,8 @@ export function createAdminClient(options: AdminClientOptions) {
     mergeRoaster: (id: string, into: string, updatedAt: number) =>
       call<Merged>('POST', `/v1/admin/roasters/${seg(id)}/merge`, { json: { into }, updatedAt }),
     // Users and reports
+    /** Those who sent a coffee, most recent first, 50 at a time. */
+    listUsers: (query: PageQuery = {}) => call<Page<UserListItem>>('GET', '/v1/admin/users', { query: page(query) }),
     getUser: (uid: string) => call<User>('GET', `/v1/admin/users/${seg(uid)}`),
     banUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/ban`),
     unbanUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/unban`),

@@ -52,6 +52,13 @@ export const ADMIN_QUERIES = {
   roastersPage:
     'SELECT id, name, name_key, status FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ' +
     'ORDER BY name_key, id LIMIT ?',
+  /**
+   * Users who sent a coffee, most recent submission first (block A6), paged by
+   * (last_submit_at, uid). Params: before last_submit_at, before uid, limit.
+   */
+  usersPage:
+    'SELECT uid, created_at, last_submit_at, approved_count, pending_count, banned FROM users ' +
+    'WHERE last_submit_at IS NOT NULL AND (last_submit_at, uid) < (?, ?) ORDER BY last_submit_at DESC, uid DESC LIMIT ?',
   /** Up to 50 coffees by id, with their roaster's status. Param: JSON array of ids. */
   coffeesByIds:
     'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, c.discontinued, r.status AS roaster_status ' +

@@ -289,8 +289,35 @@ describe('roasters', () => {
 describe('users', () => {
   const user: User = { uid: 'u-1', createdAt: 1, pendingCount: 2, approvedCount: 5, dayCount: 0, lastSubmitAt: null, banned: false };
 
+  const listed = { uid: 'u-1', createdAt: 1, lastSubmitAt: 2, approvedCount: 5, pendingCount: 2, banned: false };
+
+  it('lists who sent coffees, opens one from its row and marks the row when banned', async () => {
+    const client = fakeClient();
+    client.listUsers.mockResolvedValue(page([listed, { ...listed, uid: 'abcdefghijklmnop' }]));
+    client.getUser.mockResolvedValue(user);
+    open('#/users', client);
+    expect((await screen.findByText('abcdefghijkl…')).getAttribute('title')).toBe('abcdefghijklmnop');
+    await userEvent.click(screen.getByRole('link', { name: 'u-1' }));
+    await screen.findByRole('button', { name: 'Ban' });
+    await click('Ban');
+    await confirm('Ban user');
+    await screen.findByText('Banned.');
+    const row = screen.getByRole('link', { name: 'u-1' }).closest('tr') as HTMLElement;
+    expect(row.textContent).toContain('banned');
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(client.listUsers).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when nobody sent a coffee', async () => {
+    const client = fakeClient();
+    client.listUsers.mockResolvedValue(page([]));
+    open('#/users', client);
+    await screen.findByText('Nobody has sent a coffee yet.');
+  });
+
   it('opens a user by uid, bans after confirming and unbans', async () => {
     const client = fakeClient();
+    client.listUsers.mockResolvedValue(page([]));
     client.getUser.mockResolvedValue(user);
     open('#/users', client);
     await screen.findByText(/disable it in the Firebase console/);
@@ -309,6 +336,7 @@ describe('users', () => {
 
   it('says when there is no such user', async () => {
     const client = fakeClient();
+    client.listUsers.mockResolvedValue(page([]));
     client.getUser.mockRejectedValue(apiError('not_found', 404));
     open('#/users/nobody', client);
     expect((await screen.findByRole('alert')).textContent).toBe('Not found.');
