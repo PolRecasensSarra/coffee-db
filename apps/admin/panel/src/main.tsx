@@ -13,7 +13,7 @@ async function start(): Promise<void> {
   const config = await loadConfig();
   const auth = await createAuth(config);
   const client = createAdminClient({ getToken: (force) => auth.getIdToken(force) });
-  root.render(<App auth={auth} client={client} projectId={config.projectId} />);
+  root.render(<App auth={auth} client={client} projectId={config.projectId} googleClientId={config.googleClientId} />);
 }
 
 start().catch(() => root.render('Could not load the panel. Reload the page.'));

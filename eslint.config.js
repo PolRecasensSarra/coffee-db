@@ -48,9 +48,9 @@ export default tseslint.config(
     languageOptions: { globals: { process: 'readonly', console: 'readonly', URL: 'readonly' } },
   },
   {
-    // Classic browser script the panel loads before it paints.
+    // Classic browser scripts: the theme before the panel paints, and the page Google's window returns to.
     files: ['apps/admin/panel/public/**/*.js'],
-    languageOptions: { sourceType: 'script', globals: { window: 'readonly', document: 'readonly', localStorage: 'readonly' } },
+    languageOptions: { sourceType: 'script', globals: { window: 'readonly', document: 'readonly', localStorage: 'readonly', location: 'readonly', history: 'readonly', URLSearchParams: 'readonly' } },
     rules: { 'no-empty': ['error', { allowEmptyCatch: true }], '@typescript-eslint/no-unused-vars': ['error', { caughtErrors: 'none' }] },
   },
   { rules: { 'no-restricted-syntax': ['error', ...NO_RAW_HTML] } },

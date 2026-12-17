@@ -19,6 +19,8 @@ export interface FirebaseWebConfig {
   authDomain: string;
   projectId: string;
   appId: string;
+  /** Panel only: the OAuth client for reading users' emails; empty without one. */
+  googleClientId?: string;
 }
 
 export interface SignedInUser {

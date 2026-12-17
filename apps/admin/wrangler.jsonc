@@ -5,7 +5,8 @@
 // never here: ADMIN_UIDS, ADMIN_TOTP_SECRET (scripts/admin-totp.mjs).
 // Only the catalog DB, never LIBRARY. run_worker_first: true, so every
 // response gets the security headers. The Firebase values are the public
-// web config of the "Coffee DB admin" app.
+// web config of the "Coffee DB admin" app. GOOGLE_OAUTH_CLIENT_ID (public)
+// is for "Show emails" in Users: empty hides it.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "coffee-db-admin",
@@ -23,7 +24,8 @@
     "ENV": "local",
     "FIREBASE_PROJECT_ID": "demo-remembrew",
     "FIREBASE_API_KEY": "demo-key",
-    "FIREBASE_APP_ID": "1:0:web:0"
+    "FIREBASE_APP_ID": "1:0:web:0",
+    "GOOGLE_OAUTH_CLIENT_ID": ""
   },
   "ratelimits": [
     { "name": "TOTP_LIMIT", "namespace_id": "3000", "simple": { "limit": 5, "period": 60 } }
@@ -39,7 +41,8 @@
         "ENV": "dev",
         "FIREBASE_PROJECT_ID": "remembrew-dev",
         "FIREBASE_API_KEY": "AIzaSyCv4vSdrYwpzc9_vLnziYFjbwYEajkzVOE",
-        "FIREBASE_APP_ID": "1:888389064916:web:79ff3306b4cd718bde0341"
+        "FIREBASE_APP_ID": "1:888389064916:web:79ff3306b4cd718bde0341",
+        "GOOGLE_OAUTH_CLIENT_ID": "888389064916-0qe2sad5qfncggrhnqvlh5t5sa158ajl.apps.googleusercontent.com"
       },
       "ratelimits": [
         { "name": "TOTP_LIMIT", "namespace_id": "3001", "simple": { "limit": 5, "period": 60 } }
@@ -54,7 +57,8 @@
         "ENV": "prod",
         "FIREBASE_PROJECT_ID": "remembrew-prod",
         "FIREBASE_API_KEY": "AIzaSyCNJkaTVNJi4Lbu59MRgts0omXWfO838NA",
-        "FIREBASE_APP_ID": "1:887961926994:web:821c55d814720ec5ccce8b"
+        "FIREBASE_APP_ID": "1:887961926994:web:821c55d814720ec5ccce8b",
+        "GOOGLE_OAUTH_CLIENT_ID": ""
       },
       "ratelimits": [
         { "name": "TOTP_LIMIT", "namespace_id": "3002", "simple": { "limit": 5, "period": 60 } }

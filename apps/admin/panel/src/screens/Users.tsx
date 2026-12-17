@@ -4,7 +4,8 @@ import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useAction } from '../action.ts';
 import { LoadMoreWhenSeen } from '../coffee-rows.tsx';
-import { date } from '../format.ts';
+import { date, time } from '../format.ts';
+import { emailsUntil, lookupEmails, signInForEmails, type UserEmail } from '../google-emails.ts';
 import { Icon } from '../icons.tsx';
 import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
@@ -23,6 +24,68 @@ const AVATARS = [
   'from-cyan-300 to-sky-600',
 ];
 
+/** The emails of the users on screen, while the admin's permission from Google lasts. */
+function useEmails(uids: string[]) {
+  const { google } = usePanel();
+  const [until, setUntil] = useState(emailsUntil);
+  const [emails, setEmails] = useState(new Map<string, UserEmail>());
+  const [error, setError] = useState<string>();
+  const failed = (reason: unknown) => {
+    setError(reason instanceof Error ? reason.message : String(reason));
+    setUntil(emailsUntil());
+  };
+  const wanted = uids.join();
+  useEffect(() => {
+    if (google === undefined || until === undefined) return;
+    let live = true;
+    lookupEmails(google.projectId, uids).then(
+      (found) => live && setEmails(found),
+      (reason: unknown) => live && failed(reason),
+    );
+    return () => {
+      live = false;
+    };
+    // `wanted` stands for `uids`.
+  }, [google, until, wanted]);
+  useEffect(() => {
+    if (until === undefined) return;
+    const timer = setTimeout(() => setUntil(undefined), until - Date.now());
+    return () => clearTimeout(timer);
+  }, [until]);
+  const signIn = () => {
+    if (google === undefined) return;
+    setError(undefined);
+    signInForEmails(google.clientId).then(setUntil, failed);
+  };
+  return { available: google !== undefined, until, emails: until === undefined ? undefined : emails, error, signIn };
+}
+
+/** An account's email, or why there is none; cut short in the table, whole in the card. */
+function Email({ of, wrap = false, badge = '' }: { of: UserEmail; wrap?: boolean; badge?: string }) {
+  return (
+    <>
+      <span className={`min-w-0 ${wrap ? 'wrap-anywhere' : 'truncate'} ${of.email === '' ? 'text-stone-400' : ''}`} title={of.email === '' ? undefined : of.email}>
+        {of.email === '' ? (
+          'no email'
+        ) : wrap ? (
+          <>
+            {of.email.split('@')[0]}
+            <wbr />
+            {of.email.slice(of.email.indexOf('@'))}
+          </>
+        ) : (
+          of.email
+        )}
+      </span>
+      {of.disabled ? (
+        <span className={`inline-flex shrink-0 ${badge}`}>
+          <Badge>disabled</Badge>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /** The same user gets the same colours. */
 export function UserAvatar({ uid, size }: { uid: string; size: string }) {
   // The top 3 bits of the mixed hash: its low ones repeat too much for 8 colours.
@@ -34,6 +97,9 @@ export function Users({ uid }: { uid: string | undefined }) {
   const { client } = usePanel();
   const list = usePages<UserListItem>((cursor) => client.listUsers(cursor === undefined ? {} : { cursor }));
   const [text, setText] = useState('');
+  const shown = (list.items ?? []).map((user) => user.uid);
+  if (uid !== undefined && !shown.includes(uid)) shown.push(uid);
+  const { available, until, emails, error, signIn } = useEmails(shown);
   const open = (event: FormEvent) => {
     event.preventDefault();
     if (text.trim() === '') return;
@@ -46,25 +112,36 @@ export function Users({ uid }: { uid: string | undefined }) {
       <PageHeader
         title="Users"
         actions={
-          <form onSubmit={open} className="w-full sm:w-72">
-            <label className="relative block">
-              <span className="sr-only">User UID</span>
-              <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" />
-              <input
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder="Open by UID"
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full rounded-lg border border-stone-300 bg-white py-2 pr-3 pl-9 text-sm text-stone-900 shadow-xs placeholder:text-stone-400 focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-200"
-              />
-            </label>
-          </form>
+          <>
+            {!available ? null : until === undefined ? (
+              <Button onClick={signIn}>
+                <Icon name="user" />
+                Show emails
+              </Button>
+            ) : (
+              <span className="text-xs text-stone-500">Emails visible until {time(until)}</span>
+            )}
+            <form onSubmit={open} className="w-full sm:w-72">
+              <label className="relative block">
+                <span className="sr-only">User UID</span>
+                <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" />
+                <input
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  placeholder="Open by UID"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full rounded-lg border border-stone-300 bg-white py-2 pr-3 pl-9 text-sm text-stone-900 shadow-xs placeholder:text-stone-400 focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-200"
+                />
+              </label>
+            </form>
+          </>
         }
       />
       <div className="flex items-start gap-5">
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
+          {error === undefined ? null : <Notice kind="error">{error}</Notice>}
           {list.items === undefined ? (
             list.error === undefined ? (
               <Loading />
@@ -72,7 +149,7 @@ export function Users({ uid }: { uid: string | undefined }) {
           ) : list.items.length === 0 ? (
             <Empty>Nobody has sent a coffee yet.</Empty>
           ) : (
-            <UserTable items={list.items} open={uid} />
+            <UserTable items={list.items} open={uid} withEmail={available} emails={emails} />
           )}
           <LoadMoreWhenSeen
             more={list.more}
@@ -85,25 +162,36 @@ export function Users({ uid }: { uid: string | undefined }) {
             )}
           />
         </div>
-        {uid === undefined ? null : <UserPanel key={uid} uid={uid} onBanned={(value) => banned(uid, value)} />}
+        {uid === undefined ? null : <UserPanel key={uid} uid={uid} email={emails?.get(uid)} onBanned={(value) => banned(uid, value)} />}
       </div>
     </>
   );
 }
 
-function UserTable({ items, open }: { items: UserListItem[]; open: string | undefined }) {
-  // With the card open beside it there is no room for this column.
-  const first = open === undefined ? '' : 'lg:hidden';
+interface TableProps {
+  items: UserListItem[];
+  open: string | undefined;
+  withEmail: boolean;
+  /** Undefined without the permission to read them. */
+  emails: Map<string, UserEmail> | undefined;
+}
+
+function UserTable({ items, open, withEmail, emails }: TableProps) {
+  // With the card open beside it there is no room for what the card already shows.
+  const inCard = open === undefined ? '' : 'lg:hidden';
+  // The emails take the room of one more column.
+  const last = withEmail ? inCard : '';
   return (
     <div className={TABLE_BOX}>
       <table className={TABLE}>
         <thead>
           <tr>
             <th>User</th>
+            {withEmail ? <th>Email</th> : null}
             <th className="text-right">Approved</th>
             <th className="text-right">Pending</th>
-            <th>Last submission</th>
-            <th className={first}>First submission</th>
+            <th className={last}>Last submission</th>
+            <th className={inCard}>First submission</th>
             {/* relative: the hidden text is absolute and would widen the page on narrow screens. */}
             <th className="relative">
               <span className="sr-only">Status</span>
@@ -133,12 +221,23 @@ function UserTable({ items, open }: { items: UserListItem[]; open: string | unde
                     </a>
                   </span>
                 </td>
+                {withEmail ? (
+                  <td className={faded}>
+                    {emails?.has(user.uid) ? (
+                      <span className={'flex max-w-56 items-center gap-2'}>
+                        <Email of={emails.get(user.uid)!} badge={inCard} />
+                      </span>
+                    ) : (
+                      <span className="text-stone-400">—</span>
+                    )}
+                  </td>
+                ) : null}
                 <td className={`text-right tabular-nums ${faded}`}>{user.approvedCount}</td>
                 <td className="text-right tabular-nums">
                   {user.pendingCount > 0 ? <Badge tone="amber">{user.pendingCount}</Badge> : <span className="text-stone-400">0</span>}
                 </td>
-                <td className={`whitespace-nowrap ${faded}`}>{date(user.lastSubmitAt)}</td>
-                <td className={`whitespace-nowrap ${user.banned ? 'text-stone-400' : 'text-stone-500'} ${first}`}>{date(user.createdAt)}</td>
+                <td className={`whitespace-nowrap ${faded} ${last}`}>{date(user.lastSubmitAt)}</td>
+                <td className={`whitespace-nowrap ${user.banned ? 'text-stone-400' : 'text-stone-500'} ${inCard}`}>{date(user.createdAt)}</td>
                 <td>{user.banned ? <Badge tone="red">Banned</Badge> : null}</td>
               </tr>
             );
@@ -189,7 +288,7 @@ function CopyUid({ uid }: { uid: string }) {
 }
 
 /** One user beside the table; over the whole screen when it is narrow. */
-function UserPanel({ uid, onBanned }: { uid: string; onBanned: (banned: boolean) => void }) {
+function UserPanel({ uid, email, onBanned }: { uid: string; email: UserEmail | undefined; onBanned: (banned: boolean) => void }) {
   const { client, toast } = usePanel();
   const card = useLoad(() => client.getUser(uid), uid);
   const { busy, message, run } = useAction();
@@ -230,6 +329,11 @@ function UserPanel({ uid, onBanned }: { uid: string; onBanned: (banned: boolean)
             </h2>
             <CopyUid uid={uid} />
           </div>
+          {email === undefined ? null : (
+            <p className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm text-stone-600">
+              <Email of={email} wrap />
+            </p>
+          )}
           {user === undefined ? null : (
             <Badge tone={user.banned ? 'red' : 'green'}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
