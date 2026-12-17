@@ -3,7 +3,7 @@
  * no polling and no retries, except once with a fresh token when the API
  * says the token is no longer valid (nothing happened in that case).
  */
-import type { CoffeeSubmissionInput } from '@coffee-db/core-ts';
+import type { RejectReason, CoffeeSubmissionInput } from '@coffee-db/core-ts';
 import { AdminApiError } from './errors.ts';
 import type {
   AuditRow,
@@ -125,8 +125,8 @@ export function createAdminClient(options: AdminClientOptions) {
   }
 
   const coffee = (id: string) => `/v1/admin/coffees/${seg(id)}`;
-  const change = (id: string, what: 'approve' | 'reject' | 'delete' | 'restore', updatedAt: number) =>
-    call<Changed>('POST', `${coffee(id)}/${what}`, { updatedAt });
+  const change = (id: string, what: 'approve' | 'reject' | 'delete' | 'restore', updatedAt: number, json?: unknown) =>
+    call<Changed>('POST', `${coffee(id)}/${what}`, { updatedAt, json });
   const page = (query: PageQuery) => ({ cursor: query.cursor, limit: query.limit });
 
   return {
@@ -150,7 +150,7 @@ export function createAdminClient(options: AdminClientOptions) {
     updateCoffee: (id: string, body: CoffeeSubmissionInput, updatedAt: number) =>
       call<Saved>('PUT', coffee(id), { json: body, updatedAt }),
     approve: (id: string, updatedAt: number) => change(id, 'approve', updatedAt),
-    reject: (id: string, updatedAt: number) => change(id, 'reject', updatedAt),
+    reject: (id: string, updatedAt: number, why?: { reason: RejectReason; note?: string }) => change(id, 'reject', updatedAt, why),
     remove: (id: string, updatedAt: number) => change(id, 'delete', updatedAt),
     restore: (id: string, updatedAt: number) => change(id, 'restore', updatedAt),
     approveBatch: (ids: string[]) => call<Changed>('POST', '/v1/admin/coffees/approve-batch', { json: { ids } }),

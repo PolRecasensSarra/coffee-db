@@ -1,4 +1,5 @@
 /** Answers of `/v1/admin/*`, as `view()` returns the rows: camelCase, real booleans and lists. */
+import type { RejectReason } from '@coffee-db/core-ts';
 import type { CoffeeStatus, EnumValue, PhotoSide, ReportReason, RoasterStatus } from '@coffee-db/core-ts';
 
 export type { CoffeeStatus, PhotoSide, ReportReason, RoasterStatus };
@@ -122,6 +123,9 @@ export interface Coffee {
   reviewedBy: string | null;
   reviewedAt: number | null;
   mergedInto: string | null;
+  /** Why it was rejected, and the admin's note to its author. Never published. */
+  rejectReason: RejectReason | null;
+  rejectNote: string | null;
 }
 
 export interface Origin {

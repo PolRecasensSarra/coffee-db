@@ -23,7 +23,8 @@ export const INTERNAL_QUERIES = {
     'SELECT e.id, e.type, e.coffee_id, e.uid, e.created_at, ' +
     'substr(c.name, 1, 80) AS coffeeName, substr(r.name, 1, 80) AS roasterName, c.status AS status, m.status AS mergedIntoStatus, ' +
     "CASE WHEN e.type = 'coffee_submitted' THEN e.uid ELSE c.created_by END AS author, u.notify_by_email AS notify, " +
-    'json_array_length(c.possible_duplicates) AS duplicates, p.value AS pendingCoffees, o.value AS openReports ' +
+    'json_array_length(c.possible_duplicates) AS duplicates, p.value AS pendingCoffees, o.value AS openReports, ' +
+    'c.reject_reason AS rejectReason, substr(c.reject_note, 1, 200) AS rejectNote ' +
     'FROM events e ' +
     'LEFT JOIN coffees c ON c.id = e.coffee_id ' +
     'LEFT JOIN roasters r ON r.id = c.roaster_id ' +

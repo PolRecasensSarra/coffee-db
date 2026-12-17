@@ -1,5 +1,5 @@
 /** An audit row in plain words: the sentence of the Audit screen and the lines of "Copy as text". */
-import { catalog } from '@coffee-db/core-ts';
+import { catalog, rejectReason } from '@coffee-db/core-ts';
 import type { AuditRow } from '@coffee-db/data';
 import { countryName } from '@coffee-db/ui';
 import { href } from './router.ts';
@@ -165,7 +165,10 @@ export function describeAudit(row: AuditRow, me: string): Described {
     row.roasterName === null || row.roasterId === null
       ? 'a roaster that no longer exists'
       : { text: row.roasterName, href: href('roasters', row.roasterId) };
-  const reason = typeof after.reason === 'string' && after.reason !== '' ? `: ${after.reason}` : '';
+  // A rejection keeps its reason as a code (block A13); show the words of its button.
+  const known = row.action === 'coffee_reject' ? rejectReason(after.reason) : undefined;
+  const note = known !== undefined && typeof after.note === 'string' ? ` “${after.note}”` : '';
+  const reason = typeof after.reason === 'string' && after.reason !== '' ? `: ${known?.label ?? after.reason}${note}` : '';
   const uid = typeof after.uid === 'string' ? after.uid : undefined;
   const user: Part[] = uid === undefined ? ['a user'] : ['user ', { text: uid.slice(0, 8), href: href('users', uid) }];
   const side = after.side === 'back' ? 'back' : 'front';

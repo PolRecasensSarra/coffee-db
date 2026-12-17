@@ -10,6 +10,8 @@
 import {
   LIMITS,
   PHOTO_MAX_SIDE,
+  REJECT_CODES,
+  REJECT_NOTE_MAX,
   coffeeColumns,
   coffeeNameKey,
   coffeeSubmissionSchema,
@@ -29,7 +31,7 @@ import {
 import { ADMIN_QUERIES, ADMIN_WRITES, CATALOG_QUERIES, CATALOG_WRITES, STAT_KEYS, type Query } from '@coffee-db/db';
 import { z } from 'zod';
 import type { AdminDeps } from '../handler.ts';
-import { AdminError, badRequest, conflict, idParam, ifMatch, notFound, readBytes, readJson, readQuery, type AdminCtx } from '../http.ts';
+import { AdminError, badRequest, conflict, idParam, ifMatch, notFound, readBytes, readJson, readOptionalJson, readQuery, type AdminCtx } from '../http.ts';
 import { guarded, tail, view, write, type AuditEntry, type EventType } from './common.ts';
 
 const STATUSES = ['pending', 'approved', 'rejected', 'merged', 'deleted'] as const;
@@ -536,7 +538,13 @@ function authorsOf(rows: readonly Pick<BriefRow, 'created_by'>[]): Record<string
   return counts;
 }
 
-async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: string[], expected: number | null) {
+const rejectSchema = z
+  .strictObject({ reason: z.enum(REJECT_CODES), note: z.string().trim().min(1).max(REJECT_NOTE_MAX).optional() })
+  .refine((body) => body.reason !== 'other' || body.note !== undefined, { path: ['note'] });
+
+type Rejection = z.output<typeof rejectSchema>;
+
+async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: string[], expected: number | null, rejection?: Rejection) {
   const rule = CHANGES[change];
   const now = deps.nowMs();
   const db = c.get('db');
@@ -569,6 +577,9 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
     writes.push({ sql: ADMIN_WRITES.approveRoastersOf, params: [json, now] });
   }
   if (change === 'reject') writes.push({ sql: ADMIN_WRITES.deleteBarcodesOf, params: [json] });
+  // Only one coffee is rejected at a time, and it may come without a reason.
+  if (rejection !== undefined) writes.push({ sql: ADMIN_WRITES.setRejectReason, params: [ids[0] as string, rejection.reason, rejection.note ?? null] });
+  if (change === 'restore') writes.push({ sql: ADMIN_WRITES.clearRejectReason, params: [json] });
   // Codes another coffee took meanwhile stay with it, and the panel is told.
   let barcodesTaken: string[] | undefined;
   if (change === 'restore') {
@@ -583,7 +594,7 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
   }
   writes.push(
     ...tail(c, now, {
-      audits: rows.map((row) => ({ action: `coffee_${change}`, coffee: row.id, roaster: row.roaster_id, before: { status: row.status }, after: { status: rule.to } })),
+      audits: rows.map((row) => ({ action: `coffee_${change}`, coffee: row.id, roaster: row.roaster_id, before: { status: row.status }, after: { status: rule.to, ...rejection } })),
       events: rows.map((row) => ({ type: rule.event, coffee: row.id })),
       stats,
       catalogChanged: true,
@@ -595,7 +606,12 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
 
 /** POST /v1/admin/coffees/{id}/approve · reject · delete · restore (If-Match). */
 export function changeOne(change: Change) {
-  return (c: AdminCtx, deps: AdminDeps) => changeStatus(c, deps, change, [idParam(c)], ifMatch(c));
+  return async (c: AdminCtx, deps: AdminDeps) => {
+    const id = idParam(c);
+    const expected = ifMatch(c);
+    const rejection = change === 'reject' ? await readOptionalJson(c, rejectSchema) : undefined;
+    return changeStatus(c, deps, change, [id], expected, rejection);
+  };
 }
 
 const batchSchema = z.strictObject({ ids: z.array(uuidV7Schema).min(1).max(50) });

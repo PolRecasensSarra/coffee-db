@@ -68,6 +68,8 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       reviewedBy: null,
       reviewedAt: null,
       mergedInto: null,
+      rejectReason: null,
+      rejectNote: null,
       ...change,
     },
     origins: [],
@@ -220,7 +222,7 @@ describe('leaving a coffee with unsaved changes', () => {
     client.reject.mockResolvedValue({ ids: [id], status: 'rejected', updatedAt: 101 });
     await userEvent.type(screen.getByLabelText('Edition'), 'Lot 2');
     await userEvent.click(screen.getByRole('button', { name: /Reject/ }));
-    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reject' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Duplicate' }));
     await screen.findByText('Rejected.');
     expect(screen.queryByText('Leave without saving?')).toBeNull();
   });

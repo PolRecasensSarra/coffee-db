@@ -27,7 +27,7 @@ const detail = (changes: Record<string, unknown>): SuggestionDetail => ({
     id: 'c1', name: 'Guji', roasterId: 'r1', description: null, productUrl: null, hasFrontPhoto: false, hasBackPhoto: false, edition: null,
     limitedEdition: false, discontinued: false, composition: 'singleOrigin', importer: null, roastLevel: null, bestFor: [], species: null,
     arabicaPercent: null, isDecaf: false, decafMethod: null, isSpecialty: false, scaScore: null, roasterNotes: ['Peach'], certifications: [],
-    status: 'approved', createdBy: null, createdVia: 'app', createdAt: 1, updatedAt: 7, reviewedBy: null, reviewedAt: null, mergedInto: null,
+    status: 'approved', createdBy: null, createdVia: 'app', createdAt: 1, updatedAt: 7, reviewedBy: null, reviewedAt: null, mergedInto: null, rejectReason: null, rejectNote: null,
   },
   origins: [{ position: 0, countryCode: 'ET', region: null, producer: null, washingStation: null, altitudeMin: null, altitudeMax: null, varieties: [], harvest: null, process: 'washed', processDetail: null, percent: null }],
   packages: [],

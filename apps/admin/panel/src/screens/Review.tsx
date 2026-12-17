@@ -4,7 +4,7 @@
  * approve"), always with the version on screen as If-Match.
  */
 import { AdminApiError, type CoffeeDetail, type MergeRequest, type PhotoSide } from '@coffee-db/data';
-import type { CoffeeSubmission } from '@coffee-db/core-ts';
+import { rejectReason, type CoffeeSubmission } from '@coffee-db/core-ts';
 import { Badge, Button, CoffeeForm, ConfirmDialog, Dialog, Notice, PageHeader, SafeLink, Section, StatusBadge, TextField } from '@coffee-db/ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { date } from '../format.ts';
@@ -17,6 +17,7 @@ import { useLoad, usePanel } from '../panel.ts';
 import { Photo } from '../photo.tsx';
 import { openItem } from '../queue-item.ts';
 import { go, href } from '../router.ts';
+import { RejectDialog } from '../reject-dialog.tsx';
 import { PhotoUpload, photoProblem, photoToSend } from '../upload.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
 import { CompareTable, MergeDialog } from './Compare.tsx';
@@ -176,6 +177,8 @@ export function Review({ id }: { id: string }) {
   const editable = status !== 'merged';
   const open = status === 'pending' || status === 'approved';
 
+  const why = status === 'rejected' ? rejectReason(coffee.rejectReason) : undefined;
+
   const position = (queue.current?.items ?? []).findIndex((item) => item.id === id);
 
   return (
@@ -194,6 +197,12 @@ export function Review({ id }: { id: string }) {
         badges={
           <>
             <StatusBadge status={status} />
+            {why === undefined ? null : (
+              <span className="text-sm font-normal tracking-normal break-words text-stone-600">
+                Rejected: {why.label}
+                {coffee.rejectNote === null ? '' : ` “${coffee.rejectNote}”`}
+              </span>
+            )}
             {detail.roaster?.status === 'pending' ? <Badge tone="blue">new roaster</Badge> : null}
           </>
         }
@@ -392,13 +401,10 @@ export function Review({ id }: { id: string }) {
         </div>
       </div>
 
-      <ConfirmDialog
+      <RejectDialog
         open={dialog === 'reject'}
-        title="Reject this coffee?"
-        confirmLabel="Reject"
-        danger
         onClose={() => setDialog(undefined)}
-        onConfirm={() => run(async () => void (await client.reject(id, at), done('Rejected.')))}
+        onReject={(rejection) => run(async () => void (await client.reject(id, at, rejection), done('Rejected.')))}
       />
       <ConfirmDialog
         open={dialog === 'delete'}

@@ -65,8 +65,17 @@ function fieldsOf(error: z.ZodError): string[] {
 
 /** JSON through a strict Zod schema; the answer names the wrong fields, never their values. */
 export async function readJson<S extends z.ZodType>(c: AdminCtx, schema: S): Promise<z.output<S>> {
-  if (!/^application\/json\b/i.test(c.req.header('Content-Type') ?? '')) throw new AdminError(415, 'send_json');
+  return parseJson(c, await readBytes(c), schema);
+}
+
+/** The same, for a body that may be left out: undefined when there is none. */
+export async function readOptionalJson<S extends z.ZodType>(c: AdminCtx, schema: S): Promise<z.output<S> | undefined> {
   const bytes = await readBytes(c);
+  return bytes.byteLength === 0 ? undefined : parseJson(c, bytes, schema);
+}
+
+function parseJson<S extends z.ZodType>(c: AdminCtx, bytes: Uint8Array, schema: S): z.output<S> {
+  if (!/^application\/json\b/i.test(c.req.header('Content-Type') ?? '')) throw new AdminError(415, 'send_json');
   let value: unknown;
   try {
     value = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes));
