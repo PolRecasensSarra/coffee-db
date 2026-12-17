@@ -37,7 +37,7 @@ function metaText(key: string, value: string | undefined): string {
 }
 
 export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void }) {
-  const { client } = usePanel();
+  const { client, toast } = usePanel();
   const card = useLoad(() => Promise.all([client.stats(), client.health()]));
   const { busy, message, run } = useAction();
   const [confirming, setConfirming] = useState<'publish' | 'lockdown'>();
@@ -58,7 +58,7 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
     run(async () => {
       const { requestedAt } = await client.publish();
       card.set([stats, { ...current, settings: { ...current.settings, publish_requested: { value: requestedAt, updatedAt: requestedAt } } }]);
-      return 'Publication requested.';
+      toast('Publication requested.');
     });
   };
 
@@ -67,7 +67,7 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
     run(async () => {
       await client.setLockdown(enabled);
       card.set([stats, { ...current, settings: { ...current.settings, lockdown: { value: { enabled }, updatedAt: current.now } } }]);
-      return enabled ? 'Lockdown is on.' : 'Lockdown is off.';
+      toast(enabled ? 'Lockdown is on.' : 'Lockdown is off.');
     });
   };
 

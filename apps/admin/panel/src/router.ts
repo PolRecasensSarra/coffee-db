@@ -6,9 +6,19 @@ const subscribe = (listener: () => void) => {
   return () => window.removeEventListener('hashchange', listener);
 };
 
+/**
+ * While set, the screen stays on this route whatever the address says. Not
+ * enough to undo the change on `hashchange`: any render before that event
+ * would already read the new address and drop the screen.
+ */
+let held: string | null = null;
+export function holdRoute(hash: string | null): void {
+  held = hash;
+}
+
 /** `#/coffee/abc` → ['coffee', 'abc']; anything empty is the queue. */
 export function useRoute(): [string, string | undefined] {
-  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  const hash = useSyncExternalStore(subscribe, () => held ?? window.location.hash);
   const [page = '', id] = hash.replace(/^#\/?/, '').split('/');
   return [page === '' ? 'queue' : page, id === undefined || id === '' ? undefined : decodeURIComponent(id)];
 }

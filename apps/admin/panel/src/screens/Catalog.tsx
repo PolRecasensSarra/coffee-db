@@ -78,7 +78,7 @@ function saveSearch(search: { q: string; status: CoffeeStatus }): void {
 }
 
 export function Catalog() {
-  const { client } = usePanel();
+  const { client, toast } = usePanel();
   const [initial] = useState(savedSearch);
   const [text, setText] = useState(initial.q);
   const [status, setStatus] = useState<CoffeeStatus>(initial.status);
@@ -102,7 +102,7 @@ export function Catalog() {
       try {
         const { file, count } = await exportCatalog(client, (done, total) => setProgress(`Exporting ${done} of ${total}…`));
         download(file, `remembrew-catalog-${new Date().toISOString().slice(0, 10)}.json`);
-        return `Exported ${count} coffees.`;
+        toast(`Exported ${count} coffees.`);
       } finally {
         setProgress(undefined);
       }

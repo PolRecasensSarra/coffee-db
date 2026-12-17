@@ -9,7 +9,7 @@ import { go, href } from '../router.ts';
 import { Loading } from '../ui.tsx';
 
 export function Reports() {
-  const { client } = usePanel();
+  const { client, toast } = usePanel();
   const list = usePages<Report>((cursor) => client.reports(cursor === undefined ? {} : { cursor }));
   const { busy, message, run } = useAction();
 
@@ -17,7 +17,7 @@ export function Reports() {
     run(async () => {
       await client.resolveReport(id);
       list.drop((report) => report.id === id);
-      return 'Resolved.';
+      toast('Resolved.');
     });
 
   /** The list has no author, so it is read from the coffee when asked. */

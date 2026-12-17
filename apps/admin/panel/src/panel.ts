@@ -9,6 +9,8 @@ export interface Panel {
    * in again) also open what fixes them; the admin then repeats the action.
    */
   handle(error: unknown): string;
+  /** A short "it was done" message that goes away by itself. */
+  toast(text: string): void;
   /** The queue as last read, so reviewing can move through it without asking again. */
   queue: { current: QueuePage | null };
 }

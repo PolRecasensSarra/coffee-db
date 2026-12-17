@@ -9,6 +9,7 @@ import { describeError } from './messages.ts';
 import { PanelContext, type Panel } from './panel.ts';
 import { Icon } from './icons.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
+import { usePublishState, type PublishState } from './publish-state.ts';
 import { href, useRoute } from './router.ts';
 import { Audit } from './screens/Audit.tsx';
 import { Catalog } from './screens/Catalog.tsx';
@@ -21,6 +22,7 @@ import { RoasterPage, Roasters } from './screens/Roasters.tsx';
 import { System } from './screens/System.tsx';
 import { Users } from './screens/Users.tsx';
 import { Card, CodeForm, NotAdmin, ReauthDialog, SignIn } from './session.tsx';
+import { ToastProvider, useToast } from './toast.tsx';
 
 type State = { is: 'loading' } | { is: 'signedOut' } | { is: 'notAdmin' } | { is: 'code' } | { is: 'ready' } | { is: 'error'; message: string };
 
@@ -88,7 +90,37 @@ function Count({ value }: { value: number | undefined }) {
   );
 }
 
-export function App({ auth, client, projectId }: { auth: AdminAuth; client: AdminClient; projectId: string }) {
+/** The strip above every screen while users have not got the latest changes. */
+function PublishStrip({ state, busy, onPublish }: { state: PublishState; busy: boolean; onPublish: () => void }) {
+  if (state === undefined) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-sm text-amber-900 dark:text-amber-400"
+    >
+      {state === 'requested' ? (
+        <span>Publishing soon: the next run publishes your changes.</span>
+      ) : (
+        <>
+          <span>Unpublished changes: users don't see them yet.</span>
+          <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={onPublish}>
+            Publish now
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function App(props: { auth: AdminAuth; client: AdminClient; projectId: string }) {
+  return (
+    <ToastProvider>
+      <Shell {...props} />
+    </ToastProvider>
+  );
+}
+
+function Shell({ auth, client, projectId }: { auth: AdminAuth; client: AdminClient; projectId: string }) {
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [state, setState] = useState<State>({ is: 'loading' });
   const [reauth, setReauth] = useState(false);
@@ -98,6 +130,9 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
   const queue = useRef<QueuePage | null>(null);
   const [page, id] = useRoute();
   const counts = useCounts(client, page, state.is === 'ready');
+  const [publishState, published] = usePublishState(client, page, state.is === 'ready');
+  const [publishing, setPublishing] = useState(false);
+  const toast = useToast();
 
   const failed = useCallback((error: unknown): State => {
     const code = error instanceof AdminApiError ? error.code : undefined;
@@ -134,6 +169,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
     () => ({
       client,
       queue,
+      toast,
       handle: (error) => {
         if (error instanceof AdminApiError && error.code === 'second_factor_required') setState({ is: 'code' });
         if (error instanceof AdminApiError && error.code === 'recent_login_required') {
@@ -143,8 +179,17 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
         return describeError(error);
       },
     }),
-    [client],
+    [client, toast],
   );
+
+  const publish = () => {
+    setPublishing(true);
+    setNotice(undefined);
+    client
+      .publish()
+      .then(published, (error: unknown) => setNotice(panel.handle(error)))
+      .finally(() => setPublishing(false));
+  };
 
   const signOut = () => {
     // The cookie of the second factor goes first, while there is still a token.
@@ -249,8 +294,9 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
               LOCKDOWN is on: users cannot write.
             </p>
           ) : null}
+          <PublishStrip state={publishState} busy={publishing} onPublish={publish} />
         <main className="flex w-full max-w-7xl min-w-0 flex-1 flex-col gap-5 px-4 py-6 sm:px-8 lg:py-8">
-          {notice === undefined ? null : <Notice kind="success">{notice}</Notice>}
+          {notice === undefined ? null : <Notice kind="error">{notice}</Notice>}
           <Screen page={page} id={id} onLockdown={setLockdown} />
         </main>
         </div>
@@ -262,7 +308,7 @@ export function App({ auth, client, projectId }: { auth: AdminAuth; client: Admi
         onClose={() => setReauth(false)}
         onDone={() => {
           setReauth(false);
-          setNotice('Signed in again.');
+          toast('Signed in again.');
         }}
       />
     </PanelContext.Provider>
