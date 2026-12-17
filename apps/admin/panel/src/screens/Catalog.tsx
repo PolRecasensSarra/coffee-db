@@ -1,5 +1,5 @@
 /** Every coffee in any state, searched by any part of its name. */
-import { AdminApiError, type AdminClient, type CoffeeListItem, type CoffeeSort, type CoffeeStatus, type Page } from '@coffee-db/data';
+import type { AdminClient, CoffeeListItem, CoffeeSort, CoffeeStatus, Page } from '@coffee-db/data';
 import { Button, countries, Empty, Notice, PageHeader, processes, roastLevels, Select, TextField, type Option } from '@coffee-db/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounced } from '../debounce.ts';
@@ -9,6 +9,7 @@ import { BatchBar, BatchNotices, useBatch } from '../batch-bar.tsx';
 import { CSV_MAX_ROWS, day, exportList } from '../csv.ts';
 import { chips, clean, EXTRA, PHOTO_OPTIONS, SORTS, sortOf, store, stored, toQuery, toRequest, type Change } from '../catalog-filters.ts';
 import { LoadMoreWhenSeen, STATUSES } from '../coffee-rows.tsx';
+import { openCoffee } from '../open-coffee.ts';
 import { CoffeeTable } from '../coffee-table.tsx';
 import { RoasterPicker } from '../roaster-picker.tsx';
 import { usePages } from '../pages.ts';
@@ -18,26 +19,11 @@ import { go, setHashQuery, useHashQuery } from '../router.ts';
 import { publishedThumbs } from '../thumb.tsx';
 import { Loading } from '../ui.tsx';
 
-const COFFEE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/** Block 22: straight to a coffee from its id (as in a report or the audit) or the code on its bag. */
 function OpenCoffee() {
   const { client } = usePanel();
   const { busy, message, run } = useAction();
   const [text, setText] = useState('');
-  const open = () =>
-    run(async () => {
-      const typed = text.trim();
-      if (COFFEE_ID.test(typed)) return go('coffee', typed.toLowerCase());
-      const digits = typed.replace(/[\s-]/g, '');
-      if (!/^\d{8,14}$/.test(digits)) return 'Paste a coffee id, or the 8 to 14 digits of a barcode.';
-      try {
-        go('coffee', (await client.coffeeByBarcode(digits)).coffeeId);
-      } catch (error) {
-        if (error instanceof AdminApiError && error.status === 404) return 'No coffee has this barcode.';
-        throw error;
-      }
-    });
+  const open = () => run(() => openCoffee(client, text.trim()));
   return (
     <form
       className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"

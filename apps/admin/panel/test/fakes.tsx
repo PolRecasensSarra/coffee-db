@@ -70,7 +70,9 @@ export function fakeAuth(user: SignedInUser | null = ADMIN_USER) {
   return auth;
 }
 
-export function start({ client = fakeClient(), auth = fakeAuth(), projectId = 'remembrew-dev' } = {}) {
+export function start({ client = fakeClient(), auth = fakeAuth(), projectId = 'remembrew-dev', atHome = false } = {}) {
+  // An empty address opens Home (block A14); the screens' tests start at the queue.
+  if (!atHome && window.location.hash === '') window.location.hash = '#/queue';
   const view = render(<App auth={auth} client={client as unknown as AdminClient} projectId={projectId} />);
   /** Names of the API calls made so far. */
   const calls = () =>

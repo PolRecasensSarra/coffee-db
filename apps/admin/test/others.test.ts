@@ -326,3 +326,27 @@ describe('system', () => {
     expect((await get('action=test_kind&from=1001&to=2000'))).toEqual([]);
   });
 });
+
+describe('coffees added per week', () => {
+  it('counts approved coffees by the week (Monday, UTC) they were added', async () => {
+    const at = async (status: 'approved' | 'pending', ms: number) => {
+      const coffee = await coffeeFixture({ status });
+      await sql('UPDATE coffees SET created_at = ? WHERE id = ?', ms, coffee.id);
+    };
+    const read = async () => ((await (await h.call('GET', '/v1/admin/stats/added')).json()) as { weeks: { start: number; count: number }[] }).weeks;
+    const before = await read();
+    const current = before.at(-1)!.start;
+    const week = 7 * 86_400_000;
+    await at('approved', current);
+    await at('approved', current - 1);
+    await at('approved', current - 11 * week);
+    await at('approved', current - 11 * week - 1);
+    await at('pending', current);
+    const after = await read();
+    expect(after).toHaveLength(12);
+    expect(new Date(current).getUTCDay()).toBe(1);
+    expect(after.map((w) => w.start)).toEqual(Array.from({ length: 12 }, (_, n) => current - (11 - n) * week));
+    const added = after.map((w, n) => w.count - before[n]!.count);
+    expect(added).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]);
+  });
+});

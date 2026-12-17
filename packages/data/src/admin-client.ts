@@ -24,6 +24,7 @@ import type {
   RoasterDetail,
   RoasterListItem,
   Saved,
+  AddedPerWeek,
   Stats,
   SuggestionDetail,
   User,
@@ -200,6 +201,7 @@ export function createAdminClient(options: AdminClientOptions) {
     resolveReport: (id: string) => call<{ id: string; status: 'resolved' }>('POST', `/v1/admin/reports/${seg(id)}/resolve`),
     // System
     stats: () => call<Stats>('GET', '/v1/admin/stats'),
+    addedPerWeek: () => call<AddedPerWeek>('GET', '/v1/admin/stats/added'),
     health: () => call<Health>('GET', '/v1/admin/health'),
     setLockdown: (enabled: boolean) => call<{ lockdown: boolean }>('POST', '/v1/admin/lockdown', { json: { enabled } }),
     publish: () => call<{ requestedAt: number }>('POST', '/v1/admin/publish'),

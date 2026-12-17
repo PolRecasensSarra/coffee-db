@@ -309,6 +309,23 @@ export async function getStats(c: AdminCtx, deps: AdminDeps) {
   });
 }
 
+const WEEK_MS = 7 * 86_400_000;
+/** 1 January 1970 was a Thursday: the first Monday is four days later. */
+const FIRST_MONDAY_MS = 4 * 86_400_000;
+
+/** GET /v1/admin/stats/added: approved coffees by the week (Monday, UTC) they were added, the last 12. */
+export async function getAddedPerWeek(c: AdminCtx, deps: AdminDeps) {
+  const now = deps.nowMs();
+  const first = now - ((now - FIRST_MONDAY_MS) % WEEK_MS) - 11 * WEEK_MS;
+  const weeks = Array.from({ length: 12 }, (_, n) => ({ start: first + n * WEEK_MS, count: 0 }));
+  const rows = await c.get('db').all<{ created_at: number }>({ sql: ADMIN_QUERIES.approvedAddedSince, params: [first] });
+  for (const row of rows) {
+    const week = weeks[Math.floor((row.created_at - first) / WEEK_MS)];
+    if (week !== undefined) week.count += 1;
+  }
+  return c.json({ weeks });
+}
+
 const META_KEYS = [
   'schema_version',
   'last_change_at',

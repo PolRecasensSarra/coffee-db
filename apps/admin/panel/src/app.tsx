@@ -9,12 +9,14 @@ import { forgetEmails } from './google-emails.ts';
 import { describeError } from './messages.ts';
 import { PanelContext, type Panel } from './panel.ts';
 import { Icon } from './icons.tsx';
+import { JumpDialog } from './jump.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
 import { usePublishState, type PublishState } from './publish-state.ts';
 import { href, useRoute } from './router.ts';
 import { Audit } from './screens/Audit.tsx';
 import { Catalog } from './screens/Catalog.tsx';
 import { Duplicates } from './screens/Duplicates.tsx';
+import { Home } from './screens/Home.tsx';
 import { Import } from './screens/Import.tsx';
 import { NewCoffee } from './screens/NewCoffee.tsx';
 import { Queue } from './screens/Queue.tsx';
@@ -28,6 +30,8 @@ import { Card, CodeForm, NotAdmin, ReauthDialog, SignIn } from './session.tsx';
 import { ToastProvider, useToast } from './toast.tsx';
 
 type State = { is: 'loading' } | { is: 'signedOut' } | { is: 'notAdmin' } | { is: 'code' } | { is: 'ready' } | { is: 'error'; message: string };
+
+const MAC = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 const GROUPS = [
   [
@@ -55,6 +59,12 @@ const GROUPS = [
     ],
   ],
 ] as const;
+
+const NAV_LINK =
+  'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-stone-700 no-underline hover:bg-stone-100 hover:text-stone-900 aria-[current=page]:bg-brand-100 aria-[current=page]:text-brand-800 dark:aria-[current=page]:text-brand-400';
+
+/** The menu as Ctrl+K lists it. */
+const JUMP_PAGES = [['home', 'Home', 'home'] as const, ...GROUPS.flatMap(([, pages]) => [...pages])].map(([page, label, icon]) => ({ page, label, icon }));
 
 /** Screens without their own menu entry light up the one they belong to. */
 function current(page: string): string {
@@ -135,6 +145,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   const [user, setUser] = useState<SignedInUser | null>(null);
   const [state, setState] = useState<State>({ is: 'loading' });
   const [reauth, setReauth] = useState(false);
+  const [jumping, setJumping] = useState(false);
   const [notice, setNotice] = useState<string>();
   // Known once the System screen was opened: opening the panel asks for nothing else.
   const [lockdown, setLockdown] = useState(false);
@@ -145,6 +156,19 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   const [publishState, published] = usePublishState(client, page, state.is === 'ready', round);
   const [publishing, setPublishing] = useState(false);
   const toast = useToast();
+
+  const ready = state.is === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    const press = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
+      // Or the browser takes it for its address bar.
+      event.preventDefault();
+      setJumping(true);
+    };
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
+  }, [ready]);
 
   const failed = useCallback((error: unknown): State => {
     const code = error instanceof AdminApiError ? error.code : undefined;
@@ -251,7 +275,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   return (
     <PanelContext.Provider value={panel}>
       <div className="flex min-h-screen flex-col lg:flex-row">
-        <aside className="flex shrink-0 flex-col gap-5 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
+        <aside className="flex shrink-0 flex-col gap-4 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 px-2">
             <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
               R
@@ -262,7 +286,22 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
             </div>
             <EnvironmentPill env={env} />
           </div>
+          <div className="px-0.5">
+            <button
+              type="button"
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-sm text-stone-500 shadow-xs hover:border-stone-300 hover:text-stone-700"
+              onClick={() => setJumping(true)}
+            >
+              <Icon name="search" />
+              <span className="flex-1 text-left">Search</span>
+              <kbd className="hidden lg:inline">{MAC ? '⌘ K' : 'Ctrl K'}</kbd>
+            </button>
+          </div>
           <nav aria-label="Screens" className="flex flex-row flex-wrap gap-1 lg:flex-col lg:flex-nowrap lg:gap-0.5">
+            <a href={href('home')} aria-current={page === 'home' ? 'page' : undefined} className={NAV_LINK}>
+              <Icon name="home" />
+              Home
+            </a>
             {GROUPS.map(([group, pages]) => (
               <div key={group} className="contents lg:flex lg:flex-col lg:gap-0.5">
                 <span className="hidden px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-stone-500 uppercase lg:block">{group}</span>
@@ -271,7 +310,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
                     key={id}
                     href={href(id)}
                     aria-current={current(page) === id ? 'page' : undefined}
-                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-stone-700 no-underline hover:bg-stone-100 hover:text-stone-900 aria-[current=page]:bg-brand-100 aria-[current=page]:text-brand-800 dark:aria-[current=page]:text-brand-400"
+                    className={NAV_LINK}
                   >
                     <Icon name={icon} />
                     {label}
@@ -318,6 +357,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
         </main>
         </div>
       </div>
+      <JumpDialog open={jumping} pages={JUMP_PAGES} counts={counts} onClose={() => setJumping(false)} />
       <ReauthDialog
         open={reauth}
         user={user}
@@ -345,6 +385,8 @@ function EnvironmentPill({ env }: { env: 'prod' | 'dev' | 'local' }) {
 function Screen({ page, id, onLockdown }: { page: string; id: string | undefined; onLockdown: (enabled: boolean) => void }) {
   // A new coffee or roaster is a new screen: nothing of the one before stays.
   switch (page) {
+    case 'home':
+      return <Home />;
     case 'queue':
       return <Queue />;
     case 'coffee':

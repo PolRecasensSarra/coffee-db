@@ -57,11 +57,17 @@ export function findDuplicatePairs(coffees: readonly PublishedCoffee[], roasters
   return pairs;
 }
 
-/** Reads the published files and compares them here: no API call to D1. */
-export async function scanCatalog(client: AdminClient): Promise<ScanResult> {
+/** What users see: the verified coffees of the published files, and their roasters. */
+export async function readPublished(client: AdminClient): Promise<{ coffees: PublishedCoffee[]; roasters: PublishedRoaster[] }> {
   const file = async (path: string) => json(await client.publishedFile(path));
   const version = versionFileSchema.parse(await file('data/version.json'));
   const { roasters } = roastersFileSchema.parse(await file(`data/${version.roasters.file}`));
   const coffees = coffeesFileSchema.parse(await file(`data/${version.full.file}`)).coffees.filter((coffee) => coffee.verified);
+  return { coffees, roasters };
+}
+
+/** Reads the published files and compares them here: no API call to D1. */
+export async function scanCatalog(client: AdminClient): Promise<ScanResult> {
+  const { coffees, roasters } = await readPublished(client);
   return { scanned: coffees.length, pairs: findDuplicatePairs(coffees, roasters) };
 }
