@@ -1,38 +1,42 @@
 /** What can be done with the coffees ticked in Catalog, all at once (block A5). */
 import { Button, ConfirmDialog, Notice } from '@coffee-db/ui';
 import { useEffect, useState } from 'react';
-import { DuplicateNotice, duplicateOf, type Duplicate } from './duplicate.tsx';
 import { useAction } from './action.ts';
+import { DuplicateNotice, duplicateOf, type Duplicate } from './duplicate.tsx';
+import { Icon, type IconName } from './icons.tsx';
 import { usePanel } from './panel.ts';
 import { RoasterPicker, type PickedRoaster } from './roaster-picker.tsx';
 
 export const BATCH_MAX = 50;
 
-type Asking = 'mark' | 'unmark' | 'move' | 'delete';
+export interface Ticked {
+  id: string;
+  discontinued: boolean;
+}
 
-const SMALL = 'px-2.5 py-1 text-xs';
+type Asking = 'discontinue' | 'reactivate' | 'move' | 'delete';
+
+const ACTION = 'h-8 gap-1.5 px-2.5 py-0 text-stone-700 hover:text-stone-900';
+const DELETE = 'h-8 gap-1.5 px-2.5 py-0 text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300';
 
 const coffees = (n: number) => (n === 1 ? '1 coffee' : `${n} coffees`);
 
-export function BatchBar({ ids, onClear, onDone, onFailed }: { ids: string[]; onClear: () => void; onDone: () => void; onFailed: () => void }) {
-  const { client, toast, changed } = usePanel();
+/** The state the bar and its error messages share: they sit in different places of the screen. */
+export function useBatch({ ticked, onDone, onFailed }: { ticked: Ticked[]; onDone: () => void; onFailed: () => void }) {
+  const { toast, changed } = usePanel();
   const [asking, setAsking] = useState<Asking>();
-  const [roaster, setRoaster] = useState<PickedRoaster>();
+  const [running, setRunning] = useState<Asking>();
   const [duplicate, setDuplicate] = useState<Duplicate>();
   const { busy, message, run } = useAction();
-  const count = ids.length;
-  const tooMany = count > BATCH_MAX;
+  const ids = ticked.map((coffee) => coffee.id);
   // What failed was about another selection.
   const selection = ids.join();
   const [failedFor, setFailedFor] = useState(selection);
   useEffect(() => setDuplicate(undefined), [selection]);
 
-  const ask = (what: Asking) => {
-    setRoaster(undefined);
-    setAsking(what);
-  };
-  const act = (action: () => Promise<unknown>, done: string) => {
+  const act = (what: Asking, action: () => Promise<unknown>, done: string) => {
     setAsking(undefined);
+    setRunning(what);
     setDuplicate(undefined);
     setFailedFor(selection);
     run(async () => {
@@ -51,49 +55,112 @@ export function BatchBar({ ids, onClear, onDone, onFailed }: { ids: string[]; on
       onDone();
     });
   };
-  const mark = (discontinued: boolean) =>
-    act(
-      () => client.batchEditCoffees(ids, { discontinued }),
-      `${coffees(count)} marked as ${discontinued ? '' : 'not '}discontinued.`,
-    );
+  return {
+    ticked,
+    ids,
+    asking,
+    setAsking,
+    running: busy ? running : undefined,
+    busy,
+    act,
+    duplicate,
+    error: failedFor === selection ? message : undefined,
+  };
+}
+
+export type Batch = ReturnType<typeof useBatch>;
+
+export function BatchNotices({ batch }: { batch: Batch }) {
+  return (
+    <>
+      {batch.duplicate === undefined ? null : <DuplicateNotice duplicate={batch.duplicate} />}
+      {batch.error === undefined ? null : <Notice kind="error">{batch.error}</Notice>}
+    </>
+  );
+}
+
+const Separator = () => <span aria-hidden="true" className="mx-1 h-5 w-px bg-stone-200" />;
+
+export function BatchBar({ batch, onClear }: { batch: Batch; onClear: () => void }) {
+  const { client } = usePanel();
+  const [roaster, setRoaster] = useState<PickedRoaster>();
+  const { ticked, ids, asking, setAsking, running, busy, act } = batch;
+  const count = ids.length;
+  const tooMany = count > BATCH_MAX;
+
+  useEffect(() => {
+    if (count === 0 || asking !== undefined) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]') !== null) return;
+      const field = event.target;
+      // A ticked box keeps the focus, and Escape is expected to work from it.
+      if (field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) return;
+      if (field instanceof HTMLInputElement && field.type !== 'checkbox') return;
+      onClear();
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [count, asking, onClear]);
+
+  const button = (what: Asking, label: string, icon: IconName, className = ACTION) => (
+    <Button
+      variant="ghost"
+      className={className}
+      aria-label={label}
+      title={tooMany ? `At most ${BATCH_MAX} at a time` : label}
+      disabled={busy || tooMany}
+      onClick={() => {
+        setRoaster(undefined);
+        setAsking(what);
+      }}
+    >
+      {running === what ? (
+        <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-stone-300 border-t-brand-700" />
+      ) : (
+        <Icon name={icon} />
+      )}
+      <span className="hidden sm:inline">{label}</span>
+    </Button>
+  );
+  const mark = (what: 'discontinue' | 'reactivate') => {
+    const discontinued = what === 'discontinue';
+    act(what, () => client.batchEditCoffees(ids, { discontinued }), `${coffees(count)} ${discontinued ? 'discontinued' : 'reactivated'}.`);
+  };
   const close = () => setAsking(undefined);
 
   return (
     <>
-      {duplicate === undefined ? null : <DuplicateNotice duplicate={duplicate} />}
-      {message === undefined || failedFor !== selection ? null : <Notice kind="error">{message}</Notice>}
       {count === 0 ? null : (
-        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-sm text-white shadow-lg dark:bg-stone-100 dark:text-stone-900">
-          <span className="mr-2 font-semibold" aria-live="polite">
-            {count} selected
-          </span>
-          <Button className={SMALL} disabled={busy || tooMany} onClick={() => ask('mark')}>
-            Mark discontinued
-          </Button>
-          <Button className={SMALL} disabled={busy || tooMany} onClick={() => ask('unmark')}>
-            Not discontinued
-          </Button>
-          <Button className={SMALL} disabled={busy || tooMany} onClick={() => ask('move')}>
-            Change roaster
-          </Button>
-          <Button variant="dangerOutline" className={SMALL} disabled={busy || tooMany} onClick={() => ask('delete')}>
-            Delete
-          </Button>
-          {tooMany ? <span>At most {BATCH_MAX} at a time.</span> : null}
-          <button type="button" className="ml-auto cursor-pointer text-xs font-medium hover:underline" onClick={onClear}>
-            ✕ Clear selection
-          </button>
+        <div
+          role="toolbar"
+          aria-label="Selected coffees"
+          className="sticky bottom-4 z-20 mx-auto flex w-fit max-w-full items-center gap-1 rounded-xl border border-stone-300 bg-white p-1.5 text-sm shadow-lg"
+        >
+          <div className="flex items-center gap-1 pl-2.5 font-medium whitespace-nowrap text-stone-900 tabular-nums">
+            <span aria-live="polite" className={tooMany ? 'text-red-700 dark:text-red-400' : undefined}>
+              {count} selected {tooMany ? <span className="font-normal">· max {BATCH_MAX}</span> : null}
+            </span>
+            <Button variant="ghost" className="size-7 p-0 text-stone-500 hover:text-stone-900" aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear}>
+              <Icon name="x" />
+            </Button>
+          </div>
+          <Separator />
+          {ticked.some((coffee) => !coffee.discontinued) ? button('discontinue', 'Discontinue', 'archive') : null}
+          {ticked.some((coffee) => coffee.discontinued) ? button('reactivate', 'Reactivate', 'restore') : null}
+          {button('move', 'Change roaster', 'store')}
+          <Separator />
+          {button('delete', 'Delete', 'trash', DELETE)}
         </div>
       )}
-      <ConfirmDialog open={asking === 'mark'} title={`Mark ${coffees(count)} as discontinued?`} confirmLabel="Mark" onConfirm={() => mark(true)} onClose={close} />
-      <ConfirmDialog open={asking === 'unmark'} title={`Mark ${coffees(count)} as not discontinued?`} confirmLabel="Mark" onConfirm={() => mark(false)} onClose={close} />
+      <ConfirmDialog open={asking === 'discontinue'} title={`Discontinue ${coffees(count)}?`} confirmLabel="Discontinue" onConfirm={() => mark('discontinue')} onClose={close} />
+      <ConfirmDialog open={asking === 'reactivate'} title={`Reactivate ${coffees(count)}?`} confirmLabel="Reactivate" onConfirm={() => mark('reactivate')} onClose={close} />
       <ConfirmDialog
         open={asking === 'move'}
         title={`Move ${coffees(count)} to another roaster?`}
         confirmLabel="Move"
         disabled={roaster === undefined}
         onConfirm={() => {
-          if (roaster !== undefined) act(() => client.batchEditCoffees(ids, { roaster: roaster.id }), `${coffees(count)} moved to ${roaster.name}.`);
+          if (roaster !== undefined) act('move', () => client.batchEditCoffees(ids, { roaster: roaster.id }), `${coffees(count)} moved to ${roaster.name}.`);
         }}
         onClose={close}
       >
@@ -107,7 +174,7 @@ export function BatchBar({ ids, onClear, onDone, onFailed }: { ids: string[]; on
         title={`Delete ${coffees(count)}?`}
         danger
         confirmLabel="Delete"
-        onConfirm={() => act(() => client.deleteCoffees(ids), `${coffees(count)} deleted.`)}
+        onConfirm={() => act('delete', () => client.deleteCoffees(ids), `${coffees(count)} deleted.`)}
         onClose={close}
       >
         <p className="text-sm text-stone-700">They leave the catalog. You can restore each one from its page.</p>

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
 import { download, exportCatalog } from '../export.ts';
-import { BatchBar } from '../batch-bar.tsx';
+import { BatchBar, BatchNotices, useBatch } from '../batch-bar.tsx';
 import { CSV_MAX_ROWS, day, exportList } from '../csv.ts';
 import { chips, clean, EXTRA, PHOTO_OPTIONS, SORTS, sortOf, store, stored, toQuery, toRequest, type Change } from '../catalog-filters.ts';
 import { LoadMoreWhenSeen, STATUSES } from '../coffee-rows.tsx';
@@ -155,8 +155,16 @@ export function Catalog() {
   if (ticked.key !== key) setTicked({ key, ids: new Set() });
   const selected = ticked.key === key ? ticked.ids : new Set<string>();
   // Only what is on screen: a coffee that left the list is not acted on.
-  const selectedIds = (list.items ?? []).filter((coffee) => selected.has(coffee.id)).map((coffee) => coffee.id);
+  const chosen = (list.items ?? []).filter((coffee) => selected.has(coffee.id));
   const clear = () => setTicked({ key, ids: new Set() });
+  const batch = useBatch({
+    ticked: chosen,
+    onDone: () => {
+      clear();
+      list.refresh();
+    },
+    onFailed: list.refresh,
+  });
 
   const shown = useRef<{ key: string; page: Page<CoffeeListItem> } | null>(null);
   shown.current = list.page?.items === undefined ? null : { key, page: list.page };
@@ -279,15 +287,7 @@ export function Catalog() {
         </p>
       )}
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
-      <BatchBar
-        ids={selectedIds}
-        onClear={clear}
-        onDone={() => {
-          clear();
-          list.refresh();
-        }}
-        onFailed={list.refresh}
-      />
+      <BatchNotices batch={batch} />
       {list.items === undefined ? (
         list.error === undefined ? (
           <Loading />
@@ -295,15 +295,17 @@ export function Catalog() {
       ) : list.items.length === 0 ? (
         <Empty>No coffees found.</Empty>
       ) : (
-        <CoffeeTable
-          client={client}
-          thumbs={thumbs}
-          items={list.items}
-          sort={sortOf(filters)}
-          onSort={(sort) => update({ sort })}
-          selected={selected}
-          onSelect={(ids) => setTicked({ key, ids })}
-        />
+        <div className={chosen.length === 0 ? undefined : 'pb-16'}>
+          <CoffeeTable
+            client={client}
+            thumbs={thumbs}
+            items={list.items}
+            sort={sortOf(filters)}
+            onSort={(sort) => update({ sort })}
+            selected={selected}
+            onSelect={(ids) => setTicked({ key, ids })}
+          />
+        </div>
       )}
       <LoadMoreWhenSeen
         more={list.more}
@@ -315,6 +317,7 @@ export function Catalog() {
           </Button>
         )}
       />
+      <BatchBar batch={batch} onClear={clear} />
     </>
   );
 }

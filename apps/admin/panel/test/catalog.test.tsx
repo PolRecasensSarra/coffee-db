@@ -149,10 +149,10 @@ describe('catalog batch actions and CSV (block A5)', () => {
       await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull());
       expect(client.searchCoffees).toHaveBeenCalled();
     };
-    await run('Mark discontinued', 'Mark');
+    await run('Discontinue', 'Discontinue');
     expect(client.batchEditCoffees).toHaveBeenLastCalledWith(ids, { discontinued: true });
-    screen.getByText('2 coffees marked as discontinued.');
-    await run('Not discontinued', 'Mark');
+    screen.getByText('2 coffees discontinued.');
+    await run('Reactivate', 'Reactivate');
     expect(client.batchEditCoffees).toHaveBeenLastCalledWith(ids, { discontinued: false });
     await run('Delete', 'Delete');
     expect(client.deleteCoffees).toHaveBeenCalledWith(ids);
@@ -196,5 +196,44 @@ describe('catalog batch actions and CSV (block A5)', () => {
     expect(asked(client)).toMatchObject({ status: 'approved', limit: 50 });
     expect(saved).toHaveBeenCalledOnce();
     saved.mockRestore();
+  });
+});
+
+describe('catalog selection bar', () => {
+  const at = (n: number, discontinued: boolean): CoffeeListItem => ({ ...coffee, id: `${A.slice(0, -3)}${String(100 + n)}`, name: `Lot ${n}`, discontinued });
+
+  async function tickAll(items: CoffeeListItem[]) {
+    const client = open();
+    client.searchCoffees.mockResolvedValue({ items, cursor: null, more: false, total: items.length });
+    client.health.mockResolvedValue({ meta: {}, settings: {} } as never);
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select all loaded' }));
+    return within(screen.getByRole('toolbar', { name: 'Selected coffees' }));
+  }
+
+  it.each([
+    ['not discontinued', [at(1, false)], ['Discontinue']],
+    ['discontinued', [at(1, true)], ['Reactivate']],
+    ['mixed', [at(1, false), at(2, true)], ['Discontinue', 'Reactivate']],
+  ])('offers what fits the selection: %s', async (_name, items, shown) => {
+    const bar = await tickAll(items);
+    expect(['Discontinue', 'Reactivate'].filter((name) => bar.queryByRole('button', { name }) !== null)).toEqual(shown);
+  });
+
+  it('disables the actions over 50 and says the maximum', async () => {
+    const bar = await tickAll(Array.from({ length: 51 }, (_, n) => at(n, false)));
+    bar.getByText('· max 50');
+    for (const name of ['Discontinue', 'Change roaster', 'Delete']) expect((bar.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    expect((bar.getByRole('button', { name: 'Clear selection' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('clears with Escape, but not while a dialog is open', async () => {
+    const bar = await tickAll([at(1, false)]);
+    await userEvent.click(bar.getByRole('button', { name: 'Delete' }));
+    await userEvent.keyboard('{Escape}');
+    screen.getByRole('toolbar');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    screen.getByRole('checkbox', { name: 'Select Lot 1' }).focus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('toolbar')).toBeNull();
   });
 });
