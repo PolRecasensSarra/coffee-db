@@ -1,19 +1,21 @@
-/** Pending coffees, oldest first. Counters come from the API, never from counting rows. */
+/** Pending coffees and proposed changes, oldest first. Counters come from the API, never from counting rows. */
+import { SUGGESTION_KEYS } from '@coffee-db/core-ts';
 import type { QueueItem, QueuePage } from '@coffee-db/data';
 import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee-db/ui';
 import { useState } from 'react';
 import { date } from '../format.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
-import { href } from '../router.ts';
+import { itemHref } from '../queue-item.ts';
 import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
+import { changesText } from './Suggestion.tsx';
 
 const MAX_BATCH = 50;
 
-const flagged = (item: QueueItem) => item.possibleDuplicates.some((duplicate) => duplicate.dismissed !== true);
+const flagged = (item: QueueItem) => item.kind !== 'suggestion' && item.possibleDuplicates.some((duplicate) => duplicate.dismissed !== true);
 
 export function Queue() {
-  const { client, handle, queue, toast } = usePanel();
+  const { client, handle, queue, toast, changed } = usePanel();
   const keep = (page: QueuePage) => {
     queue.current = page;
     return page;
@@ -41,20 +43,44 @@ export function Queue() {
       .finally(() => setBusy(false));
   };
 
+  /** New coffees in one request; then each change, with all its fields. */
+  const approveAll = async (ids: ReadonlySet<string>) => {
+    const items = data?.items ?? [];
+    const changes = items.filter((item) => item.kind === 'suggestion').filter((item) => ids.has(item.id));
+    const coffees = [...ids].filter((id) => !changes.some((change) => change.id === id));
+    /** Coffees this very action already changed: their new version. */
+    const versions = new Map<string, number>();
+    if (coffees.length > 0) {
+      const done = await client.approveBatch(coffees);
+      for (const id of done.ids) versions.set(id, done.updatedAt);
+    }
+    for (const change of changes) {
+      const saved = await client.applySuggestion(change.id, [...SUGGESTION_KEYS], versions.get(change.coffeeId) ?? change.updatedAt);
+      versions.set(change.coffeeId, saved.updatedAt);
+    }
+  };
+
   const approve = () => {
     setConfirming(false);
     setBusy(true);
     setMessage(undefined);
-    client
-      .approveBatch([...selected])
+    const count = selected.size;
+    approveAll(selected)
       .then(
-        (done) => {
-          toast(`Approved ${done.ids.length}.`);
+        () => {
+          toast(`Approved ${count}.`);
           refresh();
         },
-        (cause: unknown) => setMessage(handle(cause)),
+        (cause: unknown) => {
+          setMessage(handle(cause));
+          // Some may have gone through: show what is left.
+          refresh();
+        },
       )
-      .finally(() => setBusy(false));
+      .finally(() => {
+        setBusy(false);
+        changed();
+      });
   };
 
   const toggle = (id: string) => {
@@ -72,6 +98,7 @@ export function Queue() {
           data === undefined ? null : (
             <>
               <Badge tone="amber">{data.counts.pending ?? 0} pending</Badge>
+              {(data.counts.suggestionsOpen ?? 0) > 0 ? <Badge tone="blue">{changesText(data.counts.suggestionsOpen)}</Badge> : null}
               <Badge tone="blue">{data.counts.roastersPending} new roasters</Badge>
               <Badge tone={data.counts.reportsOpen > 0 ? 'red' : 'neutral'}>{data.counts.reportsOpen} open reports</Badge>
             </>
@@ -120,9 +147,12 @@ export function Queue() {
                     <input type="checkbox" aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
                   </td>
                   <td className="break-words">
-                    <a className={ROW_LINK} href={href('coffee', item.id)}>
-                      {item.name}
-                    </a>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <a className={ROW_LINK} href={itemHref(item)}>
+                        {item.name}
+                      </a>
+                      {item.kind === 'suggestion' ? <Badge tone="blue">{changesText(item.fields)}</Badge> : null}
+                    </span>
                   </td>
                   <td className="break-words">
                     <span className="flex flex-wrap items-center gap-2">
@@ -152,7 +182,7 @@ export function Queue() {
       ) : null}
       <ConfirmDialog
         open={confirming}
-        title={`Approve ${selected.size} coffees?`}
+        title={`Approve ${selected.size} ${data?.items.some((item) => item.kind === 'suggestion' && selected.has(item.id)) === true ? 'items' : 'coffees'}?`}
         confirmLabel="Approve"
         onConfirm={approve}
         onClose={() => setConfirming(false)}

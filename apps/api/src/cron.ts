@@ -118,6 +118,7 @@ async function cleanup(db: Db, library: Db, now: number): Promise<boolean> {
       [
         { sql: JOBS_WRITES.uncountRejected, params: [ids, now] },
         { sql: JOBS_WRITES.uncountReports, params: [ids, now] },
+        { sql: JOBS_WRITES.uncountSuggestions, params: [ids, now] },
         { sql: JOBS_WRITES.uncountRoasterCoffees, params: [ids] },
         { sql: JOBS_WRITES.deleteCoffees, params: [ids] },
         { sql: JOBS_WRITES.uncountOrphanRoasters, params: [roasters, now] },

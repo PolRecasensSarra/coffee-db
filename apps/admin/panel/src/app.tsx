@@ -19,6 +19,7 @@ import { NewCoffee } from './screens/NewCoffee.tsx';
 import { Queue } from './screens/Queue.tsx';
 import { Reports } from './screens/Reports.tsx';
 import { Review } from './screens/Review.tsx';
+import { Suggestion } from './screens/Suggestion.tsx';
 import { RoasterPage, Roasters } from './screens/Roasters.tsx';
 import { System } from './screens/System.tsx';
 import { Users } from './screens/Users.tsx';
@@ -55,7 +56,7 @@ const GROUPS = [
 
 /** Screens without their own menu entry light up the one they belong to. */
 function current(page: string): string {
-  if (page === 'coffee') return 'queue';
+  if (page === 'coffee' || page === 'suggestion') return 'queue';
   if (page === 'new') return 'catalog';
   return page;
 }
@@ -73,7 +74,7 @@ function useCounts(client: AdminClient, page: string, signedIn: boolean, round: 
     let live = true;
     client
       .stats()
-      .then((stats) => live && setCounts({ queue: stats.coffees.pending, reports: stats.reportsOpen }))
+      .then((stats) => live && setCounts({ queue: (stats.coffees.pending ?? 0) + (stats.suggestionsOpen ?? 0), reports: stats.reportsOpen }))
       .catch(() => undefined);
     return () => {
       live = false;
@@ -344,6 +345,8 @@ function Screen({ page, id, onLockdown }: { page: string; id: string | undefined
       return <Queue />;
     case 'coffee':
       return id === undefined ? <Queue /> : <Review key={id} id={id} />;
+    case 'suggestion':
+      return id === undefined ? <Queue /> : <Suggestion key={id} id={id} />;
     case 'catalog':
       return <Catalog />;
     case 'import':

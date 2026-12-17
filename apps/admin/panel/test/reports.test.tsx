@@ -28,7 +28,7 @@ function open() {
   client.reports.mockImplementation((query?: { status?: Report['status'] }) =>
     Promise.resolve({ items: [report(query?.status ?? 'open')], cursor: null, more: false }),
   );
-  client.stats.mockResolvedValue({ coffees: { pending: 0 }, roastersPending: 0, reportsOpen: 3, submissionsToday: 0 });
+  client.stats.mockResolvedValue({ coffees: { pending: 0 }, roastersPending: 0, reportsOpen: 3, submissionsToday: 0, suggestionsOpen: 0 });
   start({ client });
   return client;
 }

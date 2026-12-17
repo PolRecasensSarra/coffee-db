@@ -15,6 +15,7 @@ import { useLeaveGuard } from '../leave-guard.tsx';
 import { defaultsOf } from '../merge.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Photo } from '../photo.tsx';
+import { openItem } from '../queue-item.ts';
 import { go, href } from '../router.ts';
 import { PhotoUpload, photoProblem } from '../upload.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
@@ -70,7 +71,7 @@ export function Review({ id }: { id: string }) {
     const next = neighbour(1) ?? neighbour(-1);
     queue.current = { ...page, items: page.items.filter((item) => item.id !== id) };
     if (next === undefined) go('queue');
-    else go('coffee', next.id);
+    else openItem(next);
   };
 
   const run = (action: () => Promise<void>) => {
@@ -187,12 +188,12 @@ export function Review({ id }: { id: string }) {
         description={detail.roaster === null ? undefined : `Roaster: ${detail.roaster.name}`}
         actions={
           <>
-            <Button data-key="k" disabled={neighbour(-1) === undefined} onClick={() => go('coffee', neighbour(-1)?.id)}>
+            <Button data-key="k" disabled={neighbour(-1) === undefined} onClick={() => openItem(neighbour(-1))}>
               <Icon name="left" />
               Previous
               <Key>K</Key>
             </Button>
-            <Button data-key="j" disabled={neighbour(1) === undefined} onClick={() => go('coffee', neighbour(1)?.id)}>
+            <Button data-key="j" disabled={neighbour(1) === undefined} onClick={() => openItem(neighbour(1))}>
               Next
               <Key>J</Key>
               <Icon name="right" />

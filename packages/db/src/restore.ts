@@ -19,6 +19,7 @@ export const RESTORE_TABLES: Record<RestoreDb, readonly string[]> = {
     'barcodes',
     'pending_photos',
     'reports',
+    'suggestions',
     'events',
     'audit_log',
     'stats',

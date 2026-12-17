@@ -243,17 +243,19 @@ export async function resolveReport(c: AdminCtx, deps: AdminDeps) {
 /** GET /v1/admin/stats: the counters, read by key (Principle 1, rule 8). */
 export async function getStats(c: AdminCtx, deps: AdminDeps) {
   const today = STAT_KEYS.submissionsOn(utcDayKey(deps.nowMs()));
-  const [coffees, roasters, reports, submissions] = (await c.get('db').batch([
+  const [coffees, roasters, reports, submissions, suggestions] = (await c.get('db').batch([
     { sql: ADMIN_QUERIES.statsRange, params: ['coffees.', 'coffees/'] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.roastersPending] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.reportsOpen] },
     { sql: CATALOG_QUERIES.stat, params: [today] },
-  ])) as unknown as [{ key: string; value: number }[], { value: number }[], { value: number }[], { value: number }[]];
+    { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.suggestionsOpen] },
+  ])) as unknown as [{ key: string; value: number }[], { value: number }[], { value: number }[], { value: number }[], { value: number }[]];
   return c.json({
     coffees: Object.fromEntries(coffees.map((row) => [row.key.slice('coffees.'.length), row.value])),
     roastersPending: roasters[0]?.value ?? 0,
     reportsOpen: reports[0]?.value ?? 0,
     submissionsToday: submissions[0]?.value ?? 0,
+    suggestionsOpen: suggestions[0]?.value ?? 0,
   });
 }
 

@@ -10,6 +10,7 @@
 import {
   LIMITS,
   PHOTO_MAX_SIDE,
+  coffeeColumns,
   coffeeNameKey,
   coffeeSubmissionSchema,
   componentsKey,
@@ -21,6 +22,7 @@ import {
   normalizeText,
   readWebpInfo,
   roasterNameKey,
+  suggestionUnits,
   uuidV7Schema,
   type CoffeeSubmission,
 } from '@coffee-db/core-ts';
@@ -34,7 +36,7 @@ const STATUSES = ['pending', 'approved', 'rejected', 'merged', 'deleted'] as con
 type Status = (typeof STATUSES)[number];
 type Side = 'front' | 'back';
 
-interface CoffeeRow extends Record<string, unknown> {
+export interface CoffeeRow extends Record<string, unknown> {
   id: string;
   name: string;
   status: Status;
@@ -55,13 +57,13 @@ interface BriefRow {
   discontinued: number;
   roaster_status: string;
 }
-interface RoasterRow {
+export interface RoasterRow {
   id: string;
   name: string;
   status: string;
   merged_into: string | null;
 }
-interface TakenRow {
+export interface TakenRow {
   barcode: string;
   coffee_id: string;
   name: string;
@@ -72,7 +74,7 @@ interface TakenRow {
 
 const queueSchema = z.strictObject({ cursor: z.string().max(80).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
-/** GET /v1/admin/queue: pending coffees, oldest first, with the counters of the panel. */
+/** GET /v1/admin/queue: pending coffees and proposed changes, oldest first, with the counters of the panel. */
 export async function getQueue(c: AdminCtx, deps: AdminDeps) {
   const query = readQuery(c, queueSchema);
   let after: [number, string] = [-1, ''];
@@ -82,21 +84,40 @@ export async function getQueue(c: AdminCtx, deps: AdminDeps) {
     after = [Number(match[1]), match[2] as string];
   }
   const limit = query.limit ?? 20;
-  const [items, coffees, roasters, reports] = (await c.get('db').batch([
+  const [coffeesPage, changesPage, coffees, roasters, reports, suggestions] = (await c.get('db').batch([
     { sql: ADMIN_QUERIES.pendingPage, params: [after[0], after[1], limit] },
+    { sql: ADMIN_QUERIES.suggestionsPage, params: [after[0], after[1], limit] },
     { sql: ADMIN_QUERIES.statsRange, params: ['coffees.', 'coffees/'] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.roastersPending] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.reportsOpen] },
-  ])) as unknown as [Record<string, unknown>[], { key: string; value: number }[], { value: number }[], { value: number }[]];
+    { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.suggestionsOpen] },
+  ])) as unknown as [
+    Record<string, unknown>[],
+    Record<string, unknown>[],
+    { key: string; value: number }[],
+    { value: number }[],
+    { value: number }[],
+    { value: number }[],
+  ];
+  const all = [
+    ...coffeesPage.map((r) => ({ kind: 'coffee' as const, ...view(r) })),
+    ...changesPage.map((r) => {
+      const { changes, ...item } = view(r);
+      return { kind: 'suggestion' as const, ...item, fields: suggestionUnits(changes as object).length };
+    }),
+  ] as ({ kind: 'coffee' | 'suggestion'; createdAt?: number; id?: string } & Record<string, unknown>)[];
+  all.sort((a, b) => Number(a.createdAt) - Number(b.createdAt) || String(a.id).localeCompare(String(b.id)));
+  const items = all.slice(0, limit);
   const last = items.at(-1);
   return c.json({
-    items: items.map((r) => view(r)),
-    cursor: last === undefined ? null : `${String(last.created_at)}_${String(last.id)}`,
-    more: items.length === limit,
+    items,
+    cursor: last === undefined ? null : `${String(last.createdAt)}_${String(last.id)}`,
+    more: all.length > limit || coffeesPage.length === limit || changesPage.length === limit,
     counts: {
       ...Object.fromEntries(coffees.map((row) => [row.key.slice('coffees.'.length), row.value])),
       roastersPending: roasters[0]?.value ?? 0,
       reportsOpen: reports[0]?.value ?? 0,
+      suggestionsOpen: suggestions[0]?.value ?? 0,
     },
     now: deps.nowMs(),
   });
@@ -312,33 +333,6 @@ function catalogBarcodes(coffee: Pick<CoffeeSubmission, 'packages'>): string[] {
   return [...new Set(coffee.packages.flatMap((p) => (p.barcode !== undefined && isCatalogBarcode(p.barcode) ? [p.barcode] : [])))];
 }
 
-/** name … dedupe_key, in the order of insertApprovedCoffee and updateCoffee. */
-function fieldParams(coffee: CoffeeSubmission, roasterId: string, nameKey: string) {
-  return [
-    coffee.name,
-    roasterId,
-    coffee.description ?? null,
-    coffee.productUrl ?? null,
-    coffee.edition ?? null,
-    bool(coffee.limitedEdition),
-    bool(coffee.discontinued),
-    coffee.composition,
-    coffee.importer ?? null,
-    coffee.roastLevel ?? null,
-    JSON.stringify(coffee.bestFor),
-    coffee.species ?? null,
-    coffee.arabicaPercent ?? null,
-    bool(coffee.isDecaf),
-    coffee.decafMethod ?? null,
-    bool(coffee.isSpecialty),
-    coffee.scaScore ?? null,
-    JSON.stringify(coffee.roasterNotes),
-    JSON.stringify(coffee.certifications),
-    nameKey,
-    dedupeKey(roasterId, nameKey),
-  ];
-}
-
 interface Resolved {
   roaster: { id: string; name: string; isNew: boolean };
   nameKey: string;
@@ -346,7 +340,7 @@ interface Resolved {
 }
 
 /** The roaster lookup and the barcodes check every create/edit needs, as reads for one batch. */
-function lookups(coffee: CoffeeSubmission): Query[] {
+export function lookups(coffee: CoffeeSubmission): Query[] {
   const typed = 'name' in coffee.roaster ? roasterNameKey(coffee.roaster.name) : null;
   if (typed === '') throw badRequest(['roaster.name']);
   const slots = Array.from({ length: 10 }, (_, i) => catalogBarcodes(coffee)[i] ?? null);
@@ -358,7 +352,7 @@ function lookups(coffee: CoffeeSubmission): Query[] {
   ];
 }
 
-function resolve(coffee: CoffeeSubmission, roasters: RoasterRow[], taken: TakenRow[], own: readonly string[], newId: () => string): Resolved {
+export function resolve(coffee: CoffeeSubmission, roasters: RoasterRow[], taken: TakenRow[], own: readonly string[], newId: () => string): Resolved {
   const found = roasters[0];
   let roaster: Resolved['roaster'];
   if ('id' in coffee.roaster) {
@@ -423,7 +417,7 @@ async function addApproved(c: AdminCtx, deps: AdminDeps, via: 'admin' | 'import'
   await write(c, [
     ...newRoasterWrites(resolved, now),
     { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [resolved.roaster.id, 1, now] },
-    { sql: ADMIN_WRITES.insertApprovedCoffee, params: [coffee.id, ...fieldParams(coffee, resolved.roaster.id, resolved.nameKey), c.get('token').uid, now, via] },
+    { sql: ADMIN_WRITES.insertApprovedCoffee, params: [coffee.id, ...coffeeColumns(coffee, resolved.roaster.id, resolved.nameKey), c.get('token').uid, now, via] },
     ...partsOf(coffee.id, coffee, resolved.barcodes),
     ...tail(c, now, {
       audits: [{ action, coffee: coffee.id, roaster: resolved.roaster.id, after: coffee }],
@@ -435,15 +429,15 @@ async function addApproved(c: AdminCtx, deps: AdminDeps, via: 'admin' | 'import'
   return c.json({ id: coffee.id, status: 'approved', updatedAt: now }, 201);
 }
 
-const EDITABLE: readonly Status[] = ['pending', 'approved', 'rejected', 'deleted'];
+export const EDITABLE: readonly Status[] = ['pending', 'approved', 'rejected', 'deleted'];
 /** States that keep their codes in `barcodes` (rejecting frees them; merging moves them). */
 const KEEPS_BARCODES: readonly Status[] = ['pending', 'approved', 'deleted'];
 
 /** The writes that replace a coffee's fields and parts (edit, and the target of a merge). */
-function replaceWrites(id: string, coffee: CoffeeSubmission, resolved: Resolved, current: { roaster_id: string; status: Status }, expected: number, now: number, freeBarcodesOf: string[]): Query[] {
+export function replaceWrites(id: string, coffee: CoffeeSubmission, resolved: Resolved, current: { roaster_id: string; status: Status }, expected: number, now: number, freeBarcodesOf: string[]): Query[] {
   const writes: Query[] = [
     ...newRoasterWrites(resolved, now),
-    ...guarded({ sql: ADMIN_WRITES.updateCoffee, params: [id, ...fieldParams(coffee, resolved.roaster.id, resolved.nameKey), now, expected] }),
+    ...guarded({ sql: ADMIN_WRITES.updateCoffee, params: [id, ...coffeeColumns(coffee, resolved.roaster.id, resolved.nameKey), now, expected] }),
     { sql: ADMIN_WRITES.deleteOrigins, params: [id] },
     { sql: ADMIN_WRITES.deletePackages, params: [id] },
     { sql: ADMIN_WRITES.deleteBarcodesOf, params: [JSON.stringify(freeBarcodesOf)] },

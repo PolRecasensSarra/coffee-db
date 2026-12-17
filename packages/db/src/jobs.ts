@@ -40,12 +40,16 @@ export const JOBS_WRITES = {
   uncountReports:
     "UPDATE stats SET value = max(value - (SELECT count(*) FROM reports WHERE coffee_id IN (SELECT value FROM json_each(?1)) AND status = 'open'), 0), updated_at = ?2 " +
     "WHERE key = 'reports.open'",
+  /** And the open changes proposed to them. */
+  uncountSuggestions:
+    "UPDATE stats SET value = max(value - (SELECT count(*) FROM suggestions WHERE coffee_id IN (SELECT value FROM json_each(?1)) AND status = 'open'), 0), updated_at = ?2 " +
+    "WHERE key = 'suggestions.open'",
   /** Param: JSON array of coffee ids. `updated_at` stays: nothing published changes. */
   uncountRoasterCoffees:
     'UPDATE roasters SET coffee_count = max(coffee_count - (SELECT count(*) FROM coffees c WHERE c.roaster_id = roasters.id ' +
     "AND c.id IN (SELECT value FROM json_each(?1)) AND c.status = 'rejected'), 0) " +
     'WHERE id IN (SELECT roaster_id FROM coffees WHERE id IN (SELECT value FROM json_each(?1)))',
-  /** Origins, packages, barcodes, photos, reports and events go with them (cascade). Param: ids. */
+  /** Origins, packages, barcodes, photos, reports, suggestions and events go with them (cascade). Param: ids. */
   deleteCoffees: "DELETE FROM coffees WHERE id IN (SELECT value FROM json_each(?1)) AND status = 'rejected'",
   /** Param ?1: JSON array of roaster ids; ?2: now. Before deleteOrphanPendingRoasters. */
   uncountOrphanRoasters:

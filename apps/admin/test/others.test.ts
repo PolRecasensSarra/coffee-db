@@ -195,7 +195,7 @@ describe('system', () => {
     const body = (await (await h.call('GET', '/v1/admin/stats')).json()) as Record<string, unknown>;
     expect(body).toHaveProperty('coffees');
     expect(body).toHaveProperty('submissionsToday');
-    expect(h.lastLog().queries).toBe(4);
+    expect(h.lastLog().queries).toBe(5);
   });
 
   it('lockdown on and off, seen by health, with audit rows', async () => {

@@ -27,7 +27,7 @@ export const ROUTES = [
   { method: 'DELETE', path: '/v1/admin/session', level: 'adminToken', maxQueries: 0, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/whoami', level: 'admin', maxQueries: 0, maxBody: 0 },
   // Coffees
-  { method: 'GET', path: '/v1/admin/queue', level: 'admin', maxQueries: 4, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/queue', level: 'admin', maxQueries: 6, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/coffees', level: 'admin', maxQueries: 5, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees', level: 'admin', maxQueries: 16, maxBody: COFFEE_JSON },
   { method: 'POST', path: '/v1/admin/coffees/approve-batch', level: 'admin', maxQueries: 10, maxBody: 4096 },
@@ -51,6 +51,10 @@ export const ROUTES = [
   { method: 'POST', path: '/v1/admin/import', level: 'admin', maxQueries: 16, maxBody: COFFEE_JSON },
   // Export of the published catalog: one file per request, no D1.
   { method: 'GET', path: '/v1/admin/export/file', level: 'admin', maxQueries: 0, maxBody: 0 },
+  // Changes users propose to coffees of the catalog
+  { method: 'GET', path: '/v1/admin/suggestions/:id', level: 'admin', maxQueries: 5, maxBody: 0 },
+  { method: 'POST', path: '/v1/admin/suggestions/:id/apply', level: 'admin', maxQueries: 26, maxBody: 1024 },
+  { method: 'POST', path: '/v1/admin/suggestions/:id/reject', level: 'admin', maxQueries: 6, maxBody: 0 },
   // Roasters
   { method: 'GET', path: '/v1/admin/roasters', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/roasters/:id', level: 'admin', maxQueries: 1, maxBody: 0 },
@@ -64,7 +68,7 @@ export const ROUTES = [
   { method: 'GET', path: '/v1/admin/reports', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/reports/:id/resolve', level: 'admin', maxQueries: 5, maxBody: 0 },
   // The panel and the system
-  { method: 'GET', path: '/v1/admin/stats', level: 'admin', maxQueries: 4, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/stats', level: 'admin', maxQueries: 5, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/health', level: 'admin', maxQueries: 2, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/audit', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/lockdown', level: 'admin', maxQueries: 3, maxBody: 200 },

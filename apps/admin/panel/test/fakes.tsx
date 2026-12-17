@@ -1,5 +1,5 @@
 /** A fake API client and a fake Firebase: no network, every call counted. */
-import { AdminApiError, type AdminAuth, type AdminClient, type QueueItem, type QueuePage, type SignedInUser } from '@coffee-db/data';
+import { AdminApiError, type AdminAuth, type AdminClient, type QueueCoffee, type QueueItem, type QueuePage, type SignedInUser } from '@coffee-db/data';
 import { render } from '@testing-library/react';
 import { vi, type Mock } from 'vitest';
 import { App } from '../src/app.tsx';
@@ -8,7 +8,8 @@ export type FakeClient = { [K in keyof AdminClient]: Mock<AdminClient[K]> };
 
 export const apiError = (code: string, status = 400, extra: Record<string, unknown> = {}) => new AdminApiError(status, code, extra);
 
-export const item = (n: number, change: Partial<QueueItem> = {}): QueueItem => ({
+export const item = (n: number, change: Partial<QueueCoffee> = {}): QueueCoffee => ({
+  kind: 'coffee',
   id: `id-${n}`,
   name: `Coffee ${n}`,
   createdBy: 'u1',
@@ -24,7 +25,7 @@ export const queuePage = (items: QueueItem[], change: Partial<QueuePage> = {}): 
   items,
   cursor: null,
   more: false,
-  counts: { pending: items.length, roastersPending: 0, reportsOpen: 0 },
+  counts: { pending: items.length, roastersPending: 0, reportsOpen: 0, suggestionsOpen: 0 },
   now: 1_765_300_000_000,
   ...change,
 });
