@@ -217,6 +217,10 @@ export function describeAudit(row: AuditRow, me: string): Described {
       return say('banned ', user);
     case 'user_unban':
       return say('unbanned ', user);
+    case 'suggestion_apply':
+      return say('applied a suggestion to ', coffee);
+    case 'suggestion_reject':
+      return say('rejected a suggestion for ', coffee);
     case 'report_resolve':
       return say('resolved a report on ', coffee);
     case 'lockdown_on':

@@ -48,6 +48,8 @@ describe('describeAudit', () => {
     ['roaster_delete', { roasterName: null, before: { name: 'Gone' } }, 'You deleted roaster Gone'],
     ['user_ban', { after: { uid: 'abcdefghij' } }, 'You banned user abcdefgh'],
     ['user_unban', { after: { uid: 'abcdefghij' } }, 'You unbanned user abcdefgh'],
+    ['suggestion_apply', {}, 'You applied a suggestion to Guji'],
+    ['suggestion_reject', {}, 'You rejected a suggestion for Guji'],
     ['report_resolve', {}, 'You resolved a report on Guji'],
     ['lockdown_on', {}, 'You turned lockdown on'],
     ['lockdown_off', {}, 'You turned lockdown off'],
