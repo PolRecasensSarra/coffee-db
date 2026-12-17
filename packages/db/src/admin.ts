@@ -56,6 +56,18 @@ export const ADMIN_QUERIES = {
   metaKeys: 'SELECT key, value, updated_at FROM meta WHERE key IN (SELECT value FROM json_each(?)) LIMIT 20',
   settingKeys: 'SELECT key, value, updated_at FROM settings WHERE key IN (SELECT value FROM json_each(?)) LIMIT 20',
   reportById: 'SELECT * FROM reports WHERE id = ? LIMIT 1',
+  /** Open reports with their coffee and roaster, oldest first. Params: created_at from, limit. */
+  reportsOpenPage:
+    'SELECT rp.id, rp.coffee_id, rp.reason, rp.text, rp.created_at, rp.status, ' +
+    'c.name AS coffee_name, c.status AS coffee_status, r.name AS roaster_name ' +
+    'FROM reports rp LEFT JOIN coffees c ON c.id = rp.coffee_id LEFT JOIN roasters r ON r.id = c.roaster_id ' +
+    "WHERE rp.status = 'open' AND rp.created_at >= ? ORDER BY rp.created_at LIMIT ?",
+  /** The resolved ones, newest first. Params: created_at up to, limit. */
+  reportsResolvedPage:
+    'SELECT rp.id, rp.coffee_id, rp.reason, rp.text, rp.created_at, rp.status, ' +
+    'c.name AS coffee_name, c.status AS coffee_status, r.name AS roaster_name ' +
+    'FROM reports rp LEFT JOIN coffees c ON c.id = rp.coffee_id LEFT JOIN roasters r ON r.id = c.roaster_id ' +
+    "WHERE rp.status = 'resolved' AND rp.created_at <= ? ORDER BY rp.created_at DESC LIMIT ?",
   /**
    * The audit log, newest first, paged by (created_at, id): a batch writes
    * many rows in the same millisecond. Params: before created_at, before id, limit.

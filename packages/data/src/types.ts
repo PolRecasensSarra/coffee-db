@@ -175,6 +175,11 @@ export interface Report {
   reason: ReportReason;
   text: string | null;
   createdAt: number;
+  status: 'open' | 'resolved';
+  /** Null when the coffee no longer exists. */
+  coffeeName: string | null;
+  coffeeStatus: CoffeeStatus | null;
+  roasterName: string | null;
 }
 
 export interface Stats {

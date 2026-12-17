@@ -182,17 +182,21 @@ const auditSchema = z.strictObject({
 });
 const pageSchema = z.strictObject({ cursor: z.string().max(20).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
-/** GET /v1/admin/reports: open reports, oldest first. */
+const reportsSchema = pageSchema.extend({ status: z.enum(['open', 'resolved']).optional() });
+
+/** GET /v1/admin/reports: open reports, oldest first; `status=resolved`, newest first. */
 export async function listReports(c: AdminCtx) {
-  const query = readQuery(c, pageSchema);
+  const query = readQuery(c, reportsSchema);
   const limit = query.limit ?? 20;
+  const resolved = query.status === 'resolved';
   const rows = await c.get('db').all<{ created_at: number } & Record<string, unknown>>({
-    sql: CATALOG_QUERIES.openReports,
-    params: [timeCursor(query.cursor, 0), limit],
+    sql: resolved ? ADMIN_QUERIES.reportsResolvedPage : ADMIN_QUERIES.reportsOpenPage,
+    params: [timeCursor(query.cursor, resolved ? Number.MAX_SAFE_INTEGER : 0), limit],
   });
   const last = rows.at(-1);
-  // `created_at >= cursor`: the next page starts 1 ms after the last row.
-  return c.json({ items: rows.map((r) => view(r)), cursor: last === undefined ? null : String(last.created_at + 1), more: rows.length === limit });
+  // Both bounds are inclusive: the next page starts 1 ms past the last row.
+  const next = last === undefined ? null : String(last.created_at + (resolved ? -1 : 1));
+  return c.json({ items: rows.map((r) => view(r)), cursor: next, more: rows.length === limit });
 }
 
 /** POST /v1/admin/reports/{id}/resolve. */

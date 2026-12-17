@@ -163,7 +163,8 @@ export function createAdminClient(options: AdminClientOptions) {
     getUser: (uid: string) => call<User>('GET', `/v1/admin/users/${seg(uid)}`),
     banUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/ban`),
     unbanUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/unban`),
-    reports: (query: PageQuery = {}) => call<Page<Report>>('GET', '/v1/admin/reports', { query: page(query) }),
+    reports: (query: PageQuery & { status?: Report['status'] } = {}) =>
+      call<Page<Report>>('GET', '/v1/admin/reports', { query: { status: query.status, ...page(query) } }),
     resolveReport: (id: string) => call<{ id: string; status: 'resolved' }>('POST', `/v1/admin/reports/${seg(id)}/resolve`),
     // System
     stats: () => call<Stats>('GET', '/v1/admin/stats'),

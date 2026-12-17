@@ -1,22 +1,29 @@
-/** Open reports, oldest first. */
+/** What users reported: open ones oldest first, resolved ones newest first. */
 import type { Report } from '@coffee-db/data';
-import { Badge, Button, Empty, Notice, PageHeader } from '@coffee-db/ui';
+import { Badge, Button, Empty, Notice, PageHeader, StatusBadge } from '@coffee-db/ui';
+import { useState } from 'react';
 import { useAction } from '../action.ts';
 import { date } from '../format.ts';
 import { usePages } from '../pages.ts';
-import { usePanel } from '../panel.ts';
+import { useLoad, usePanel } from '../panel.ts';
 import { go, href } from '../router.ts';
-import { Loading } from '../ui.tsx';
+import { Segmented } from '../segmented.tsx';
+import { Loading, ROW_LINK } from '../ui.tsx';
 
 export function Reports() {
   const { client, toast } = usePanel();
-  const list = usePages<Report>((cursor) => client.reports(cursor === undefined ? {} : { cursor }));
+  const [tab, setTab] = useState<Report['status']>('open');
+  const list = usePages<Report>((cursor) => client.reports({ ...(tab === 'open' ? {} : { status: tab }), ...(cursor === undefined ? {} : { cursor }) }), tab);
+  /** For the number on the Open tab. */
+  const stats = useLoad(() => client.stats());
+  const open = stats.data?.reportsOpen;
   const { busy, message, run } = useAction();
 
   const resolve = (id: string) =>
     run(async () => {
       await client.resolveReport(id);
       list.drop((report) => report.id === id);
+      if (stats.data !== undefined && open !== undefined) stats.set({ ...stats.data, reportsOpen: open - 1 });
       toast('Resolved.');
     });
 
@@ -30,7 +37,16 @@ export function Reports() {
 
   return (
     <>
-      <PageHeader title="Reports" description="Problems users reported on a coffee, oldest first. Fix the coffee, then mark the report as resolved." />
+      <PageHeader title="Reports" description="Problems users reported on a coffee. Fix the coffee, then mark the report as resolved." />
+      <Segmented
+        label="Reports shown"
+        value={tab}
+        onChange={setTab}
+        options={[
+          ['open', open === undefined ? 'Open' : `Open ${open}`],
+          ['resolved', 'Resolved'],
+        ]}
+      />
       {message === undefined ? null : <Notice>{message}</Notice>}
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
@@ -38,7 +54,7 @@ export function Reports() {
           <Loading />
         ) : null
       ) : list.items.length === 0 ? (
-        <Empty>No open reports.</Empty>
+        <Empty>{tab === 'open' ? 'No open reports.' : 'No resolved reports.'}</Empty>
       ) : (
         <ul className="flex flex-col gap-3 text-sm">
           {list.items.map((report) => (
@@ -46,18 +62,31 @@ export function Reports() {
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="red">{report.reason}</Badge>
                 <span className="text-xs text-stone-500">{date(report.createdAt)}</span>
+                {report.status === 'resolved' ? <Badge tone="neutral">resolved</Badge> : null}
               </div>
               <p className="break-all text-stone-800">{report.text ?? '—'}</p>
               <div className="flex flex-wrap items-center gap-2">
-                <a className="mr-auto font-medium" href={href('coffee', report.coffeeId)}>
-                  Open coffee
-                </a>
+                <div className="mr-auto flex flex-wrap items-center gap-1.5">
+                  {report.coffeeName === null ? (
+                    <span className="text-stone-500">Coffee no longer exists</span>
+                  ) : (
+                    <>
+                      <a className={ROW_LINK} href={href('coffee', report.coffeeId)}>
+                        {report.coffeeName}
+                      </a>
+                      {report.roasterName === null ? null : <span className="text-stone-600">· {report.roasterName}</span>}
+                      {report.coffeeStatus === null || report.coffeeStatus === 'approved' ? null : <StatusBadge status={report.coffeeStatus} />}
+                    </>
+                  )}
+                </div>
                 <Button disabled={busy} onClick={() => author(report.coffeeId)}>
                   Author
                 </Button>
-                <Button variant="primary" disabled={busy} onClick={() => resolve(report.id)}>
-                  Resolve
-                </Button>
+                {report.status === 'open' ? (
+                  <Button variant="primary" disabled={busy} onClick={() => resolve(report.id)}>
+                    Resolve
+                  </Button>
+                ) : null}
               </div>
             </li>
           ))}

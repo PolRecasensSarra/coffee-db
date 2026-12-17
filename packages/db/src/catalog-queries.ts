@@ -42,9 +42,6 @@ export const CATALOG_QUERIES = {
   /** Notices not sent yet. */
   pendingEvents:
     'SELECT id, type, coffee_id, uid, created_at FROM events WHERE notified_at IS NULL AND created_at >= ? ORDER BY created_at LIMIT ?',
-  /** Admin: open reports, oldest first. */
-  openReports:
-    "SELECT id, coffee_id, reason, text, created_at FROM reports WHERE status = 'open' AND created_at >= ? ORDER BY created_at LIMIT ?",
   /** Admin: audit log, newest first. */
   auditLog:
     'SELECT id, admin_uid, action, coffee_id, roaster_id, created_at FROM audit_log WHERE created_at < ? ORDER BY created_at DESC LIMIT ?',
