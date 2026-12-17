@@ -3,7 +3,8 @@ import { coffeesFileSchema, roastersFileSchema } from '@coffee-db/core-ts';
 import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { catalogCharts } from '../src/screens/Home.tsx';
+import { ago } from '../src/format.ts';
+import { actionIcon, catalogCharts } from '../src/screens/Home.tsx';
 import { fakeClient, start, type FakeClient } from './fakes.tsx';
 
 const id = (n: number) => `0199aaaa-0000-7000-8000-00000000000${n}`;
@@ -63,9 +64,25 @@ describe('Home', () => {
     start({ client: home(), atHome: true });
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeTruthy();
     expect((await screen.findByRole('link', { name: /Pending coffees\s*7/ })).getAttribute('href')).toBe('#/queue');
-    expect(screen.getByRole('link', { name: /Approved coffees\s*215/ }).getAttribute('href')).toBe('#/catalog');
-    expect(screen.queryByRole('link', { name: /Submissions today/ })).toBeNull();
-    expect(await screen.findByText('Dec 14')).toBeTruthy();
+    expect(await screen.findByText('215')).toBeTruthy();
+    expect(await screen.findByText('+3 this week')).toBeTruthy();
+    expect(screen.getByTitle('Dec 14: 3')).toBeTruthy();
+  });
+
+  it('greys a counter at zero', async () => {
+    const client = home();
+    client.stats.mockResolvedValue({ coffees: { approved: 1 }, roastersPending: 0, reportsOpen: 2, submissionsToday: 0, suggestionsOpen: 3 });
+    start({ client, atHome: true });
+    const zero = await screen.findByRole('link', { name: /New roasters\s*0/ });
+    expect(within(zero).getByText('0').className).toContain('text-stone-300');
+    expect(within(screen.getByRole('link', { name: /Proposed changes\s*3/ })).getByText('3').className).toContain('text-stone-900');
+  });
+
+  it('says how long ago, and picks an icon by action', () => {
+    const now = new Date(2026, 11, 17, 12).getTime();
+    const back = [30_000, 12 * 60_000, 5 * 3_600_000, 26 * 3_600_000, 8 * 86_400_000];
+    expect(back.map((ms) => ago(now - ms, now))).toEqual(['now', '12 min', '5 h', 'Yesterday', 'Dec 9']);
+    expect(['coffee_approve', 'user_ban', 'lockdown_on', 'roaster_merge', 'coffee_edit'].map((action) => actionIcon(action)[0])).toEqual(['check', 'ban', 'warning', 'merge', 'edit']);
   });
 
   it('counts a coffee once for each of its countries', async () => {
@@ -77,6 +94,7 @@ describe('Home', () => {
       { label: 'Colombia', count: 2 },
     ]);
     expect(charts.roasters).toEqual([{ label: 'Nomad Coffee', count: 4 }]);
+    expect(charts.roasterCount).toBe(1);
   });
 
   it('keeps the other parts when one fails', async () => {
@@ -97,9 +115,23 @@ describe('Ctrl+K', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByRole('combobox'), 'nom');
     await within(dialog).findByRole('option', { name: /Guji Hambela/ });
+    expect(dialog.querySelector('mark')?.textContent?.toLowerCase()).toBe('nom');
     await user.keyboard('{ArrowDown}{Enter}');
     expect(window.location.hash).toBe(`#/roasters/${id(9)}`);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('lists the screens while empty, and Enter opens one', async () => {
+    const user = userEvent.setup();
+    start({ client: home(), atHome: true });
+    await user.click(await screen.findByRole('button', { name: /^Search/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('group', { name: 'Go to' })).toBeTruthy();
+    expect(within(dialog).getAllByRole('option')).toHaveLength(10);
+    // jsdom's showModal stand-in moves no focus.
+    await user.click(within(dialog).getByRole('combobox'));
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(window.location.hash).toBe('#/queue');
   });
 
   it('offers a user and closes with Escape', async () => {
@@ -108,12 +140,12 @@ describe('Ctrl+K', () => {
     client.searchCoffees.mockResolvedValue({ items: [], cursor: null, more: false });
     client.searchRoasters.mockResolvedValue({ items: [] });
     start({ client, atHome: true });
-    await user.click(await screen.findByRole('button', { name: /K to jump to anything/ }));
+    await user.click(await screen.findByRole('button', { name: /^Search/ }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByRole('combobox'), 'zz');
     expect(await within(dialog).findByText('Nothing found.')).toBeTruthy();
     await user.type(within(dialog).getByRole('combobox'), 'abcdefghij0123456789');
-    expect(within(dialog).getByRole('option', { name: 'Open user zzabcdefghij0123456789' })).toBeTruthy();
+    expect(within(dialog).getByRole('option', { name: /^Open user zzabcdefghij0123456789/ })).toBeTruthy();
     // jsdom does not turn Escape into the dialog's cancel.
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
     await screen.findByRole('heading', { name: 'Home' });

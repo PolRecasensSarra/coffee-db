@@ -35,7 +35,7 @@ function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((r
 
 /** Roasters can be anywhere; the form's map only has the producing countries. */
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
-const countryOf = (code: string) => countryName.get(code) ?? regionNames.of(code) ?? code;
+export const countryOf = (code: string) => countryName.get(code) ?? regionNames.of(code) ?? code;
 
 /** The website's domain, linked. */
 function Website({ url }: { url: string | null }) {

@@ -8,13 +8,15 @@ interface DialogProps {
   /** Still names the dialog for screen readers. */
   hideTitle?: boolean;
   size?: 'sm' | 'lg';
+  /** No padding and narrower: the content draws its own, edge to edge. */
+  bare?: boolean;
   /** 'top': near the top of the window, like a search box. */
   placement?: 'center' | 'top';
   onClose: () => void;
   children: ReactNode;
 }
 
-export function Dialog({ open, title, hideTitle = false, size = 'lg', placement = 'center', onClose, children }: DialogProps) {
+export function Dialog({ open, title, hideTitle = false, size = 'lg', bare = false, placement = 'center', onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -28,7 +30,7 @@ export function Dialog({ open, title, hideTitle = false, size = 'lg', placement 
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className={`${placement === 'top' ? 'mx-auto mt-[12vh] mb-auto p-3' : 'm-auto p-6'} w-[calc(100%-2rem)] ${size === 'sm' ? 'max-w-md' : 'max-w-2xl'} rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-2xl backdrop:bg-black/50 dark:backdrop:bg-black/70 backdrop:backdrop-blur-[2px]`}
+      className={`${placement === 'top' ? 'mx-auto mt-[12vh] mb-auto' : 'm-auto'} ${bare ? 'overflow-hidden p-0' : 'p-6'} w-[calc(100%-2rem)] ${bare ? 'max-w-xl' : size === 'sm' ? 'max-w-md' : 'max-w-2xl'} rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-2xl backdrop:bg-black/50 dark:backdrop:bg-black/70 backdrop:backdrop-blur-[2px]`}
       // Escape: the parent decides, so state and screen never disagree.
       onCancel={(event) => {
         event.preventDefault();

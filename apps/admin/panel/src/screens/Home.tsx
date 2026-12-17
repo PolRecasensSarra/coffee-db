@@ -1,14 +1,16 @@
 /** Where the panel opens: what waits, what changed last and how the catalog is made up (block A14). */
-import type { AdminClient, AuditRow, Stats } from '@coffee-db/data';
+import type { AddedPerWeek, AdminClient, AuditRow, Stats } from '@coffee-db/data';
 import { countryName, Notice, PageHeader, Section } from '@coffee-db/ui';
 import { describeAudit } from '../audit-text.ts';
 import { readPublished } from '../duplicates.ts';
-import { date } from '../format.ts';
+import { ago, date } from '../format.ts';
+import { Icon, type IconName } from '../icons.tsx';
 import { useLoad, usePanel } from '../panel.ts';
 import { href } from '../router.ts';
-import { Loading, ROW_LINK } from '../ui.tsx';
+import { Loading } from '../ui.tsx';
 
-const TOP = 10;
+const CHANGES = 10;
+const TOP = 5;
 
 interface Bar {
   label: string;
@@ -24,7 +26,7 @@ function top(counts: Map<string, number>): Bar[] {
 }
 
 /** A coffee counts once for each country among its origins. */
-export async function catalogCharts(client: AdminClient): Promise<{ countries: Bar[]; roasters: Bar[] }> {
+export async function catalogCharts(client: AdminClient): Promise<{ countries: Bar[]; roasters: Bar[]; roasterCount: number }> {
   const { coffees, roasters } = await readPublished(client);
   const names = new Map(roasters.map((roaster) => [roaster.id, roaster.name]));
   const byCountry = new Map<string, number>();
@@ -37,40 +39,44 @@ export async function catalogCharts(client: AdminClient): Promise<{ countries: B
     const roaster = names.get(coffee.roasterId);
     if (roaster !== undefined) add(byRoaster, roaster);
   }
-  return { countries: top(byCountry), roasters: top(byRoaster) };
+  return { countries: top(byCountry), roasters: top(byRoaster), roasterCount: roasters.length };
 }
 
-const COUNTERS: { label: string; page?: string; value: (stats: Stats) => number }[] = [
-  { label: 'Pending coffees', page: 'queue', value: (s) => s.coffees.pending ?? 0 },
-  { label: 'Open reports', page: 'reports', value: (s) => s.reportsOpen },
-  { label: 'New roasters', page: 'roasters', value: (s) => s.roastersPending },
-  { label: 'Approved coffees', page: 'catalog', value: (s) => s.coffees.approved ?? 0 },
-  { label: 'Submissions today', value: (s) => s.submissionsToday },
+type Charts = Awaited<ReturnType<typeof catalogCharts>>;
+
+interface Part<T> {
+  data: T | undefined;
+  error: string | undefined;
+}
+
+const BOX = 'rounded-xl border border-stone-200 bg-white shadow-xs';
+
+const WAITING: { label: string; icon: IconName; page: string; value: (stats: Stats) => number }[] = [
+  { label: 'Pending coffees', icon: 'inbox', page: 'queue', value: (s) => s.coffees.pending ?? 0 },
+  { label: 'Proposed changes', icon: 'diff', page: 'queue', value: (s) => s.suggestionsOpen },
+  { label: 'Open reports', icon: 'flag', page: 'reports', value: (s) => s.reportsOpen },
+  { label: 'New roasters', icon: 'store', page: 'roasters', value: (s) => s.roastersPending },
 ];
 
-function Counters() {
-  const { client } = usePanel();
-  const stats = useLoad(() => client.stats());
+function Waiting({ stats }: { stats: Part<Stats> }) {
   if (stats.error !== undefined) return <Notice kind="error">{stats.error}</Notice>;
-  const box = 'flex flex-col gap-1 rounded-xl border border-stone-200 bg-white px-5 py-4 shadow-xs';
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {COUNTERS.map(({ label, page, value }) => {
-        const inside = (
-          <>
-            <span className="text-xs text-stone-500">{label}</span>
-            <span className="text-2xl font-semibold tracking-tight text-stone-900 tabular-nums">
-              {stats.data === undefined ? '—' : value(stats.data).toLocaleString('en')}
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {WAITING.map(({ label, icon, page, value }) => {
+        const n = stats.data === undefined ? undefined : value(stats.data);
+        const some = n !== undefined && n > 0;
+        return (
+          <a key={label} href={href(page)} className={`${BOX} group flex flex-col gap-3 p-4 no-underline transition-colors hover:border-stone-300`}>
+            <span className="flex items-center gap-2 text-sm font-medium text-stone-600">
+              <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${some ? 'bg-brand-50 text-brand-700 dark:bg-brand-100 dark:text-brand-400' : 'bg-stone-100 text-stone-400'}`}>
+                <Icon name={icon} />
+              </span>
+              {label}
+              <span className="ml-auto text-stone-300 group-hover:text-stone-500">
+                <Icon name="right" />
+              </span>
             </span>
-          </>
-        );
-        return page === undefined ? (
-          <div key={label} className={box}>
-            {inside}
-          </div>
-        ) : (
-          <a key={label} href={href(page)} className={`${box} no-underline transition-colors hover:border-stone-300 hover:bg-stone-50`}>
-            {inside}
+            <span className={`text-3xl font-semibold tracking-tight tabular-nums ${some ? 'text-stone-900' : 'text-stone-300'}`}>{n === undefined ? '—' : n.toLocaleString('en')}</span>
           </a>
         );
       })}
@@ -78,114 +84,175 @@ function Counters() {
   );
 }
 
-function Change({ row, me }: { row: AuditRow; me: string }) {
+const weekLabel = (ms: number) => new Date(ms).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** One bar per week, the current one darker. */
+function Weeks({ weeks }: { weeks: AddedPerWeek['weeks'] }) {
+  const max = Math.max(1, ...weeks.map((week) => week.count));
+  const first = weeks[0];
+  const middle = weeks[5];
   return (
-    <li className="flex flex-col gap-0.5 py-2.5 first:pt-0">
-      <span className="text-xs text-stone-500 tabular-nums">{date(row.createdAt)}</span>
-      <p className="text-sm break-words text-stone-800">
+    <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div role="group" aria-label="Coffees added per week" className="flex h-28 items-end gap-1.5">
+        {weeks.map((week, n) => (
+          <div key={week.start} className="flex h-full flex-1 items-end" title={`${weekLabel(week.start)}: ${week.count}`}>
+            <div
+              className={`w-full rounded-[3px] ${n === weeks.length - 1 ? 'bg-brand-600 dark:bg-brand-500' : 'bg-brand-200'}`}
+              style={{ height: `${Math.max((week.count / max) * 100, 2)}%` }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-between text-[11px] text-stone-500 tabular-nums">
+        <span>{first === undefined ? null : weekLabel(first.start)}</span>
+        <span>{middle === undefined ? null : weekLabel(middle.start)}</span>
+        <span>This week</span>
+      </div>
+    </div>
+  );
+}
+
+function Small({ label, value }: { label: string; value: number | undefined }) {
+  return (
+    <div className="flex flex-col">
+      <span className="text-xs text-stone-500">{label}</span>
+      <span className="text-lg font-semibold tabular-nums">{value === undefined ? '—' : value.toLocaleString('en')}</span>
+    </div>
+  );
+}
+
+function CatalogCard({ stats, charts, added }: { stats: Part<Stats>; charts: Part<Charts>; added: Part<AddedPerWeek> }) {
+  const approved = stats.data === undefined ? undefined : (stats.data.coffees.approved ?? 0);
+  const thisWeek = added.data?.weeks.at(-1)?.count ?? 0;
+  return (
+    <section className={`${BOX} flex min-w-0 flex-col gap-6 p-5 md:flex-row md:items-end md:gap-10`}>
+      <div className="flex shrink-0 flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-sm font-medium text-stone-600">Approved coffees</span>
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-4xl font-semibold tracking-tight text-stone-900 tabular-nums">{approved === undefined ? '—' : approved.toLocaleString('en')}</span>
+            {thisWeek > 0 ? (
+              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">+{thisWeek} this week</span>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex gap-8 border-t border-stone-100 pt-3">
+          <Small label="Roasters" value={charts.data?.roasterCount} />
+          <Small label="Submissions today" value={stats.data?.submissionsToday} />
+        </div>
+      </div>
+      {added.data !== undefined ? (
+        <Weeks weeks={added.data.weeks} />
+      ) : (
+        <div className="min-w-0 flex-1">{added.error === undefined ? <Loading /> : <Notice kind="error">{added.error}</Notice>}</div>
+      )}
+    </section>
+  );
+}
+
+const GREEN = 'bg-emerald-50 text-emerald-700 dark:text-emerald-400';
+const RED = 'bg-red-50 text-red-700 dark:text-red-400';
+const AMBER = 'bg-amber-50 text-amber-700 dark:text-amber-400';
+const GREY = 'bg-stone-100 text-stone-600';
+
+const ACTION_ICONS: Record<string, [IconName, string]> = {
+  coffee_approve: ['check', GREEN],
+  coffee_restore: ['check', GREEN],
+  suggestion_apply: ['check', GREEN],
+  report_resolve: ['check', GREEN],
+  coffee_reject: ['ban', RED],
+  coffee_delete: ['ban', RED],
+  user_ban: ['ban', RED],
+  roaster_delete: ['ban', RED],
+  suggestion_reject: ['ban', RED],
+  lockdown_on: ['warning', AMBER],
+  lockdown_off: ['warning', AMBER],
+  coffee_photo: ['image', GREY],
+  coffee_photo_delete: ['image', GREY],
+  coffee_import: ['upload', GREY],
+  coffee_merge: ['merge', GREY],
+  roaster_merge: ['merge', GREY],
+  roaster_edit: ['store', GREY],
+  publish_request: ['reload', GREY],
+  user_unban: ['user', GREY],
+};
+
+/** The icon and colour of an audit row; edits and anything else get the pencil. */
+export const actionIcon = (action: string): [IconName, string] => ACTION_ICONS[action] ?? ['edit', GREY];
+
+function Change({ row, me, now }: { row: AuditRow; me: string; now: number }) {
+  const [icon, tint] = actionIcon(row.action);
+  return (
+    <li className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-stone-50">
+      <span className={`flex size-7 shrink-0 items-center justify-center rounded-full ${tint}`}>
+        <Icon name={icon} className="size-3.5" />
+      </span>
+      <p className="line-clamp-2 min-w-0 flex-1 text-sm text-stone-600 sm:line-clamp-1">
         {describeAudit(row, me).parts.map((part, i) =>
           typeof part === 'string' ? (
             part
           ) : (
-            <a key={i} className={ROW_LINK} href={part.href}>
+            <a key={i} className="font-medium text-stone-900 no-underline hover:underline" href={part.href}>
               {part.text}
             </a>
           ),
         )}
       </p>
+      <span className="shrink-0 text-xs text-stone-500 tabular-nums" title={date(row.createdAt)}>
+        {ago(row.createdAt, now)}
+      </span>
     </li>
   );
 }
 
 function LatestChanges() {
   const { client, uid } = usePanel();
-  const audit = useLoad(() => client.audit({ limit: TOP }));
+  const audit = useLoad(() => client.audit({ limit: CHANGES }));
+  const now = Date.now();
   return (
-    <Section title="Latest changes">
-      {audit.error !== undefined ? (
-        <Notice kind="error">{audit.error}</Notice>
-      ) : audit.data === undefined ? (
-        <Loading />
+    <section className={`${BOX} flex min-w-0 flex-col`}>
+      <div className="flex items-center gap-2 px-5 pt-4 pb-2">
+        <h3 className="text-base font-semibold text-stone-900">Latest changes</h3>
+        <a className="ml-auto flex items-center gap-1 text-sm font-medium text-stone-500 no-underline hover:text-stone-900" href={href('audit')}>
+          View all
+          <Icon name="arrow" className="size-3.5" />
+        </a>
+      </div>
+      {audit.data === undefined ? (
+        <div className="px-5 pb-4">{audit.error === undefined ? <Loading /> : <Notice kind="error">{audit.error}</Notice>}</div>
       ) : audit.data.items.length === 0 ? (
-        <p className="text-sm text-stone-500">No changes yet.</p>
+        <p className="px-5 pb-4 text-sm text-stone-500">No changes yet.</p>
       ) : (
-        <ul className="divide-y divide-stone-100">
+        <ul className="flex flex-col px-2 pb-2">
           {audit.data.items.map((row) => (
-            <Change key={row.id} row={row} me={uid} />
+            <Change key={row.id} row={row} me={uid} now={now} />
           ))}
         </ul>
       )}
-      <a className="self-start text-sm font-medium text-brand-700 no-underline hover:underline dark:text-brand-400" href={href('audit')}>
-        See all
-      </a>
-    </Section>
+    </section>
   );
 }
 
-const BAR = 'bg-brand-600 dark:bg-brand-500';
-
-/** One bar per line, its number at the end; the longest fills the row. */
-function Bars({ bars }: { bars: Bar[] }) {
-  const max = Math.max(1, ...bars.map((bar) => bar.count));
-  if (bars.length === 0) return <p className="text-sm text-stone-500">No coffees yet.</p>;
+/** A ranking: each row's background is as long as its share of the biggest. */
+function Ranked({ title, bars, error }: { title: string; bars: Bar[] | undefined; error: string | undefined }) {
+  const max = Math.max(1, ...(bars ?? []).map((bar) => bar.count));
   return (
-    <ul className="flex flex-col gap-2">
-      {bars.map((bar) => (
-        <li key={bar.label} className="flex items-center gap-3">
-          <span className="w-32 shrink-0 truncate text-sm text-stone-700" title={bar.label}>
-            {bar.label}
-          </span>
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span aria-hidden="true" className={`h-2.5 rounded-sm ${BAR}`} style={{ width: `calc((100% - 3rem) * ${bar.count / max})` }} />
-            <span className="text-xs text-stone-600 tabular-nums">{bar.count}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function CatalogCharts() {
-  const { client } = usePanel();
-  const charts = useLoad(() => catalogCharts(client));
-  return (
-    <>
-      {(
-        [
-          ['Coffees by origin country', charts.data?.countries],
-          ['Coffees by roaster', charts.data?.roasters],
-        ] as const
-      ).map(([title, bars]) => (
-        <Section key={title} title={title}>
-          {charts.error !== undefined ? <Notice kind="error">{charts.error}</Notice> : bars === undefined ? <Loading /> : <Bars bars={bars} />}
-        </Section>
-      ))}
-    </>
-  );
-}
-
-const weekLabel = (ms: number) => new Date(ms).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-
-function PerWeek() {
-  const { client } = usePanel();
-  const added = useLoad(() => client.addedPerWeek());
-  const weeks = added.data?.weeks;
-  const max = Math.max(1, ...(weeks ?? []).map((week) => week.count));
-  return (
-    <Section title="Coffees added per week">
-      {added.error !== undefined ? (
-        <Notice kind="error">{added.error}</Notice>
-      ) : weeks === undefined ? (
+    <Section title={title} actions={<span className="text-xs text-stone-500">Coffees</span>}>
+      {error !== undefined ? (
+        <Notice kind="error">{error}</Notice>
+      ) : bars === undefined ? (
         <Loading />
+      ) : bars.length === 0 ? (
+        <p className="text-sm text-stone-500">No coffees yet.</p>
       ) : (
-        <ul className="grid grid-cols-12 gap-1.5">
-          {weeks.map((week) => (
-            <li key={week.start} className="flex min-w-0 flex-col items-center gap-1.5">
-              <span className="flex h-36 w-full flex-col items-center justify-end gap-1">
-                <span className="text-xs text-stone-600 tabular-nums">{week.count}</span>
-                <span aria-hidden="true" className={`w-full max-w-8 rounded-t-sm ${BAR}`} style={{ height: `calc((100% - 1.25rem) * ${week.count / max})` }} />
+        <ul className="flex flex-col gap-1">
+          {bars.map((bar) => (
+            <li key={bar.label} className="relative flex items-center rounded-md px-2.5 py-1.5 text-sm">
+              <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-md bg-brand-100/70 dark:bg-brand-100" style={{ width: `${(bar.count / max) * 100}%` }} />
+              <span className="relative truncate text-stone-800" title={bar.label}>
+                {bar.label}
               </span>
-              <span className="text-[10px] whitespace-nowrap text-stone-500">{weekLabel(week.start)}</span>
+              <span className="relative ml-auto pl-3 font-medium text-stone-900 tabular-nums">{bar.count}</span>
             </li>
           ))}
         </ul>
@@ -195,15 +262,22 @@ function PerWeek() {
 }
 
 export function Home() {
+  const { client } = usePanel();
+  const stats = useLoad(() => client.stats());
+  const charts = useLoad(() => catalogCharts(client));
+  const added = useLoad(() => client.addedPerWeek());
   return (
     <>
       <PageHeader title="Home" />
-      <Counters />
-      <div className="grid items-start gap-5 xl:grid-cols-2">
-        <LatestChanges />
-        <div className="flex min-w-0 flex-col gap-5">
-          <CatalogCharts />
-          <PerWeek />
+      <Waiting stats={stats} />
+      <CatalogCard stats={stats} charts={charts} added={added} />
+      <div className="grid items-start gap-5 xl:grid-cols-5">
+        <div className="min-w-0 xl:col-span-3">
+          <LatestChanges />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 xl:col-span-2">
+          <Ranked title="Top origins" bars={charts.data?.countries} error={charts.error} />
+          <Ranked title="Top roasters" bars={charts.data?.roasters} error={charts.error} />
         </div>
       </div>
     </>

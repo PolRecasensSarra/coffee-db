@@ -63,6 +63,9 @@ const GROUPS = [
 const NAV_LINK =
   'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-stone-700 no-underline hover:bg-stone-100 hover:text-stone-900 aria-[current=page]:bg-brand-100 aria-[current=page]:text-brand-800 dark:aria-[current=page]:text-brand-400';
 
+/** The menu as Ctrl+K lists it. */
+const JUMP_PAGES = [['home', 'Home', 'home'] as const, ...GROUPS.flatMap(([, pages]) => [...pages])].map(([page, label, icon]) => ({ page, label, icon }));
+
 /** Screens without their own menu entry light up the one they belong to. */
 function current(page: string): string {
   if (page === 'coffee' || page === 'suggestion') return 'queue';
@@ -272,7 +275,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   return (
     <PanelContext.Provider value={panel}>
       <div className="flex min-h-screen flex-col lg:flex-row">
-        <aside className="flex shrink-0 flex-col gap-5 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
+        <aside className="flex shrink-0 flex-col gap-4 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 px-2">
             <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
               R
@@ -282,6 +285,17 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
               <span className="text-xs text-stone-600">Coffee DB admin</span>
             </div>
             <EnvironmentPill env={env} />
+          </div>
+          <div className="px-0.5">
+            <button
+              type="button"
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-sm text-stone-500 shadow-xs hover:border-stone-300 hover:text-stone-700"
+              onClick={() => setJumping(true)}
+            >
+              <Icon name="search" />
+              <span className="flex-1 text-left">Search</span>
+              <kbd className="hidden lg:inline">{MAC ? '⌘ K' : 'Ctrl K'}</kbd>
+            </button>
           </div>
           <nav aria-label="Screens" className="flex flex-row flex-wrap gap-1 lg:flex-col lg:flex-nowrap lg:gap-0.5">
             <a href={href('home')} aria-current={page === 'home' ? 'page' : undefined} className={NAV_LINK}>
@@ -307,9 +321,6 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
             ))}
           </nav>
           <div className="flex flex-col gap-2.5 border-t border-stone-200 px-2 pt-4 lg:mt-auto">
-            <button type="button" className="cursor-pointer self-start text-left text-xs text-stone-500 hover:text-stone-900" onClick={() => setJumping(true)}>
-              Press {MAC ? '⌘' : 'Ctrl'} K to jump to anything
-            </button>
             <ThemeSwitch />
             <div className="flex min-w-0 flex-col">
               <span className="text-xs text-stone-500">Signed in as</span>
@@ -346,7 +357,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
         </main>
         </div>
       </div>
-      <JumpDialog open={jumping} onClose={() => setJumping(false)} />
+      <JumpDialog open={jumping} pages={JUMP_PAGES} counts={counts} onClose={() => setJumping(false)} />
       <ReauthDialog
         open={reauth}
         user={user}
