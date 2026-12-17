@@ -52,6 +52,7 @@ interface BriefRow {
   roaster_id: string;
   updated_at: number;
   merged_into: string | null;
+  discontinued: number;
   roaster_status: string;
 }
 interface RoasterRow {
@@ -568,11 +569,102 @@ export function changeOne(change: Change) {
 
 const batchSchema = z.strictObject({ ids: z.array(uuidV7Schema).min(1).max(50) });
 
-/** POST /v1/admin/coffees/approve-batch: a lot of "Upload several" (block 13); all still pending, or none. */
-export async function approveBatch(c: AdminCtx, deps: AdminDeps) {
+async function batchIds(c: AdminCtx): Promise<string[]> {
   const { ids } = await readJson(c, batchSchema);
   if (new Set(ids).size !== ids.length) throw badRequest(['ids']);
-  return changeStatus(c, deps, 'approve', ids, null);
+  return ids;
+}
+
+/** POST /v1/admin/coffees/approve-batch: a lot of "Upload several" (block 13); all still pending, or none. */
+export async function approveBatch(c: AdminCtx, deps: AdminDeps) {
+  return changeStatus(c, deps, 'approve', await batchIds(c), null);
+}
+
+/** POST /v1/admin/coffees/delete-batch: several coffees of Catalog at once (block A5); all, or none. */
+export async function deleteBatch(c: AdminCtx, deps: AdminDeps) {
+  return changeStatus(c, deps, 'delete', await batchIds(c), null);
+}
+
+const batchEditSchema = batchSchema
+  .extend({ discontinued: z.boolean().optional(), roaster: uuidV7Schema.optional() })
+  .refine((body) => (body.discontinued === undefined) !== (body.roaster === undefined), { path: ['discontinued'] });
+
+interface TwinRow {
+  id: string;
+  name: string;
+  dedupe_key: string;
+}
+
+/**
+ * The writes that move coffees to another roaster, each with its name key and
+ * dedupe key recomputed, and both roasters' counts. A coffee that would become
+ * the same as another one stops everything, naming it.
+ */
+async function moveWrites(c: AdminCtx, rows: readonly BriefRow[], target: RoasterRow, now: number): Promise<Query[]> {
+  const moved = rows.map((row) => {
+    const nameKey = coffeeNameKey(row.name, target.name);
+    if (nameKey === '') throw badRequest(['name']);
+    return { id: row.id, nameKey, dedupeKey: dedupeKey(target.id, nameKey) };
+  });
+  // Only pending and approved coffees are kept unique.
+  const live = new Set(rows.filter((row) => row.status === 'pending' || row.status === 'approved').map((row) => row.id));
+  const keys = moved.filter((m) => live.has(m.id));
+  if (keys.length > 0) {
+    const twins = await c.get('db').all<TwinRow>({ sql: ADMIN_QUERIES.importTwins, params: [JSON.stringify(keys.map((m) => m.dedupeKey))] });
+    let clash: { id: string; name: string } | undefined = twins.find((twin) => !rows.some((row) => row.id === twin.id));
+    // Or two of the chosen ones would be the same coffee there.
+    const twice = keys.find((m, i) => keys.findIndex((other) => other.dedupeKey === m.dedupeKey) !== i);
+    if (clash === undefined && twice !== undefined) clash = rows.find((row) => row.id === twice.id);
+    if (clash !== undefined) throw new AdminError(409, 'duplicate', { existing: { id: clash.id, name: clash.name } });
+  }
+  const deltas: Record<string, number> = { [target.id]: rows.length };
+  for (const row of rows) deltas[row.roaster_id] = (deltas[row.roaster_id] ?? 0) - 1;
+  return [
+    ...guarded({ sql: ADMIN_WRITES.moveCoffeesToRoaster, params: [JSON.stringify(moved), target.id, now] }, rows.length),
+    { sql: ADMIN_WRITES.roasterCoffeeDeltas, params: [JSON.stringify(deltas), now] },
+  ];
+}
+
+/** POST /v1/admin/coffees/batch-edit: discontinued or not, or another roaster, for several coffees (block A5). */
+export async function batchEdit(c: AdminCtx, deps: AdminDeps) {
+  const { ids, discontinued, roaster } = await readJson(c, batchEditSchema);
+  if (new Set(ids).size !== ids.length) throw badRequest(['ids']);
+  const now = deps.nowMs();
+  const reads: Query[] = [{ sql: ADMIN_QUERIES.coffeesByIds, params: [JSON.stringify(ids)] }];
+  if (roaster !== undefined) reads.push({ sql: CATALOG_QUERIES.roasterById, params: [roaster] });
+  const [rows, roasters] = (await c.get('db').batch(reads)) as unknown as [BriefRow[], RoasterRow[] | undefined];
+
+  const missing = ids.filter((id) => !rows.some((row) => row.id === id));
+  if (missing.length > 0) throw new AdminError(409, 'wrong_status', { missing });
+  const merged = rows.filter((row) => row.status === 'merged');
+  if (merged.length > 0) throw new AdminError(409, 'wrong_status', { coffees: merged.map((row) => ({ id: row.id, status: row.status })) });
+
+  let changed: readonly BriefRow[] = rows;
+  let writes: Query[];
+  if (roaster !== undefined) {
+    const target = roasters?.[0];
+    if (target === undefined || target.status === 'merged') throw badRequest(['roaster']);
+    changed = rows.filter((row) => row.roaster_id !== target.id);
+    if (changed.length === 0) return c.json({ ids, updatedAt: now });
+    writes = await moveWrites(c, changed, target, now);
+  } else {
+    writes = guarded({ sql: ADMIN_WRITES.setDiscontinued, params: [JSON.stringify(ids), bool(discontinued === true), now] }, ids.length);
+  }
+  await write(c, [
+    ...writes,
+    ...tail(c, now, {
+      audits: changed.map((row) => ({
+        action: 'coffee_batch_edit',
+        coffee: row.id,
+        roaster: roaster ?? row.roaster_id,
+        before: roaster === undefined ? { discontinued: row.discontinued === 1 } : { roaster: row.roaster_id },
+        after: roaster === undefined ? { discontinued } : { roaster },
+      })),
+      events: changed.map((row) => ({ type: 'coffee_edited' as const, coffee: row.id })),
+      catalogChanged: true,
+    }),
+  ]);
+  return c.json({ ids, updatedAt: now });
 }
 
 // ---------------------------------------------------------------- merge (block 6.4)

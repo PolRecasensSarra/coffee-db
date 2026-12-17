@@ -31,6 +31,9 @@ export const ROUTES = [
   { method: 'GET', path: '/v1/admin/coffees', level: 'admin', maxQueries: 5, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees', level: 'admin', maxQueries: 16, maxBody: COFFEE_JSON },
   { method: 'POST', path: '/v1/admin/coffees/approve-batch', level: 'admin', maxQueries: 10, maxBody: 4096 },
+  // Block A5: one change, or deleting, for several coffees of Catalog.
+  { method: 'POST', path: '/v1/admin/coffees/batch-edit', level: 'admin', maxQueries: 9, maxBody: 4096 },
+  { method: 'POST', path: '/v1/admin/coffees/delete-batch', level: 'adminRecent', maxQueries: 10, maxBody: 4096 },
   { method: 'GET', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 6, maxBody: 0 },
   // Block 22: open a coffee by the code on its bag.
   { method: 'GET', path: '/v1/admin/barcodes/:code', level: 'admin', maxQueries: 1, maxBody: 0 },

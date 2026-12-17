@@ -11,6 +11,8 @@ export interface Panel {
   handle(error: unknown): string;
   /** A short "it was done" message that goes away by itself. */
   toast(text: string): void;
+  /** Something was changed without leaving the screen: the counters and the publish strip ask again. */
+  changed(): void;
   /** The queue as last read, so reviewing can move through it without asking again. */
   queue: { current: QueuePage | null };
 }

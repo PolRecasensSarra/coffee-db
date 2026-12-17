@@ -65,7 +65,7 @@ export function environment(projectId: string): 'prod' | 'dev' | 'local' {
 }
 
 /** How many wait in the queue and in reports, beside their links (block 22). Never in the way: a failure shows nothing. */
-function useCounts(client: AdminClient, page: string, signedIn: boolean): Record<string, number | undefined> {
+function useCounts(client: AdminClient, page: string, signedIn: boolean, round: number): Record<string, number | undefined> {
   const [counts, setCounts] = useState<Record<string, number | undefined>>({});
   useEffect(() => {
     if (!signedIn) return;
@@ -77,7 +77,7 @@ function useCounts(client: AdminClient, page: string, signedIn: boolean): Record
     return () => {
       live = false;
     };
-  }, [client, page, signedIn]);
+  }, [client, page, signedIn, round]);
   return counts;
 }
 
@@ -129,8 +129,9 @@ function Shell({ auth, client, projectId }: { auth: AdminAuth; client: AdminClie
   const [lockdown, setLockdown] = useState(false);
   const queue = useRef<QueuePage | null>(null);
   const [page, id] = useRoute();
-  const counts = useCounts(client, page, state.is === 'ready');
-  const [publishState, published] = usePublishState(client, page, state.is === 'ready');
+  const [round, setRound] = useState(0);
+  const counts = useCounts(client, page, state.is === 'ready', round);
+  const [publishState, published] = usePublishState(client, page, state.is === 'ready', round);
   const [publishing, setPublishing] = useState(false);
   const toast = useToast();
 
@@ -170,6 +171,7 @@ function Shell({ auth, client, projectId }: { auth: AdminAuth; client: AdminClie
       client,
       queue,
       toast,
+      changed: () => setRound((n) => n + 1),
       handle: (error) => {
         if (error instanceof AdminApiError && error.code === 'second_factor_required') setState({ is: 'code' });
         if (error instanceof AdminApiError && error.code === 'recent_login_required') {

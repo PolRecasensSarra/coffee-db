@@ -12,6 +12,17 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '
 
   // `initial` is painted at once, then asked for again, as many pages as it had: it may have changed.
   const stale = useRef(initial === undefined ? undefined : { key, count: initial.items.length });
+  /** As many pages as had `count` rows, asked for one after another. */
+  const again = async (count: number) => {
+    let next = await load();
+    const { total } = next;
+    const items = [...next.items];
+    while (items.length < count && next.cursor !== null) {
+      next = await load(next.cursor);
+      items.push(...next.items);
+    }
+    return { ...next, items, ...(total === undefined ? {} : { total }) };
+  };
   useEffect(() => {
     const old = stale.current;
     if (old?.key !== key) {
@@ -20,17 +31,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '
     }
     let live = true;
     setBusy(true);
-    const fresh = async () => {
-      let next = await load();
-      const { total } = next;
-      const items = [...next.items];
-      while (items.length < old.count && next.cursor !== null) {
-        next = await load(next.cursor);
-        items.push(...next.items);
-      }
-      return { ...next, items, ...(total === undefined ? {} : { total }) };
-    };
-    fresh()
+    again(old.count)
       .then(
         (next) => live && first.set(next),
         (error: unknown) => live && setFailed(handle(error)),
@@ -64,6 +65,15 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, key = '
     error: failed ?? first.error,
     loadMore,
     reload: first.reload,
+    /** After a change: the same list again, as long as it was, so the screen does not jump. */
+    refresh: () => {
+      if (page === undefined) return first.reload();
+      setBusy(true);
+      setFailed(undefined);
+      again(page.items.length)
+        .then(first.set, (error: unknown) => setFailed(handle(error)))
+        .finally(() => setBusy(false));
+    },
     /** Takes an item out without asking for the list again. */
     drop: (gone: (item: T) => boolean) => {
       if (page !== undefined) first.set({ ...page, items: page.items.filter((item) => !gone(item)) });

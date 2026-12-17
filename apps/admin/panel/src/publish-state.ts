@@ -10,8 +10,8 @@ export function publishStateOf({ meta, settings }: Health): PublishState {
   return Number(settings.publish_requested?.value ?? 0) >= change ? 'requested' : 'unpublished';
 }
 
-/** Asked on every change of screen. Never in the way: a failure shows nothing. */
-export function usePublishState(client: AdminClient, page: string, signedIn: boolean): [PublishState, () => void] {
+/** Asked on every change of screen, and after a change made without leaving it. Never in the way: a failure shows nothing. */
+export function usePublishState(client: AdminClient, page: string, signedIn: boolean, round: number): [PublishState, () => void] {
   const [state, setState] = useState<PublishState>();
   useEffect(() => {
     if (!signedIn) return;
@@ -23,7 +23,7 @@ export function usePublishState(client: AdminClient, page: string, signedIn: boo
     return () => {
       live = false;
     };
-  }, [client, page, signedIn]);
+  }, [client, page, signedIn, round]);
   const requested = useCallback(() => setState('requested'), []);
   return [state, requested];
 }

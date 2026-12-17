@@ -54,7 +54,7 @@ export const ADMIN_QUERIES = {
     'ORDER BY name_key, id LIMIT ?',
   /** Up to 50 coffees by id, with their roaster's status. Param: JSON array of ids. */
   coffeesByIds:
-    'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, r.status AS roaster_status ' +
+    'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, c.discontinued, r.status AS roaster_status ' +
     'FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id IN (SELECT value FROM json_each(?)) LIMIT 50',
   /** Import check (block 13): which of these ids exist. Param: JSON array of at most 20 ids. */
   importIds: 'SELECT id, name, status, created_via FROM coffees WHERE id IN (SELECT value FROM json_each(?)) LIMIT 20',
@@ -130,6 +130,22 @@ export const ADMIN_WRITES = {
   setStatus:
     'UPDATE coffees SET status = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 ' +
     'WHERE id IN (SELECT value FROM json_each(?1)) AND status IN (SELECT value FROM json_each(?5)) AND (?6 IS NULL OR updated_at = ?6)',
+  /** Batch edit (block A5). Params: JSON ids, 0|1, now. */
+  setDiscontinued:
+    "UPDATE coffees SET discontinued = ?2, updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?1)) AND status <> 'merged'",
+  /**
+   * Coffees moved to another roaster, each with its own name key (it depends
+   * on the roaster): one statement, as 50 would pass the query limit.
+   * Params: JSON [{id, nameKey, dedupeKey}], roaster id, now.
+   */
+  moveCoffeesToRoaster:
+    "UPDATE coffees SET roaster_id = ?2, name_key = json_extract(j.value, '$.nameKey'), " +
+    "dedupe_key = json_extract(j.value, '$.dedupeKey'), updated_at = ?3 " +
+    "FROM json_each(?1) j WHERE coffees.id = json_extract(j.value, '$.id') AND coffees.status <> 'merged'",
+  /** Several roasters' counts at once. Params: JSON {"roaster id": delta}, now. */
+  roasterCoffeeDeltas:
+    'UPDATE roasters SET coffee_count = max(coffee_count + j.value, 0), updated_at = ?2 ' +
+    'FROM json_each(?1) j WHERE roasters.id = j.key',
   /**
    * Authors of pending coffees that leave the queue: that many fewer
    * pending each, and as many more approved when approving. Params: JSON

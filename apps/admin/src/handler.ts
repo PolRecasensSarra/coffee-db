@@ -34,8 +34,10 @@ import { AdminError, type AdminAppEnv, type AdminCtx } from './http.ts';
 import { ROUTES, routeKey, type AdminLevel, type AdminRoute, type AdminRouteKey } from './routes.ts';
 import {
   approveBatch,
+  batchEdit,
   changeOne,
   createCoffee,
+  deleteBatch,
   editCoffee,
   getBarcode,
   getCoffee,
@@ -247,6 +249,8 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'GET /v1/admin/coffees': (c) => listCoffees(c),
   'POST /v1/admin/coffees': createCoffee,
   'POST /v1/admin/coffees/approve-batch': approveBatch,
+  'POST /v1/admin/coffees/batch-edit': batchEdit,
+  'POST /v1/admin/coffees/delete-batch': deleteBatch,
   'GET /v1/admin/coffees/:id': (c) => getCoffee(c),
   'GET /v1/admin/barcodes/:code': (c) => getBarcode(c),
   'PUT /v1/admin/coffees/:id': editCoffee,
