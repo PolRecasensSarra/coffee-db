@@ -59,7 +59,7 @@ function OpenCoffee() {
   );
 }
 
-/** The list as it was left, to come back to the same place without asking again. */
+/** The list as it was left: coming back paints it at the same place while it is asked for again. */
 const left = new WeakMap<AdminClient, { key: string; page: Page<CoffeeListItem>; y: number }>();
 
 const CHIP =
@@ -138,7 +138,7 @@ export function Catalog() {
   );
 
   const shown = useRef<{ key: string; page: Page<CoffeeListItem> } | null>(null);
-  shown.current = list.page === undefined ? null : { key, page: list.page };
+  shown.current = list.page?.items === undefined ? null : { key, page: list.page };
   const scrolled = useRef(before?.y ?? 0);
   useEffect(() => {
     const note = () => {

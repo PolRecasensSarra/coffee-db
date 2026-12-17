@@ -71,6 +71,25 @@ describe('catalog table', () => {
     await waitFor(() => expect(asked(client)).toMatchObject({ roaster: 'r1' }));
   });
 
+  it('asks again for every page it had when coming back', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const client = open();
+    const second = { ...coffee, id: A.replace(/1$/, '2'), name: 'Peru' };
+    client.searchCoffees.mockImplementation(async ({ cursor }) =>
+      cursor === undefined ? { items: [coffee], cursor: 'c1', more: true, total: 2 } : { items: [second], cursor: null, more: false },
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await screen.findByRole('link', { name: 'Peru' });
+    window.location.hash = `#/coffee/${A}`;
+    await waitFor(() => expect(screen.queryByLabelText('Name contains')).toBeNull());
+    client.searchCoffees.mockClear();
+    window.location.hash = '#/catalog';
+    await waitFor(() => expect(client.searchCoffees).toHaveBeenCalledTimes(2));
+    screen.getByRole('link', { name: 'Peru' });
+    screen.getByText('2 coffees');
+    vi.restoreAllMocks();
+  });
+
   it('starts from the filters of the link', async () => {
     const client = open('#/catalog?status=pending&q=guji&decaf=1&more=1');
     await screen.findByRole('link', { name: 'Kenya' });
@@ -80,7 +99,7 @@ describe('catalog table', () => {
     screen.getByLabelText('Decaf');
   });
 
-  it('comes back from a coffee to the same list, filters and scroll, without asking again', async () => {
+  it('comes back from a coffee to the same filters and scroll, with the list brought up to date', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     const client = open('#/catalog?status=approved&photo=0');
     await screen.findByRole('link', { name: 'Kenya' });
@@ -88,12 +107,13 @@ describe('catalog table', () => {
     fireEvent.scroll(window);
     window.location.hash = `#/coffee/${A}`;
     await waitFor(() => expect(screen.queryByLabelText('Name contains')).toBeNull());
+    client.searchCoffees.mockResolvedValue({ items: [{ ...coffee, name: 'Kenya AA' }], cursor: null, more: false, total: 1 });
     // The menu: a link with no filters.
     window.location.hash = '#/catalog';
-    await screen.findByRole('link', { name: 'Kenya' });
+    await screen.findByRole('link', { name: 'Kenya AA' });
     screen.getByText('Without photo');
     expect(link().get('photo')).toBe('0');
-    expect(client.searchCoffees).toHaveBeenCalledTimes(1);
+    expect(client.searchCoffees).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 480));
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     scrollTo.mockRestore();
