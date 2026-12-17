@@ -1,5 +1,5 @@
 /** Answers of `/v1/admin/*`, as `view()` returns the rows: camelCase, real booleans and lists. */
-import type { CoffeeStatus, PhotoSide, ReportReason, RoasterStatus } from '@coffee-db/core-ts';
+import type { CoffeeStatus, EnumValue, PhotoSide, ReportReason, RoasterStatus } from '@coffee-db/core-ts';
 
 export type { CoffeeStatus, PhotoSide, ReportReason, RoasterStatus };
 
@@ -40,11 +40,31 @@ export interface QueuePage extends Page<QueueItem> {
   now: number;
 }
 
+export type CoffeeSort = 'added_new' | 'added_old' | 'az' | 'za';
+
+/** What the Catalog list can be narrowed and ordered by, all at once. */
+export interface CoffeeFilters {
+  status: CoffeeStatus;
+  q?: string;
+  roaster?: string;
+  /** Newest added first if absent (A to Z for one roaster's coffees). */
+  sort?: CoffeeSort;
+  /** Two upper-case letters. */
+  country?: string;
+  process?: EnumValue<'process'>;
+  roast?: EnumValue<'roastLevel'>;
+  photo?: boolean;
+  discontinued?: boolean;
+  decaf?: boolean;
+}
+
 export interface CoffeeListItem {
   id: string;
   name: string;
   status: CoffeeStatus;
   updatedAt: number;
+  /** When it was added. */
+  createdAt: number;
   /** Null only if the roaster row is gone. */
   roasterName: string | null;
   hasFrontPhoto: boolean;
