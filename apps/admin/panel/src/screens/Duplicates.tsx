@@ -3,7 +3,7 @@ import type { AdminClient } from '@coffee-db/data';
 import { Badge, Button, Checkbox, Empty, Notice, PageHeader } from '@coffee-db/ui';
 import { useState } from 'react';
 import { useAction } from '../action.ts';
-import { scanCatalog, type DuplicatePair, type ScanResult } from '../duplicates.ts';
+import { pairKey, scanCatalog, type DuplicatePair, type ScanResult } from '../duplicates.ts';
 import { Icon } from '../icons.tsx';
 import { usePanel } from '../panel.ts';
 import { href } from '../router.ts';
@@ -16,7 +16,16 @@ const WHY = { name: 'similar name', components: 'same origin and process' } as c
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
-function Pairs({ pairs }: { pairs: DuplicatePair[] }) {
+const keyOf = (pair: DuplicatePair) => pairKey(pair.first.id, pair.second.id);
+
+interface PairsProps {
+  pairs: DuplicatePair[];
+  /** The rows being saved. */
+  saving: ReadonlySet<string>;
+  onDifferent: (pair: DuplicatePair) => void;
+}
+
+function Pairs({ pairs, saving, onDifferent }: PairsProps) {
   return (
     <div className={TABLE_BOX}>
       <table className={TABLE}>
@@ -25,7 +34,12 @@ function Pairs({ pairs }: { pairs: DuplicatePair[] }) {
             <th scope="col">Roaster</th>
             <th scope="col">Coffee</th>
             <th scope="col">Looks like</th>
-            <th scope="col">Why</th>
+            <th scope="col" className="hidden sm:table-cell">
+              Why
+            </th>
+            <th scope="col">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -39,8 +53,14 @@ function Pairs({ pairs }: { pairs: DuplicatePair[] }) {
                   </a>
                 </td>
               ))}
-              <td>
+              <td className="hidden sm:table-cell">
                 <Badge>{WHY[pair.reason]}</Badge>
+              </td>
+              <td className="text-right">
+                <Button variant="ghost" aria-label="Not a duplicate" className="px-2.5! py-1.5!" disabled={saving.has(keyOf(pair))} onClick={() => onDifferent(pair)}>
+                  <Icon name="x" />
+                  <span className="hidden sm:inline">Not a duplicate</span>
+                </Button>
               </td>
             </tr>
           ))}
@@ -51,16 +71,38 @@ function Pairs({ pairs }: { pairs: DuplicatePair[] }) {
 }
 
 export function Duplicates() {
-  const { client } = usePanel();
+  const { client, handle } = usePanel();
   const { busy, message, run } = useAction();
   const [result, setResult] = useState(() => last.get(client));
   const [alsoComponents, setAlsoComponents] = useState(false);
-  const scan = () =>
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set<string>());
+  const [failed, setFailed] = useState<string>();
+  const different = (pair: DuplicatePair) => {
+    const key = keyOf(pair);
+    setFailed(undefined);
+    setSaving((rows) => new Set(rows).add(key));
+    client
+      .addNotDuplicate(pair.first.id, pair.second.id)
+      .then(
+        () => {
+          const current = last.get(client);
+          if (current === undefined) return;
+          const next = { ...current, pairs: current.pairs.filter((other) => keyOf(other) !== key) };
+          last.set(client, next);
+          setResult(next);
+        },
+        (error: unknown) => setFailed(handle(error)),
+      )
+      .finally(() => setSaving((rows) => new Set([...rows].filter((row) => row !== key))));
+  };
+  const scan = () => {
+    setFailed(undefined);
     run(async () => {
       const found = await scanCatalog(client);
       last.set(client, found);
       setResult(found);
     });
+  };
   const pairs = result?.pairs.filter((pair) => alsoComponents || pair.reason === 'name') ?? [];
   return (
     <>
@@ -74,7 +116,7 @@ export function Duplicates() {
           </Button>
         }
       />
-      {message === undefined ? null : <Notice kind="error">{message}</Notice>}
+      {(message ?? failed) === undefined ? null : <Notice kind="error">{message ?? failed}</Notice>}
       {busy ? (
         <Loading>Reading the published catalog…</Loading>
       ) : result === undefined ? null : (
@@ -85,7 +127,7 @@ export function Duplicates() {
             </p>
             <Checkbox label="Also same origin and process" checked={alsoComponents} onChange={(event) => setAlsoComponents(event.target.checked)} />
           </div>
-          {pairs.length === 0 ? <Empty>No possible duplicates found.</Empty> : <Pairs pairs={pairs} />}
+          {pairs.length === 0 ? <Empty>No possible duplicates found.</Empty> : <Pairs pairs={pairs} saving={saving} onDifferent={different} />}
         </>
       )}
     </>

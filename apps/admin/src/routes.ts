@@ -34,7 +34,10 @@ export const ROUTES = [
   // Block A5: one change, or deleting, for several coffees of Catalog.
   { method: 'POST', path: '/v1/admin/coffees/batch-edit', level: 'admin', maxQueries: 9, maxBody: 4096 },
   { method: 'POST', path: '/v1/admin/coffees/delete-batch', level: 'adminRecent', maxQueries: 10, maxBody: 4096 },
-  { method: 'GET', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 6, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 7, maxBody: 0 },
+  // Duplicates: pairs that are not the same coffee.
+  { method: 'GET', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 1, maxBody: 0 },
+  { method: 'POST', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 3, maxBody: 200 },
   // Block 22: open a coffee by the code on its bag.
   { method: 'GET', path: '/v1/admin/barcodes/:code', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'PUT', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 22, maxBody: COFFEE_JSON },

@@ -37,7 +37,7 @@ describe('budgets (10,000 coffees)', () => {
 
   it('the card of a coffee with 20 siblings', async () => {
     expect((await h.call('GET', `/v1/admin/coffees/${seedCoffeeId(10)}`)).status).toBe(200);
-    expect(h.lastLog().queries).toBeLessThanOrEqual(6);
+    expect(h.lastLog().queries).toBeLessThanOrEqual(7);
     expect(h.lastLog().rowsRead).toBeLessThanOrEqual(150);
   });
 

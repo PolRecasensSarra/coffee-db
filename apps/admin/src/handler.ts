@@ -33,6 +33,7 @@ import { every } from 'hono/combine';
 import { AdminError, type AdminAppEnv, type AdminCtx } from './http.ts';
 import { ROUTES, routeKey, type AdminLevel, type AdminRoute, type AdminRouteKey } from './routes.ts';
 import {
+  addNotDuplicate,
   approveBatch,
   batchEdit,
   changeOne,
@@ -45,6 +46,7 @@ import {
   getQueue,
   importCoffee,
   listCoffees,
+  listNotDuplicates,
   mergeCoffee,
   putPhoto,
   deletePhoto,
@@ -257,6 +259,8 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'POST /v1/admin/coffees/batch-edit': batchEdit,
   'POST /v1/admin/coffees/delete-batch': deleteBatch,
   'GET /v1/admin/coffees/:id': (c) => getCoffee(c),
+  'GET /v1/admin/not-duplicates': (c) => listNotDuplicates(c),
+  'POST /v1/admin/not-duplicates': addNotDuplicate,
   'GET /v1/admin/barcodes/:code': (c) => getBarcode(c),
   'PUT /v1/admin/coffees/:id': editCoffee,
   'POST /v1/admin/coffees/:id/approve': changeOne('approve'),

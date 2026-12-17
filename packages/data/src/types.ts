@@ -18,6 +18,12 @@ export interface Page<T> {
   total?: number;
 }
 
+/** Two coffees the admin said are different; `first` is the lower id. */
+export interface CoffeePair {
+  first: string;
+  second: string;
+}
+
 export interface PossibleDuplicate {
   id: string;
   dismissed?: boolean;

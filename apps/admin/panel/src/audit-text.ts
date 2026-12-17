@@ -22,6 +22,7 @@ export const ACTIONS = [
   ['coffee_delete', 'Coffee deleted'],
   ['coffee_restore', 'Coffee restored'],
   ['coffee_merge', 'Coffee merged'],
+  ['coffee_not_duplicate', 'Marked not a duplicate'],
   ['coffee_photo', 'Photo replaced'],
   ['coffee_photo_delete', 'Photo removed'],
   ['coffee_batch_edit', 'Coffees changed together'],
@@ -202,6 +203,14 @@ export function describeAudit(row: AuditRow, me: string): Described {
         coffee,
         ' into ',
         typeof after.into === 'string' ? { text: 'another coffee', href: href('coffee', after.into) } : 'another coffee',
+      );
+    case 'coffee_not_duplicate':
+      return say(
+        'marked ',
+        coffee,
+        ' and ',
+        typeof after.other === 'string' ? { text: 'another coffee', href: href('coffee', after.other) } : 'another coffee',
+        ' as not duplicates',
       );
     case 'coffee_photo':
       return say(`replaced the ${side} photo of `, coffee);
