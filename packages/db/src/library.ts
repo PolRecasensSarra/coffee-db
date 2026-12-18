@@ -1,8 +1,8 @@
 /**
  * The personal-library D1 (`LIBRARY`, block 21.2). Only the owner's uid,
  * taken from the token, ever reaches these statements; no admin or internal
- * route reads them (Principle 3.4), except the encrypted export (block 7) and
- * the anonymous count of Discover's Popular row (`LIBRARY_SQL.popular`).
+ * route reads them (Principle 3.4), except the encrypted export (block 7).
+ * Discover's Popular row reads only popular_counts (migration 0004), which holds no uid.
  */
 export const LIBRARY_KINDS = ['coffee', 'purchase', 'equipment', 'recipe', 'wishlist', 'settings'] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
@@ -52,14 +52,11 @@ export const LIBRARY_SQL = {
     'SELECT kind, id, data, updated_at, deleted_at FROM items WHERE uid = ?1 AND (updated_at, kind, id) > (?2, ?3, ?4) ' +
     "AND (kind || '|' || id) NOT IN (SELECT value FROM json_each(?5)) ORDER BY updated_at, kind, id LIMIT ?6",
   /**
-   * Catalog coffees in at least ?1 libraries, most first; at most ?2.
-   * Counts people (one per user, however many items), never reads who.
+   * Catalog coffees in at least ?1 libraries, most first, then by id; at most ?2.
+   * Reads only `popular_counts` (kept by triggers, migration 0004): never a library.
    */
   popular:
-    "SELECT json_extract(data, '$.catalog_id') AS id, COUNT(DISTINCT uid) AS users " +
-    "FROM items WHERE kind = 'coffee' AND deleted_at IS NULL " +
-    "AND json_extract(data, '$.catalog_id') IS NOT NULL " +
-    'GROUP BY id HAVING users >= ?1 ORDER BY users DESC, id LIMIT ?2',
+    'SELECT catalog_id AS id FROM popular_counts WHERE users >= ?1 ORDER BY users DESC, catalog_id LIMIT ?2',
   /** Deleting an account: up to 1,000 rows per statement until none is left (5.5). Params: uid. */
   deleteSome:
     'DELETE FROM items WHERE uid = ?1 AND (kind, id) IN (SELECT kind, id FROM items WHERE uid = ?1 LIMIT 1000)',

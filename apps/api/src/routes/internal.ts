@@ -281,7 +281,7 @@ export async function exportTable(c: Ctx) {
 
 /**
  * GET /v1/internal/popular: ids of the catalog coffees in the most libraries
- * (at least POPULAR_MIN_USERS), most first. Only the ids: no count, no user.
+ * (at least POPULAR_MIN_USERS), most first. Reads only popular_counts: no count, no user.
  */
 export async function popular(c: Ctx) {
   const rows = await c.get('library').all<{ id: string }>({ sql: LIBRARY_SQL.popular, params: [POPULAR_MIN_USERS, POPULAR_MAX] });

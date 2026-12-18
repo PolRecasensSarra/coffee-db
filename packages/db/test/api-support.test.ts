@@ -146,8 +146,7 @@ describe('CATALOG_WRITES', () => {
 });
 
 describe('LIBRARY_SQL', () => {
-  // `popular` counts across every library, once a day (the cron): it is the one scan, on `items` only.
-  it.each(Object.entries(LIBRARY_SQL).filter(([name]) => name !== 'popular'))('%s never scans a table', async (_name, sql) => {
+  it.each(Object.entries(LIBRARY_SQL))('%s never scans a table', async (_name, sql) => {
     const params = Array.from({ length: countParams(sql) }, () => 'x');
     const plan = await env.LIBRARY.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
     const tables = plan.results.map((r) => r.detail).filter((d) => !/^SCAN (j|json_each) VIRTUAL TABLE|^SCAN s$|^SCAN CONSTANT ROW$/.test(d));
@@ -155,11 +154,13 @@ describe('LIBRARY_SQL', () => {
   });
 });
 
-describe('LIBRARY_SQL.popular', () => {
-  it('scans only `items`, never anything else', async () => {
-    const plan = await env.LIBRARY.prepare(`EXPLAIN QUERY PLAN ${LIBRARY_SQL.popular}`).bind(3, 20).all<{ detail: string }>();
-    const scans = plan.results.map((r) => r.detail).filter((d) => /\bSCAN\b/.test(d) && !/^SCAN CONSTANT ROW$/.test(d));
-    expect(scans.every((d) => /^SCAN items\b/.test(d))).toBe(true);
+describe('popular_counts (migration 0004)', () => {
+  it('the triggers find a person\'s coffee by catalog id without scanning', async () => {
+    const sql =
+      "SELECT 1 FROM items WHERE uid = ?1 AND kind = 'coffee' AND deleted_at IS NULL " +
+      "AND json_extract(data, '$.catalog_id') = ?2 LIMIT 2";
+    const plan = await env.LIBRARY.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind('u', 'c').all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join('\n')).toContain('USING INDEX items_coffee_owner');
   });
 });
 

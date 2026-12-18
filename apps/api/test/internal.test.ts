@@ -154,7 +154,10 @@ describe('GET /v1/internal/popular', () => {
     );
   const ids = async () => (await ok<{ ids: string[] }>(await as('publish.yml', 'GET', '/v1/internal/popular'))).ids;
 
-  beforeEach(() => librarySql('DELETE FROM items'));
+  beforeEach(async () => {
+    await librarySql('DELETE FROM items');
+    await librarySql('DELETE FROM popular_counts');
+  });
 
   it('lists the coffees in 3 libraries or more, by people then id, one per person, without counts', async () => {
     for (const uid of ['u1', 'u2', 'u3']) await put(uid, 'c-a', 'cat-a');
@@ -184,6 +187,13 @@ describe('GET /v1/internal/popular', () => {
     const list = await ids();
     expect(list).toHaveLength(20);
     expect(list[0]).toBe('cat-00');
+  });
+
+  it('deleting the coffee lowers the number', async () => {
+    for (const uid of ['u1', 'u2', 'u3']) await put(uid, 'c-a', 'cat-a');
+    expect(await ids()).toEqual(['cat-a']);
+    await librarySql("UPDATE items SET data = NULL, deleted_at = 2 WHERE uid = 'u3'");
+    expect(await ids()).toEqual([]);
   });
 
   it('is only for publish.yml', async () => {

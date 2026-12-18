@@ -28,6 +28,8 @@ async function planOf(d1: D1Database, sql: string): Promise<string> {
   return plan.results.map((r) => r.detail).filter((d) => !ALLOWED.test(d)).join('\n');
 }
 
+const REBUILT = ['library.popular_counts']; // rebuilt by triggers from items (migration library/0004)
+
 describe('no internal statement walks a whole table', () => {
   it.each([...Object.entries(INTERNAL_QUERIES), ...Object.entries(INTERNAL_WRITES)])('%s', async (_name, sql) => {
     const plan = await planOf(env.DB, sql);
@@ -52,7 +54,10 @@ describe('no internal statement walks a whole table', () => {
       const tables = await d1
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'")
         .all<{ name: string }>();
-      for (const { name } of tables.results) expect(EXPORT_TABLES, `${db}.${name}`).toHaveProperty([`${db}.${name}`]);
+      for (const { name } of tables.results) {
+        if (REBUILT.includes(`${db}.${name}`)) continue;
+        expect(EXPORT_TABLES, `${db}.${name}`).toHaveProperty([`${db}.${name}`]);
+      }
     }
   });
 });
