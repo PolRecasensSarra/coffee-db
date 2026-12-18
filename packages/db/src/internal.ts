@@ -80,6 +80,7 @@ export interface ExportTable {
 /**
  * Every table the daily backup copies (block 7.3), paged by primary key.
  * Static text per table: a request only picks one by name.
+ * library.popular_counts is not copied: the triggers of migration library/0004 rebuild it when items is restored.
  */
 export const EXPORT_TABLES: Record<string, ExportTable> = {
   'catalog.meta': { db: 'catalog', sql: 'SELECT * FROM meta WHERE key > ?1 ORDER BY key LIMIT ?2', keys: ['key'], start: [''], page: 500 },

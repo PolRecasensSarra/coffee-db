@@ -78,6 +78,8 @@ export const versionFileSchema = z.strictObject({
   full: dataFile,
   roasters: dataFile,
   patches: z.array(z.strictObject({ from: int, to: int, file: text })),
+  /** Discover's Popular row: catalog ids, most popular first. Older files lack it. */
+  popular: z.array(text).max(20).optional(),
 });
 
 export const coffeesFileSchema = z.strictObject({ version: int, coffees: z.array(publishedCoffeeSchema) });

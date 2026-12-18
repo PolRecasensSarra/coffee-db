@@ -127,6 +127,40 @@ describe('publish', () => {
     expect(api.state.publishCursor.coffees).not.toBe(before);
   });
 
+  it('publishes Popular: only published, verified, current coffees, in order, at most 10', async () => {
+    api.put(coffee(1), coffee(2, { status: 'pending' }), coffee(3, { discontinued: 1 }), ...Array.from({ length: 12 }, (_, n) => coffee(10 + n)));
+    api.popular = [id(11), id(2), id(99), id(3), id(1), ...Array.from({ length: 11 }, (_, n) => id(12 + n))];
+    await publishAll();
+    const popular = readVersion(assets).popular;
+    expect(popular?.slice(0, 3)).toEqual([id(11), id(1), id(12)]);
+    expect(popular).toHaveLength(10);
+    expect(popular).not.toContain(id(2));
+    expect(popular).not.toContain(id(3));
+    expect(popular).not.toContain(id(99));
+    expect(versionFileSchema.parse(readVersion(assets)).popular).toEqual(popular);
+  });
+
+  it('writes an empty Popular when no coffee is in enough libraries', async () => {
+    api.put(coffee(1));
+    await publishAll();
+    expect(readVersion(assets).popular).toEqual([]);
+  });
+
+  it('deploys, without a new version, when only Popular changes; and not when nothing does', async () => {
+    api.put(coffee(1), coffee(2));
+    await publishAll();
+    expect(readVersion(assets)).toMatchObject({ version: 1, popular: [] });
+    api.popular = [id(2), id(1)];
+    const changed = await publishAll();
+    expect(changed).toMatchObject({ version: 1, changed: false, deploy: true });
+    expect(readVersion(assets)).toMatchObject({ version: 1, popular: [id(2), id(1)] });
+    const same = await publishAll();
+    expect(same).toMatchObject({ version: 1, changed: false, deploy: false });
+    api.popular = [];
+    expect(await publishAll()).toMatchObject({ version: 1, deploy: true });
+    expect(readVersion(assets).popular).toEqual([]);
+  });
+
   it('does not read what is newer than a minute before it started', async () => {
     api.put(coffee(1), coffee(2, { updated_at: clock - 30_000 }));
     const result = await publishAll();

@@ -14,6 +14,9 @@ import {
   JOBS_QUERIES,
   JOBS_WRITES,
   LIBRARY_DELETE_MANY,
+  LIBRARY_SQL,
+  POPULAR_MAX,
+  POPULAR_MIN_USERS,
   createDb,
   readMeta,
   utcDayKey,
@@ -274,6 +277,15 @@ export async function exportTable(c: Ctx) {
           .replace(/=+$/, '');
   const items = table.blob === undefined ? rows : rows.map((row) => ({ ...row, [table.blob as string]: base64(row[table.blob as string] as ArrayBuffer) }));
   return c.json({ items, cursor, more: rows.length === table.page });
+}
+
+/**
+ * GET /v1/internal/popular: ids of the catalog coffees in the most libraries
+ * (at least POPULAR_MIN_USERS), most first. Reads only popular_counts: no count, no user.
+ */
+export async function popular(c: Ctx) {
+  const rows = await c.get('library').all<{ id: string }>({ sql: LIBRARY_SQL.popular, params: [POPULAR_MIN_USERS, POPULAR_MAX] });
+  return c.json({ ids: rows.map((row) => row.id) });
 }
 
 const reconcileSchema = z.strictObject({ uids: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)).min(1).max(50) });

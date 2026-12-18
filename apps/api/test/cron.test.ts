@@ -145,7 +145,7 @@ async function cronState(): Promise<CronState> {
 /** A state where nothing is due at `now`. */
 async function settled(now: number, change: CronState = {}): Promise<void> {
   const today = Math.floor(now / DAY);
-  await setMeta('cron', { lastRunAt: now - 10 * MINUTE, dailyDay: today, cleanupDay: today, weekKey: isoWeek(now), healthAt: now - 10 * MINUTE, ...change });
+  await setMeta('cron', { lastRunAt: now - 10 * MINUTE, dailyDay: today, popularDay: today, cleanupDay: today, weekKey: isoWeek(now), healthAt: now - 10 * MINUTE, ...change });
 }
 
 async function changed(at: number, published = at - HOUR): Promise<void> {
@@ -207,6 +207,35 @@ describe('publication', () => {
     const f = fake();
     expect((await run(cronEnv({ CRON_JOBS: '' }).env, SUNDAY, f)).dispatched).toEqual([]);
     expect(f.workflows).toEqual([]);
+  });
+});
+
+describe('Popular, once a day', () => {
+  const day = Date.UTC(2026, 11, 8);
+
+  it('starts publish.yml once a day from 04:00 UTC even with no changes, not twice the same day, not before 04:00', async () => {
+    await settled(day, { popularDay: Math.floor(day / DAY) - 1 });
+    await changed(day - 3 * DAY, day - 2 * DAY);
+    const f = fake();
+    expect((await run(cronEnv().env, day + 4 * HOUR - MINUTE, f)).dispatched).toEqual([]);
+    expect((await run(cronEnv().env, day + 4 * HOUR, f)).dispatched).toEqual(['publish']);
+    expect(f.workflows).toEqual([{ workflow: 'publish.yml', inputs: { environment: 'dev', mode: 'publish' } }]);
+    expect((await cronState()).popularDay).toBe(Math.floor(day / DAY));
+    expect((await run(cronEnv().env, day + 6 * HOUR, f)).dispatched).toEqual([]);
+    expect((await run(cronEnv().env, day + DAY + 4 * HOUR, f)).dispatched).toContain('publish');
+  });
+
+  it('a publication started for changes counts as the day\'s', async () => {
+    await settled(day + 5 * HOUR, { popularDay: Math.floor(day / DAY) - 1 });
+    await changed(day + 5 * HOUR - MINUTE);
+    expect((await run(cronEnv().env, day + 5 * HOUR)).dispatched).toEqual(['publish']);
+    expect((await cronState()).popularDay).toBe(Math.floor(day / DAY));
+  });
+
+  it('waits for the publication interval and for CRON_JOBS', async () => {
+    await settled(day + 5 * HOUR, { popularDay: Math.floor(day / DAY) - 1, dispatched: { publish: day + 5 * HOUR - 5 * MINUTE } });
+    expect((await run(cronEnv().env, day + 5 * HOUR)).dispatched).toEqual([]);
+    expect((await run(cronEnv({ CRON_JOBS: 'daily' }).env, day + 6 * HOUR)).dispatched).toEqual([]);
   });
 });
 

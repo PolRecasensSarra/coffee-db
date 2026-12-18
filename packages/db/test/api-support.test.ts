@@ -154,6 +154,16 @@ describe('LIBRARY_SQL', () => {
   });
 });
 
+describe('popular_counts (migration 0004)', () => {
+  it('the triggers find a person\'s coffee by catalog id without scanning', async () => {
+    const sql =
+      "SELECT 1 FROM items WHERE uid = ?1 AND kind = 'coffee' AND deleted_at IS NULL " +
+      "AND json_extract(data, '$.catalog_id') = ?2 LIMIT 2";
+    const plan = await env.LIBRARY.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind('u', 'c').all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join('\n')).toContain('USING INDEX items_coffee_owner');
+  });
+});
+
 /** Highest parameter number: `?NNN` counts as its number, each bare `?` as the next one. */
 function countParams(sql: string): number {
   let next = 0;

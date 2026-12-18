@@ -15,7 +15,7 @@ import { ROUTES, routeKey, type RouteKey } from './routes.ts';
 import { deleteMe } from './routes/account.ts';
 import { getBarcode } from './routes/barcodes.ts';
 import { postCoffee } from './routes/coffees.ts';
-import { ackEvents, changes, events, exportTable, jobReport, lockdown, photos, ping, publishComplete, reconcileAccounts, state } from './routes/internal.ts';
+import { ackEvents, changes, events, exportTable, jobReport, lockdown, photos, ping, popular, publishComplete, reconcileAccounts, state } from './routes/internal.ts';
 import { syncLibrary } from './routes/library.ts';
 import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
 import { postSuggestion } from './routes/suggestions.ts';
@@ -117,6 +117,7 @@ const HANDLERS: Record<RouteKey, RouteHandler> = {
   'GET /v1/internal/ping': (c) => ping(c),
   'GET /v1/internal/changes': (c) => changes(c),
   'GET /v1/internal/photos': (c) => photos(c),
+  'GET /v1/internal/popular': (c) => popular(c),
   'POST /v1/internal/publish/complete': (c, deps) => publishComplete(c, deps),
   'GET /v1/internal/state': (c) => state(c),
   'POST /v1/internal/jobs/report': (c, deps) => jobReport(c, deps),

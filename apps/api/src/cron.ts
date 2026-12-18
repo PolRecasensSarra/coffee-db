@@ -43,6 +43,8 @@ export interface CronState {
    */
   waiting?: Partial<Record<'publish' | 'daily', number>>;
   dailyDay?: number;
+  /** The day (UTC) `publish` last ran, so the most popular coffees are recalculated daily. */
+  popularDay?: number;
   cleanupDay?: number;
   weekKey?: string;
   healthAt?: number;
@@ -193,7 +195,10 @@ export async function runCron(env: Env, deps: CronDeps = {}): Promise<CronResult
   try {
     const work = changedAt > publishedAt || pendingEvents || requested;
     if (jobs.has('publish') && work && sinceContent() >= (requested ? PUBLISH_NOW_MIN_INTERVAL : interval)) {
-      await launch('publish', 'publish.yml', { environment: env.ENV, mode: 'publish' });
+      if (await launch('publish', 'publish.yml', { environment: env.ENV, mode: 'publish' })) state.popularDay = today;
+    } else if (jobs.has('publish') && hour >= 4 && state.popularDay !== today && sinceContent() >= interval) {
+      // Nothing changed, but Popular (a count of libraries) is recalculated once a day.
+      if (await launch('publish', 'publish.yml', { environment: env.ENV, mode: 'publish' })) state.popularDay = today;
     }
   } catch (error) {
     failed('publish', error);

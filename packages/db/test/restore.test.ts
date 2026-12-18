@@ -59,6 +59,7 @@ async function seed() {
   await insert('catalog', "INSERT INTO settings (key, value, updated_at) VALUES ('lockdown', '{\"enabled\":false}', 1)");
   await insert('library', "INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('user-1', 'coffee', 'c1', ?, 1)", JSON.stringify({ note: nasty }));
   await insert('library', "INSERT INTO items (uid, kind, id, deleted_at, updated_at) VALUES ('user-1', 'coffee', 'c2', 5, 5)");
+  await insert('library', "INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('user-2', 'coffee', 'c3', ?, 2)", JSON.stringify({ catalog_id: 'cat-1' }));
 }
 
 describe('restore', () => {
@@ -85,6 +86,8 @@ describe('restore', () => {
       await apply(db, statements);
       expect(await dump(db)).toEqual(before[db]);
     }
+    // popular_counts is not in the backup: the triggers rebuild it from items.
+    expect((await env.LIBRARY.prepare('SELECT catalog_id, users FROM popular_counts').all()).results).toEqual([{ catalog_id: 'cat-1', users: 1 }]);
   });
 
   it('refuses a backup that would empty a table, odd columns and odd numbers', () => {

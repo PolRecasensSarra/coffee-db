@@ -142,6 +142,66 @@ describe('photos and publish/complete', () => {
   });
 });
 
+describe('GET /v1/internal/popular', () => {
+  const put = (uid: string, id: string, catalogId: string | null, deleted = false) =>
+    librarySql(
+      'INSERT INTO items (uid, kind, id, data, updated_at, deleted_at) VALUES (?, ?, ?, ?, 1, ?)',
+      uid,
+      'coffee',
+      id,
+      deleted ? null : JSON.stringify({ name: id, catalog_id: catalogId }),
+      deleted ? 1 : null,
+    );
+  const ids = async () => (await ok<{ ids: string[] }>(await as('publish.yml', 'GET', '/v1/internal/popular'))).ids;
+
+  beforeEach(async () => {
+    await librarySql('DELETE FROM items');
+    await librarySql('DELETE FROM popular_counts');
+  });
+
+  it('lists the coffees in 3 libraries or more, by people then id, one per person, without counts', async () => {
+    for (const uid of ['u1', 'u2', 'u3']) await put(uid, 'c-a', 'cat-a');
+    for (const uid of ['u1', 'u2']) await put(uid, 'c-b', 'cat-b');
+    // Two items of the same person: still one.
+    await put('u1', 'c-b2', 'cat-b');
+    for (const uid of ['u1', 'u2', 'u3', 'u4']) await put(uid, 'c-c', 'cat-c');
+    // Same count as cat-a: by id.
+    for (const uid of ['u1', 'u2', 'u3']) await put(uid, 'c-0', 'cat-0');
+    // A deleted item and a coffee that is not from the catalog do not count.
+    await put('u4', 'c-a', 'cat-a', true);
+    for (const uid of ['u1', 'u2', 'u3']) await put(uid, 'c-x', null);
+    const res = await as('publish.yml', 'GET', '/v1/internal/popular');
+    const body = await ok<Record<string, unknown>>(res);
+    expect(body).toEqual({ ids: ['cat-c', 'cat-0', 'cat-a'] });
+  });
+
+  it('counts only coffees, not wishlist items', async () => {
+    for (const uid of ['u1', 'u2', 'u3']) {
+      await librarySql('INSERT INTO items (uid, kind, id, data, updated_at) VALUES (?, ?, ?, ?, 1)', uid, 'wishlist', 'w', JSON.stringify({ catalog_id: 'cat-w' }));
+    }
+    expect(await ids()).toEqual([]);
+  });
+
+  it('gives at most 20', async () => {
+    for (let n = 0; n < 25; n++) for (const uid of ['u1', 'u2', 'u3']) await put(uid, `c-${n}`, `cat-${String(n).padStart(2, '0')}`);
+    const list = await ids();
+    expect(list).toHaveLength(20);
+    expect(list[0]).toBe('cat-00');
+  });
+
+  it('deleting the coffee lowers the number', async () => {
+    for (const uid of ['u1', 'u2', 'u3']) await put(uid, 'c-a', 'cat-a');
+    expect(await ids()).toEqual(['cat-a']);
+    await librarySql("UPDATE items SET data = NULL, deleted_at = 2 WHERE uid = 'u3'");
+    expect(await ids()).toEqual([]);
+  });
+
+  it('is only for publish.yml', async () => {
+    expect((await as('daily.yml', 'GET', '/v1/internal/popular')).status).toBe(401);
+    expect((await h.call('GET', '/v1/internal/popular')).status).toBe(401);
+  });
+});
+
 describe('events', () => {
   it('lists the unsent ones and acks them, repeatably', async () => {
     const coffee = await coffeeFixture();
