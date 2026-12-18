@@ -90,6 +90,7 @@ const MATRIX: Record<RouteKey, Row> = {
   },
   'GET /v1/internal/changes': internal('GET', '/v1/internal/changes?kind=coffees', 'publish.yml'),
   'GET /v1/internal/photos': internal('GET', '/v1/internal/photos?ids=0199ffff-0000-7000-8000-000000000001', 'publish.yml'),
+  'GET /v1/internal/popular': internal('GET', '/v1/internal/popular', 'publish.yml'),
   'POST /v1/internal/publish/complete': internal('POST', '/v1/internal/publish/complete', 'publish.yml', {
     version: 1,
     startedAt: 0,

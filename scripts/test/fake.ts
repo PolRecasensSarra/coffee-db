@@ -49,6 +49,7 @@ export class FakeApi implements Api {
   coffees = new Map<string, Row>();
   roasters = new Map<string, Row>();
   photos: PendingPhoto[] = [];
+  popular: string[] = [];
   posts: Array<{ path: string; body: Body }> = [];
   state: ApiState = {
     catalogVersion: 0,
@@ -70,6 +71,7 @@ export class FakeApi implements Api {
   async get<T>(path: string): Promise<T> {
     const url = new URL(path, 'https://api.test');
     if (url.pathname.endsWith('/state')) return structuredClone(this.state) as T;
+    if (url.pathname.endsWith('/popular')) return { ids: [...this.popular] } as T;
     if (url.pathname.endsWith('/photos')) {
       const ids = (url.searchParams.get('ids') ?? '').split(',');
       return { items: this.photos.filter((p) => ids.includes(p.id)) } as T;

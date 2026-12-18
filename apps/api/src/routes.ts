@@ -55,6 +55,7 @@ export const ROUTES = [
   { method: 'GET', path: '/v1/internal/ping', level: 'internal', write: false, maxQueries: 2, maxBody: 0 },
   // Block 5.7: one workflow each (they arrive in block 7).
   { method: 'GET', path: '/v1/internal/changes', level: 'internal', write: false, maxQueries: 4, maxBody: 0, workflows: ['publish.yml'] },
+  { method: 'GET', path: '/v1/internal/popular', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml'] },
   { method: 'GET', path: '/v1/internal/photos', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml'] },
   { method: 'POST', path: '/v1/internal/publish/complete', level: 'internal', write: false, maxQueries: 8, maxBody: 200_000, workflows: ['publish.yml'] },
   { method: 'GET', path: '/v1/internal/state', level: 'internal', write: false, maxQueries: 1, maxBody: 0, workflows: ['publish.yml', 'daily.yml'] },

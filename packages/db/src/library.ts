@@ -1,7 +1,8 @@
 /**
  * The personal-library D1 (`LIBRARY`, block 21.2). Only the owner's uid,
  * taken from the token, ever reaches these statements; no admin or internal
- * route reads them (Principle 3.4), except the encrypted export (block 7).
+ * route reads them (Principle 3.4), except the encrypted export (block 7) and
+ * the anonymous count of Discover's Popular row (`LIBRARY_SQL.popular`).
  */
 export const LIBRARY_KINDS = ['coffee', 'purchase', 'equipment', 'recipe', 'wishlist', 'settings'] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
@@ -13,6 +14,14 @@ export type LibraryKind = (typeof LIBRARY_KINDS)[number];
  * (full resync, block 21). Knowing this needs no query.
  */
 export const TOMBSTONE_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Discover's Popular row: a catalog coffee needs this many different
+ * libraries before it is listed, so what one person keeps is never visible.
+ */
+export const POPULAR_MIN_USERS = 3;
+/** At most this many ids are published. */
+export const POPULAR_MAX = 20;
 
 /** Items per sync request, each way (block 21.4). */
 export const LIBRARY_PAGE = 500;
@@ -42,6 +51,15 @@ export const LIBRARY_SQL = {
   changesAfter:
     'SELECT kind, id, data, updated_at, deleted_at FROM items WHERE uid = ?1 AND (updated_at, kind, id) > (?2, ?3, ?4) ' +
     "AND (kind || '|' || id) NOT IN (SELECT value FROM json_each(?5)) ORDER BY updated_at, kind, id LIMIT ?6",
+  /**
+   * Catalog coffees in at least ?1 libraries, most first; at most ?2.
+   * Counts people (one per user, however many items), never reads who.
+   */
+  popular:
+    "SELECT json_extract(data, '$.catalog_id') AS id, COUNT(DISTINCT uid) AS users " +
+    "FROM items WHERE kind = 'coffee' AND deleted_at IS NULL " +
+    "AND json_extract(data, '$.catalog_id') IS NOT NULL " +
+    'GROUP BY id HAVING users >= ?1 ORDER BY users DESC, id LIMIT ?2',
   /** Deleting an account: up to 1,000 rows per statement until none is left (5.5). Params: uid. */
   deleteSome:
     'DELETE FROM items WHERE uid = ?1 AND (kind, id) IN (SELECT kind, id FROM items WHERE uid = ?1 LIMIT 1000)',

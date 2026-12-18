@@ -21,6 +21,8 @@ import { catalogOf, difference, emptyState, isEmpty, type CoffeeEntry, type Stat
 export const BATCH_COFFEES = 1500;
 const PAGE = 200;
 const PHOTO_IDS = 10;
+/** Popular ids kept in version.json. */
+const POPULAR_KEPT = 10;
 const PATCH_KEPT = 30 * 24 * 60 * 60 * 1000;
 /** Writes stamped a little before `until` may still be on their way. */
 const SAFETY_WINDOW = 60_000;
@@ -213,6 +215,18 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     file: `roasters-${version}.json.gz`,
     ...writeJsonGz(join(data, `roasters-${version}.json.gz`), { version, roasters: catalog.roasters }),
   };
+  // Discover's Popular row: the ids come from the libraries (only ids, no counts); only coffees
+  // that are published, verified and not discontinued stay, at most POPULAR_KEPT.
+  const { ids: popularIds } = await api.get<{ ids: string[] }>('/v1/internal/popular');
+  const popular = popularIds
+    .filter((popularId) => {
+      const data = state.coffees[popularId]?.data;
+      return data !== undefined && data.verified === true && data.discontinued !== true;
+    })
+    .slice(0, POPULAR_KEPT);
+  const before = readJson<{ popular?: string[] }>(join(assets, 'data', 'version.json'));
+  const popularChanged = JSON.stringify(before?.popular ?? []) !== JSON.stringify(popular);
+
   const versionFile: VersionFile = {
     version,
     schemaVersion: remote.schemaVersion ?? 1,
@@ -220,6 +234,7 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     full,
     roasters,
     patches: state.patches.map((patch) => ({ from: patch.from, to: patch.to, file: patchName(patch) })),
+    popular,
   };
   writeFile(join(data, 'version.json'), stableJson(versionFile));
   prune(data, new Set(['version.json', full.file, roasters.file, ...state.patches.map(patchName)]));
@@ -252,7 +267,8 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     alerts,
     changed,
     // Also after a run that saved the files but never got to confirm them.
-    deploy: changed || version !== remote.catalogVersion,
+    // Or only Popular changed: version.json differs, the version does not move.
+    deploy: changed || version !== remote.catalogVersion || popularChanged,
     more: coffeeRows.more,
     counts: { coffees: catalog.coffees.length, roasters: catalog.roasters.length, photos: photos.length, conflicts: catalog.conflicts.length },
   };

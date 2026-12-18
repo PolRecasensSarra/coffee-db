@@ -10,7 +10,7 @@ Every request needs a Firebase App Check token (`X-Firebase-AppCheck`), for
 
 | File | Cache | Content |
 |---|---|---|
-| `/data/version.json` | `no-cache` | `{ version, schemaVersion, publishedAt, full: {file, bytes, sha256}, roasters: {file, bytes, sha256}, patches: [{from, to, file}] }` |
+| `/data/version.json` | `no-cache` | `{ version, schemaVersion, publishedAt, full: {file, bytes, sha256}, roasters: {file, bytes, sha256}, patches: [{from, to, file}], popular?: [id] }` (`popular`: up to 10 verified coffee ids, most added first; the app ignores it if missing) |
 | `/data/coffees-<version>.json.gz` | immutable | `{ version, coffees: [Coffee] }` |
 | `/data/roasters-<version>.json.gz` | immutable | `{ version, roasters: [Roaster] }` |
 | `/data/patches/<from>-<to>.json.gz` | immutable | `{ from, to, upserts: [Coffee], removals: [id], merges: [{id, into}], roasters: {upserts: [Roaster], removals: [id]} }` |
