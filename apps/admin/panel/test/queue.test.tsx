@@ -27,6 +27,16 @@ describe('queue', () => {
     expect(screen.getByRole('link', { name: 'Coffee 1' }).getAttribute('href')).toBe('#/coffee/id-1');
   });
 
+  it('marks what the automatic filter found, and the row cannot be ticked', async () => {
+    const client = fakeClient();
+    client.queue.mockResolvedValue(queuePage([item(1), item(2, { offensiveWords: ['mierda'] }), item(3)]));
+    start({ client });
+    expect(await screen.findAllByText('⚠ Offensive words')).toHaveLength(1);
+    expect((screen.getByLabelText('Select Coffee 2') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Select Coffee 1') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText('Select Coffee 3') as HTMLInputElement).disabled).toBe(false);
+  });
+
   it('loads more with the cursor', async () => {
     const client = withQueue();
     start({ client });

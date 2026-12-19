@@ -206,6 +206,7 @@ export function Review({ id }: { id: string }) {
               </span>
             )}
             {detail.roaster?.status === 'pending' ? <Badge tone="blue">new roaster</Badge> : null}
+            {coffee.status === 'pending' && coffee.offensiveWords !== null ? <Badge tone="red">⚠ Offensive words: {coffee.offensiveWords.join(', ')}</Badge> : null}
           </>
         }
         description={detail.roaster === null ? undefined : `Roaster: ${detail.roaster.name}`}

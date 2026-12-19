@@ -13,6 +13,8 @@ import { changesText } from './Suggestion.tsx';
 const MAX_BATCH = 50;
 
 const flagged = (item: QueueItem) => item.kind !== 'suggestion' && item.possibleDuplicates.some((duplicate) => duplicate.dismissed !== true);
+/** The automatic filter found offensive words: it is only approved from its own page. */
+const offensive = (item: QueueItem) => item.offensiveWords !== null;
 
 export function Queue() {
   const { client, handle, queue, toast, changed } = usePanel();
@@ -145,7 +147,13 @@ export function Queue() {
                 <tr key={item.id} className={selected.has(item.id) ? 'bg-brand-50' : undefined}>
                   <td className="max-sm:row-span-2">
                     <label className="max-sm:-m-3 max-sm:flex max-sm:p-3">
-                      <input type="checkbox" aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${item.name}`}
+                        disabled={offensive(item)}
+                        checked={selected.has(item.id)}
+                        onChange={() => toggle(item.id)}
+                      />
                     </label>
                   </td>
                   <td className="break-words max-sm:col-start-2 max-sm:row-start-1">
@@ -154,6 +162,7 @@ export function Queue() {
                         {item.name}
                       </a>
                       {item.kind === 'suggestion' ? <Badge tone="blue">{changesText(item.fields)}</Badge> : null}
+                      {offensive(item) ? <Badge tone="red">⚠ Offensive words</Badge> : null}
                     </span>
                   </td>
                   <td className={`break-words max-sm:col-start-2 max-sm:row-start-2 ${SECOND_LINE}`}>

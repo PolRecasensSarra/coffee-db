@@ -9,6 +9,7 @@ export * from './columns.ts';
 export * from './gtin.ts';
 export * from './ids.ts';
 export * from './normalize.ts';
+export * from './offensive.ts';
 export * from './published.ts';
 export * from './reject.ts';
 export * from './suggestion.ts';

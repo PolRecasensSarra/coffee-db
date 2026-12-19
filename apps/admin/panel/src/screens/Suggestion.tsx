@@ -3,7 +3,7 @@
  * to take or not. The coffee stays as it is until the admin applies them.
  */
 import { AdminApiError } from '@coffee-db/data';
-import { Button, ConfirmDialog, Notice, PageHeader, StatusBadge } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, Notice, PageHeader, StatusBadge } from '@coffee-db/ui';
 import { useState, type ReactNode } from 'react';
 import { date } from '../format.ts';
 import { Icon } from '../icons.tsx';
@@ -70,7 +70,15 @@ export function Suggestion({ id }: { id: string }) {
 
   return (
     <div className="flex w-full max-w-[65rem] min-w-0 flex-col gap-5">
-      <PageHeader title={coffee.name} badges={<StatusBadge status={coffee.status} />} description={roaster === null ? undefined : `Roaster: ${roaster.name}`} />
+      <PageHeader
+        title={coffee.name}
+        badges={
+          <>
+            <StatusBadge status={coffee.status} />
+            {open && suggestion.offensiveWords !== null ? <Badge tone="red">⚠ Offensive words: {suggestion.offensiveWords.join(', ')}</Badge> : null}
+          </>
+        }
+        description={roaster === null ? undefined : `Roaster: ${roaster.name}`} />
 
       <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur">
         <Button data-key="a" variant="success" disabled={busy || !open || chosen.length === 0} onClick={() => run(async () => void (await client.applySuggestion(id, chosen, coffee.updatedAt), done('Applied.')))}>

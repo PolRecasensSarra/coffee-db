@@ -37,6 +37,8 @@ export interface QueueCoffee {
   createdAt: number;
   updatedAt: number;
   possibleDuplicates: PossibleDuplicate[];
+  /** What the automatic filter found, as typed; null when nothing. */
+  offensiveWords: string[] | null;
   roasterName: string;
   roasterStatus: RoasterStatus;
 }
@@ -55,6 +57,8 @@ export interface QueueSuggestion {
   roasterStatus: RoasterStatus;
   /** How many fields it changes. */
   fields: number;
+  /** What the automatic filter found in the change; null when nothing. */
+  offensiveWords: string[] | null;
 }
 
 export type QueueItem = QueueCoffee | QueueSuggestion;
@@ -131,6 +135,8 @@ export interface Coffee {
   mergedInto: string | null;
   /** Why it was rejected, and the admin's note to its author. Never published. */
   rejectReason: RejectReason | null;
+  /** What the automatic filter found when the user sent or changed it; null when nothing. */
+  offensiveWords: string[] | null;
   rejectNote: string | null;
 }
 
@@ -208,6 +214,8 @@ export interface SuggestionDetail {
     changes: Record<string, unknown>;
     status: 'open' | 'applied' | 'rejected';
     createdAt: number;
+    /** What the automatic filter found in the change; null when nothing. */
+    offensiveWords: string[] | null;
   };
   coffee: Coffee;
   origins: Origin[];
