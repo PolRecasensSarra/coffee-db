@@ -5,13 +5,14 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig(async () => {
   const catalog = await readD1Migrations('../../migrations/catalog');
   const library = await readD1Migrations('../../migrations/library');
+  const photos = await readD1Migrations('../../migrations/photos');
   return {
     plugins: [
       cloudflareTest({
         miniflare: {
           compatibilityDate: '2026-12-01',
-          d1Databases: ['DB', 'LIBRARY'],
-          bindings: { CATALOG_MIGRATIONS: catalog, LIBRARY_MIGRATIONS: library },
+          d1Databases: ['DB', 'LIBRARY', 'PHOTOS'],
+          bindings: { CATALOG_MIGRATIONS: catalog, LIBRARY_MIGRATIONS: library, PHOTOS_MIGRATIONS: photos },
         },
       }),
     ],

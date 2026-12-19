@@ -7,7 +7,7 @@
 import { createSignedLinkToken } from '@coffee-db/auth';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ROUTES, routeKey, type RouteKey } from '../src/routes.ts';
-import { BANNED_UID, workflowClaims, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, coffeeForm, harness, submission, sql, type Harness, type UserType } from './helpers.ts';
+import { BANNED_UID, workflowClaims, START, UNSUBSCRIBE_SECRET, USER_TYPES, USER_UID, banUser, coffeeFixture, coffeeForm, harness, librarySql, submission, sql, webp, type Harness, type UserType } from './helpers.ts';
 
 let h: Harness;
 
@@ -78,6 +78,27 @@ const MATRIX: Record<RouteKey, Row> = {
     request: async () => ({ path: '/v1/library/sync', json: { cursor: null, changes: [{ kind: 'coffee', id: 'matrix-1', data: { name: 'x' } }] } }),
     expect: signedIn(200),
   },
+  // The photo routes need a coffee of the library and a WebP body: the positive case brings both.
+  'PUT /v1/library/photos/:coffeeId': {
+    request: async () => ({ path: '/v1/library/photos/matrix-photo' }),
+    expect: signedIn(415),
+    positive: async () => {
+      await sql('DELETE FROM settings');
+      await librarySql("INSERT OR REPLACE INTO items (uid, kind, id, data, updated_at) VALUES (?, 'coffee', 'matrix-photo', '{}', ?)", USER_UID, START);
+      return h.call('PUT', '/v1/library/photos/matrix-photo', { as: 'user', headers: { 'Content-Type': 'image/webp' }, body: webp() });
+    },
+  },
+  'GET /v1/library/photos/:coffeeId': {
+    request: async () => ({ path: '/v1/library/photos/matrix-none' }),
+    expect: signedIn(404),
+    positive: async () => {
+      await sql('DELETE FROM settings');
+      await librarySql("INSERT OR REPLACE INTO items (uid, kind, id, data, updated_at) VALUES (?, 'coffee', 'matrix-photo', '{}', ?)", USER_UID, START);
+      await h.call('PUT', '/v1/library/photos/matrix-photo', { as: 'user', headers: { 'Content-Type': 'image/webp' }, body: webp() });
+      return h.call('GET', '/v1/library/photos/matrix-photo', { as: 'user' });
+    },
+  },
+  'DELETE /v1/library/photos/:coffeeId': { request: async () => ({ path: '/v1/library/photos/matrix-none' }), expect: signedIn(200) },
   'GET /v1/unsubscribe': {
     request: async () => ({ path: '/v1/unsubscribe' }),
     expect: every(400),

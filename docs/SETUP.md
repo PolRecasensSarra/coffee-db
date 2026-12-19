@@ -10,6 +10,7 @@ live only in GitHub Environment secrets and Cloudflare Worker secrets.
 | Firebase project | `remembrew-dev` (number 888389064916) | `remembrew-prod` (number 887961926994) |
 | D1 catalog (EU) | `coffee-db-dev` | `coffee-db-prod` |
 | D1 library (EU) | `library-dev` | `library-prod` |
+| D1 photos (EU) | `photos-dev` | `photos-prod` |
 | API | `https://coffee-db-api-dev.remembrew.workers.dev` | `https://coffee-db-api-prod.remembrew.workers.dev` |
 | Content | `https://coffee-db-content-dev.remembrew.workers.dev` | `https://coffee-db-content-prod.remembrew.workers.dev` |
 | Admin | `https://coffee-db-admin-dev.remembrew.workers.dev` | `https://coffee-db-admin-prod.remembrew.workers.dev` |
@@ -54,6 +55,7 @@ private key lives only in the admin's password manager.
 
 - One Free account, 2FA, subdomain `remembrew.workers.dev`.
 - D1 created with `wrangler d1 create <name> --jurisdiction=eu`.
+- D1 `photos-dev` and `photos-prod` (users' own photos), created like the others with `--jurisdiction=eu`.
 - API token `github-actions-coffee-db`: Account · Workers Scripts · Edit and
   Account · D1 · Edit, one-year expiry. Stored as `CLOUDFLARE_API_TOKEN` in
   both GitHub Environments.

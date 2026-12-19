@@ -10,6 +10,7 @@ import {
   CATALOG_QUERIES,
   CATALOG_WRITES,
   LIBRARY_SQL,
+  PHOTOS_SQL,
   QueryBudgetError,
   STAT_KEYS,
   TransientDbError,
@@ -23,6 +24,7 @@ import { seedCatalog, seedCoffeeId, seedEan, seedId } from '../src/testing.ts';
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
   await applyD1Migrations(env.LIBRARY, env.LIBRARY_MIGRATIONS);
+  await applyD1Migrations(env.PHOTOS, env.PHOTOS_MIGRATIONS);
 });
 
 /** A D1 stand-in that fails the first `failures` calls with `message`. */
@@ -149,6 +151,15 @@ describe('LIBRARY_SQL', () => {
   it.each(Object.entries(LIBRARY_SQL))('%s never scans a table', async (_name, sql) => {
     const params = Array.from({ length: countParams(sql) }, () => 'x');
     const plan = await env.LIBRARY.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
+    const tables = plan.results.map((r) => r.detail).filter((d) => !/^SCAN (j|json_each) VIRTUAL TABLE|^SCAN s$|^SCAN CONSTANT ROW$/.test(d));
+    expect(tables.join('\n')).not.toMatch(/\bSCAN\b/);
+  });
+});
+
+describe('PHOTOS_SQL', () => {
+  it.each(Object.entries(PHOTOS_SQL))('%s never scans a table', async (_name, sql) => {
+    const params = Array.from({ length: countParams(sql) }, () => 'x');
+    const plan = await env.PHOTOS.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
     const tables = plan.results.map((r) => r.detail).filter((d) => !/^SCAN (j|json_each) VIRTUAL TABLE|^SCAN s$|^SCAN CONSTANT ROW$/.test(d));
     expect(tables.join('\n')).not.toMatch(/\bSCAN\b/);
   });

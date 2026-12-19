@@ -1,5 +1,5 @@
 import { bearerToken, isLocal } from '@coffee-db/auth';
-import { CATALOG_WRITES, LIBRARY_SQL } from '@coffee-db/db';
+import { CATALOG_WRITES, LIBRARY_SQL, PHOTO_DELETE_CHUNK, PHOTO_DELETE_ROUNDS, PHOTOS_SQL } from '@coffee-db/db';
 import type { ApiDeps, Env } from '../app.ts';
 import { ApiError } from '../errors.ts';
 import { tokenOf, type Ctx } from '../pipeline.ts';
@@ -29,8 +29,9 @@ function authDeleteTarget(env: Env): { url: string; key: string } | null | 'skip
  * 1. A sign-in of < 5 minutes.
  * 2. Catalog, one statement: the user row goes; their coffees and reports
  *    stay with no author (foreign keys), their events go.
- * 3. Library: every item, in chunks; a huge one answers 202 to call again.
- * 4. The Auth account, with the user's own ID token (Identity Toolkit).
+ * 3. Photos: every one, in chunks; many answer 202 to call again.
+ * 4. Library: every item, in chunks; a huge one answers 202 to call again.
+ * 5. The Auth account, with the user's own ID token (Identity Toolkit).
  */
 export async function deleteMe(c: Ctx, deps: ApiDeps) {
   const token = tokenOf(c);
@@ -42,6 +43,13 @@ export async function deleteMe(c: Ctx, deps: ApiDeps) {
   if (target === null) throw new ApiError(503, 'internal', 'Deleting accounts is not available right now.');
 
   await c.get('db').batch([{ sql: CATALOG_WRITES.deleteUser, params: [token.uid] }], { idempotent: true });
+
+  const photos = c.get('photos');
+  for (let round = 0; ; round++) {
+    if (round === PHOTO_DELETE_ROUNDS) return c.json({ deleted: false, retry: true }, 202);
+    const removed = await photos.run({ sql: PHOTOS_SQL.deleteSome, params: [token.uid] }, { idempotent: true });
+    if (removed < PHOTO_DELETE_CHUNK) break;
+  }
 
   const library = c.get('library');
   for (let round = 0; ; round++) {
