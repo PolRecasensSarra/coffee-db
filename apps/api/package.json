@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --persist-to ../../.wrangler/state",
-    "migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../../.wrangler/state && wrangler d1 migrations apply LIBRARY --local --persist-to ../../.wrangler/state",
+    "migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../../.wrangler/state && wrangler d1 migrations apply LIBRARY --local --persist-to ../../.wrangler/state && wrangler d1 migrations apply PHOTOS --local --persist-to ../../.wrangler/state",
     "check:deploy": "wrangler deploy --dry-run --env dev --outdir ../../dist/api-dev && wrangler deploy --dry-run --env prod --outdir ../../dist/api-prod",
     "test": "vitest run && vitest run --config vitest.node.config.ts",
     "typecheck": "tsc --noEmit"

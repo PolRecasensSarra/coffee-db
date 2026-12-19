@@ -17,6 +17,7 @@ import { getBarcode } from './routes/barcodes.ts';
 import { postCoffee } from './routes/coffees.ts';
 import { ackEvents, changes, events, exportTable, jobReport, lockdown, photos, ping, popular, publishComplete, reconcileAccounts, state } from './routes/internal.ts';
 import { syncLibrary } from './routes/library.ts';
+import { deletePhoto, getPhoto, putPhoto } from './routes/photos.ts';
 import { getMe, listMyCoffees, patchMe } from './routes/me.ts';
 import { postSuggestion } from './routes/suggestions.ts';
 import { postReport } from './routes/reports.ts';
@@ -26,6 +27,8 @@ export interface Env {
   ENV: string;
   DB: D1Database;
   LIBRARY: D1Database;
+  /** Users' own coffee photos (card BumxdFXf). */
+  PHOTOS: D1Database;
   /** `owner/name` allowed to call `/v1/internal/*`. */
   GITHUB_REPOSITORY: string;
   /** Workflow files allowed to call `/v1/internal/*`, comma-separated. */
@@ -112,6 +115,9 @@ const HANDLERS: Record<RouteKey, RouteHandler> = {
   'POST /v1/reports': (c, deps) => postReport(c, deps.now()),
   'POST /v1/coffees/:id/suggestions': (c, deps) => postSuggestion(c, deps.now()),
   'POST /v1/library/sync': (c, deps) => syncLibrary(c, deps),
+  'PUT /v1/library/photos/:coffeeId': (c, deps) => putPhoto(c, deps),
+  'GET /v1/library/photos/:coffeeId': (c) => getPhoto(c),
+  'DELETE /v1/library/photos/:coffeeId': (c) => deletePhoto(c),
   'GET /v1/unsubscribe': (c, deps) => showUnsubscribe(c, deps),
   'POST /v1/unsubscribe': (c, deps) => doUnsubscribe(c, deps),
   'GET /v1/internal/ping': (c) => ping(c),
@@ -147,13 +153,14 @@ export function createApp(deps: ApiDeps) {
     if (route !== undefined) {
       const usage = c.get('db').usage();
       const library = c.get('library').usage();
+      const photos = c.get('photos').usage();
       deps.log({
         route: routeKey(route),
         status: c.res.status,
         ms: deps.now() - c.get('startedAt'),
-        queries: usage.queries + library.queries,
-        rowsRead: usage.rowsRead + library.rowsRead,
-        rowsWritten: usage.rowsWritten + library.rowsWritten,
+        queries: usage.queries + library.queries + photos.queries,
+        rowsRead: usage.rowsRead + library.rowsRead + photos.rowsRead,
+        rowsWritten: usage.rowsWritten + library.rowsWritten + photos.rowsWritten,
       });
     }
   });

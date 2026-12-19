@@ -31,8 +31,13 @@ SQL only lives in `packages/db` (a lint rule fails otherwise).
   time; a deletion is a tombstone kept 90 days. A cursor older than that
   answers `resync: true` and the whole library again. Unknown fields are
   kept as they come. Lockdown only stops writing, never downloading.
+- `PUT|GET|DELETE /v1/library/photos/:coffeeId` (card BumxdFXf): the user's own
+  photo of a library coffee, in its own D1 (`PHOTOS`). One WebP (≤ 120 KB,
+  ≤ 1200 px) per coffee, at most 2,000 per user (`409`). `PUT` answers the
+  photo id (SHA-256); `GET` gives the bytes with `X-Photo-Id`; `DELETE` is fine
+  when there is none. A coffee synced as deleted loses its photo too.
 - `DELETE /v1/me` (block 5.5): needs a sign-in of < 5 minutes. Deletes the
-  user row (their coffees and reports stay with no author), their library in
+  user row (their coffees and reports stay with no author), their photos and their library in
   chunks (`202` = call again) and the Auth account with their own token
   (`FIREBASE_API_KEY`, the public web key). Repeatable until it answers 200.
 

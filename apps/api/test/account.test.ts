@@ -1,6 +1,7 @@
 /** DELETE /v1/me (block 5.5, decision 22). */
 import { env } from 'cloudflare:workers';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PHOTO_DELETE_ROUNDS } from '@coffee-db/db';
 import { LIBRARY_DELETE_CHUNK, LIBRARY_DELETE_ROUNDS } from '../src/routes/account.ts';
 import { FIREBASE_API_KEY, START, coffeeFixture, harness, libraryRows, librarySql, row, sql, type Harness } from './helpers.ts';
 
@@ -110,7 +111,8 @@ describe('DELETE /v1/me', () => {
     const first = await deleteAs(uid);
     expect(first.status).toBe(202);
     expect(await first.json()).toEqual({ deleted: false, retry: true });
-    expect(h.lastLog().queries).toBeLessThanOrEqual(10);
+    // Lockdown read + user delete + photo chunks + library chunks (the log adds the three databases).
+    expect(h.lastLog().queries).toBeLessThanOrEqual(2 + PHOTO_DELETE_ROUNDS + LIBRARY_DELETE_ROUNDS);
     expect(h.auth.calls).toHaveLength(0);
     expect(await libraryCount(uid)).toBe(5);
     expect((await deleteAs(uid)).status).toBe(200);

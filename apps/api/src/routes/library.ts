@@ -1,4 +1,4 @@
-import { LIBRARY_KINDS, LIBRARY_PAGE, LIBRARY_SQL, TOMBSTONE_MS, type Query } from '@coffee-db/db';
+import { LIBRARY_KINDS, LIBRARY_PAGE, LIBRARY_SQL, PHOTOS_SQL, TOMBSTONE_MS, type Query } from '@coffee-db/db';
 import { z } from 'zod';
 import type { ApiDeps } from '../app.ts';
 import { ApiError, invalid } from '../errors.ts';
@@ -8,7 +8,7 @@ import { readJson, tokenOf, type Ctx } from '../pipeline.ts';
 /** One item's JSON, as D1 stores it (its CHECK says the same). */
 export const ITEM_MAX_CHARS = 32_768;
 
-const ITEM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const ITEM_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /**
  * `<updated_at>.<kind>.<id>.<safe>`: the last position read (`~` as the kind
  * means "after every item of that time") and the server time from which the
@@ -64,6 +64,8 @@ const cursorText = (at: Cursor) => `${at.updatedAt}.${at.kind}.${at.id}.${at.saf
  * (≤ 500), the new cursor and the stamp of what it sent. Always the token's
  * uid: nobody reads or writes another user's library.
  *
+ * A coffee sent as deleted loses its photo too (D1 `PHOTOS`).
+ *
  * Last write wins per item, with the server's time. One `batch()`: the
  * upsert and the read of the changes, so nothing written by another phone
  * in between is skipped. Rows read ≈ rows changed.
@@ -106,6 +108,12 @@ export async function syncLibrary(c: Ctx, deps: ApiDeps) {
   const results = await c.get('library').batch<Record<string, unknown>>(queries, { idempotent: true });
   const rows = results.at(-1) as unknown as ItemRow[];
   const stamp = items.length === 0 ? null : Number((results[0]?.[0] as { updated_at: number }).updated_at);
+
+  // A coffee sent as deleted loses its photo too; if this fails the phone repeats the request.
+  const deletedCoffees = items.filter((item) => item.kind === 'coffee' && item.data === null).map((item) => item.id);
+  if (deletedCoffees.length > 0) {
+    await c.get('photos').run({ sql: PHOTOS_SQL.deleteMany, params: [uid, JSON.stringify(deletedCoffees)] }, { idempotent: true });
+  }
 
   const more = rows.length === LIBRARY_PAGE;
   const last = rows.at(-1);

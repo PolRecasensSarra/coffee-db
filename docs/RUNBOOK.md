@@ -60,6 +60,7 @@ photos only live there**, so restore the branch rather than starting over.
   comes at 16,000. R2 would need a card, so the next step is to spread `img/`
   over more content Workers, each with its own 20,000.
 - The alert `catalog_size` comes when the compressed catalog passes 15 MB.
+- `photos-*` holds about 4,000–5,000 photos (500 MB on Free); the `quota` alert comes at 70 %. Next step then: a second photos database, or R2 (needs a card).
 
 ## Backups
 
@@ -67,6 +68,8 @@ photos only live there**, so restore the branch rather than starting over.
 `catalog.json.age`, `library-NNN.json.age`, `auth.json.age` and a readable
 `manifest.json` (date, counts, sizes, checksums). Git history is the daily
 series.
+
+Users' photos (D1 `photos-*`) are not in the daily backup: too large for Git. D1 Time Travel (7 days on Free) is their only extra copy.
 
 Once a year, remove what is older than a year (rewrite the branch with
 `git filter-repo` or start it again from the last commit, then force-push). The

@@ -57,6 +57,9 @@ export const LIBRARY_SQL = {
    */
   popular:
     'SELECT catalog_id AS id FROM popular_counts WHERE users >= ?1 ORDER BY users DESC, catalog_id LIMIT ?2',
+  /** Whether the user has this coffee, not deleted. Params: uid, coffee id. */
+  liveCoffee:
+    "SELECT 1 AS ok FROM items WHERE uid = ?1 AND kind = 'coffee' AND id = ?2 AND deleted_at IS NULL",
   /** Deleting an account: up to 1,000 rows per statement until none is left (5.5). Params: uid. */
   deleteSome:
     'DELETE FROM items WHERE uid = ?1 AND (kind, id) IN (SELECT kind, id FROM items WHERE uid = ?1 LIMIT 1000)',

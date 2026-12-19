@@ -6,11 +6,12 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig(async () => {
   const catalog = await readD1Migrations('../../migrations/catalog');
   const library = await readD1Migrations('../../migrations/library');
+  const photos = await readD1Migrations('../../migrations/photos');
   return {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },
-        miniflare: { bindings: { CATALOG_MIGRATIONS: catalog, LIBRARY_MIGRATIONS: library } },
+        miniflare: { bindings: { CATALOG_MIGRATIONS: catalog, LIBRARY_MIGRATIONS: library, PHOTOS_MIGRATIONS: photos } },
       }),
     ],
     test: { include: ['test/**/*.test.ts'], exclude: ['test/config.test.ts'] },

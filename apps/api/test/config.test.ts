@@ -24,12 +24,13 @@ describe('apps/api wrangler.jsonc', () => {
     expect(config.triggers).toBeUndefined();
   });
 
-  it.each(['dev', 'prod'] as const)('%s binds DB and LIBRARY to its own EU databases', (name) => {
+  it.each(['dev', 'prod'] as const)('%s binds DB, LIBRARY and PHOTOS to its own EU databases', (name) => {
     const section = config.env[name];
     expect(section.vars.ENV).toBe(name);
     expect(section.d1_databases.map((d) => [d.binding, d.database_name, d.migrations_dir])).toEqual([
       ['DB', `coffee-db-${name}`, '../../migrations/catalog'],
       ['LIBRARY', `library-${name}`, '../../migrations/library'],
+      ['PHOTOS', `photos-${name}`, '../../migrations/photos'],
     ]);
   });
 
