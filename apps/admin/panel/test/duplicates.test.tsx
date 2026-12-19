@@ -1,6 +1,6 @@
 /** Block A11: possible duplicates across the published catalog. */
 import { coffeesFileSchema, roastersFileSchema, type PublishedCoffee } from '@coffee-db/core-ts';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { findDuplicatePairs } from '../src/duplicates.ts';
@@ -112,6 +112,14 @@ describe('Duplicates screen', () => {
     const { user } = open([{ first: id(1), second: id(2) }]);
     await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
     expect(await screen.findByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
+  });
+
+  it('keeps both links and the Not a duplicate button in a row', async () => {
+    const { user } = open();
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    const row = (await screen.findByRole('button', { name: 'Not a duplicate' })).closest('tr')!;
+    expect(within(row).getAllByRole('link')).toHaveLength(2);
+    expect(within(row).getByText('Looks like', { exact: false })).toBeTruthy();
   });
 
   it('takes a pair away for good with Not a duplicate', async () => {

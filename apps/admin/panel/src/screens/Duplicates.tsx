@@ -7,7 +7,7 @@ import { pairKey, scanCatalog, type DuplicatePair, type ScanResult } from '../du
 import { Icon } from '../icons.tsx';
 import { usePanel } from '../panel.ts';
 import { href } from '../router.ts';
-import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
+import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 
 /** The last result, shown again on coming back to the screen. */
 const last = new WeakMap<AdminClient, ScanResult>();
@@ -28,7 +28,7 @@ interface PairsProps {
 function Pairs({ pairs, saving, onDifferent }: PairsProps) {
   return (
     <div className={TABLE_BOX}>
-      <table className={TABLE}>
+      <table className={`${TABLE} ${STACKED} max-sm:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto]`}>
         <thead>
           <tr>
             <th scope="col">Roaster</th>
@@ -45,18 +45,19 @@ function Pairs({ pairs, saving, onDifferent }: PairsProps) {
         <tbody>
           {pairs.map((pair) => (
             <tr key={`${pair.first.id} ${pair.second.id}`}>
-              <td className="text-stone-600">{pair.roaster}</td>
+              <td className={`text-stone-600 max-sm:col-start-1 max-sm:row-start-3 ${SECOND_LINE}`}>{pair.roaster}</td>
               {[pair.first, pair.second].map((coffee) => (
-                <td key={coffee.id}>
+                <td key={coffee.id} className={coffee === pair.first ? 'max-sm:col-start-1 max-sm:row-start-1' : `max-sm:col-start-1 max-sm:row-start-2 ${SECOND_LINE}`}>
+                  {coffee === pair.second ? <span className="sm:hidden">Looks like </span> : null}
                   <a className={ROW_LINK} href={href('coffee', coffee.id)}>
                     {coffee.name}
                   </a>
                 </td>
               ))}
-              <td className="hidden sm:table-cell">
+              <td className="hidden sm:table-cell max-sm:hidden!">
                 <Badge>{WHY[pair.reason]}</Badge>
               </td>
-              <td className="text-right">
+              <td className="text-right max-sm:col-start-2 max-sm:row-span-3 max-sm:row-start-1">
                 <Button variant="ghost" aria-label="Not a duplicate" className="px-2.5! py-1.5!" disabled={saving.has(keyOf(pair))} onClick={() => onDifferent(pair)}>
                   <Icon name="x" />
                   <span className="hidden sm:inline">Not a duplicate</span>

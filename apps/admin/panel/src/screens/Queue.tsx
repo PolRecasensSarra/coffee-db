@@ -7,7 +7,7 @@ import { date } from '../format.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { itemHref } from '../queue-item.ts';
-import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
+import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 import { changesText } from './Suggestion.tsx';
 
 const MAX_BATCH = 50;
@@ -128,7 +128,7 @@ export function Queue() {
         <Empty>Nothing waiting for review.</Empty>
       ) : (
         <div className={TABLE_BOX}>
-          <table className={`${TABLE} min-w-[40rem] table-fixed`}>
+          <table className={`${TABLE} min-w-[40rem] table-fixed ${STACKED} max-sm:[&_tbody_tr]:grid-cols-[auto_minmax(0,1fr)_auto]`}>
             <thead>
               <tr>
                 <th className="w-12">
@@ -143,10 +143,12 @@ export function Queue() {
             <tbody>
               {data.items.map((item) => (
                 <tr key={item.id} className={selected.has(item.id) ? 'bg-brand-50' : undefined}>
-                  <td>
-                    <input type="checkbox" aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
+                  <td className="max-sm:row-span-2">
+                    <label className="max-sm:-m-3 max-sm:flex max-sm:p-3">
+                      <input type="checkbox" aria-label={`Select ${item.name}`} checked={selected.has(item.id)} onChange={() => toggle(item.id)} />
+                    </label>
                   </td>
-                  <td className="break-words">
+                  <td className="break-words max-sm:col-start-2 max-sm:row-start-1">
                     <span className="flex flex-wrap items-center gap-2">
                       <a className={ROW_LINK} href={itemHref(item)}>
                         {item.name}
@@ -154,19 +156,19 @@ export function Queue() {
                       {item.kind === 'suggestion' ? <Badge tone="blue">{changesText(item.fields)}</Badge> : null}
                     </span>
                   </td>
-                  <td className="break-words">
+                  <td className={`break-words max-sm:col-start-2 max-sm:row-start-2 ${SECOND_LINE}`}>
                     <span className="flex flex-wrap items-center gap-2">
                       {item.roasterName} {item.roasterStatus === 'pending' ? <Badge tone="blue">new roaster</Badge> : null}
                     </span>
                   </td>
-                  <td className="text-stone-600">{date(item.createdAt)}</td>
-                  <td>
+                  <td className={`text-stone-600 max-sm:col-start-3 max-sm:row-start-2 max-sm:text-right ${SECOND_LINE}`}>{date(item.createdAt)}</td>
+                  <td className="max-sm:col-start-3 max-sm:row-start-1 max-sm:text-right">
                     {flagged(item) ? (
                       <span title="Possible duplicates">
                         <Badge tone="orange">⚠ Possible duplicate</Badge>
                       </span>
                     ) : (
-                      <span className="text-stone-400">—</span>
+                      <span className="text-stone-400 max-sm:hidden">—</span>
                     )}
                   </td>
                 </tr>
