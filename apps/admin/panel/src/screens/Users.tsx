@@ -232,11 +232,11 @@ function UserTable({ items, open, withEmail, emails }: TableProps) {
                     )}
                   </td>
                 ) : null}
-                <td className={`text-right tabular-nums max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-8.5 max-sm:text-left ${SECOND_LINE} ${faded}`}>
+                <td className={`text-right tabular-nums max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-8.5! max-sm:text-left ${SECOND_LINE} ${faded}`}>
                   {user.approvedCount}
                   <span className="sm:hidden"> approved</span>
                 </td>
-                <td className="text-right tabular-nums max-sm:col-start-2 max-sm:row-start-1">
+                <td className="text-right tabular-nums max-sm:col-start-3 max-sm:row-start-1">
                   {user.pendingCount > 0 ? (
                     <Badge tone="amber">
                       {user.pendingCount}
@@ -248,7 +248,7 @@ function UserTable({ items, open, withEmail, emails }: TableProps) {
                 </td>
                 <td className={`whitespace-nowrap max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:text-right ${SECOND_LINE} ${faded} ${last}`}>{date(user.lastSubmitAt)}</td>
                 <td className={`whitespace-nowrap max-sm:hidden! ${user.banned ? 'text-stone-400' : 'text-stone-500'} ${inCard}`}>{date(user.createdAt)}</td>
-                <td className="max-sm:col-start-3 max-sm:row-start-1 max-sm:text-right">{user.banned ? <Badge tone="red">Banned</Badge> : null}</td>
+                <td className="max-sm:col-start-2 max-sm:row-start-1 max-sm:text-right">{user.banned ? <Badge tone="red">Banned</Badge> : null}</td>
               </tr>
             );
           })}
