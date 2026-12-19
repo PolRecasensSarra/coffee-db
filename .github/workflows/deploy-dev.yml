@@ -46,6 +46,7 @@ jobs:
         run: |
           pnpm exec wrangler d1 migrations apply DB --remote --env dev
           pnpm exec wrangler d1 migrations apply LIBRARY --remote --env dev
+          pnpm exec wrangler d1 migrations apply PHOTOS --remote --env dev
 
       - name: Deploy coffee-db-api
         working-directory: apps/api

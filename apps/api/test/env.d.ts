@@ -6,6 +6,7 @@ declare global {
     interface Env extends ApiEnv {
       CATALOG_MIGRATIONS: D1Migration[];
       LIBRARY_MIGRATIONS: D1Migration[];
+      PHOTOS_MIGRATIONS: D1Migration[];
     }
   }
 }

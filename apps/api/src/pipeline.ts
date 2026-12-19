@@ -26,6 +26,8 @@ export type AppEnv = {
     db: Db;
     /** The personal-library D1 (block 21.2). */
     library: Db;
+    /** Users' own coffee photos (card BumxdFXf). */
+    photos: Db;
     route: RouteDef;
     startedAt: number;
   };
@@ -120,6 +122,7 @@ export function pipeline(deps: ApiDeps, route: RouteDef): MiddlewareHandler<AppE
     c.set('appId', null);
     c.set('db', createDb(c.env.DB, { maxQueries: route.maxQueries }));
     c.set('library', createDb(c.env.LIBRARY, { maxQueries: route.maxQueries }));
+    c.set('photos', createDb(c.env.PHOTOS, { maxQueries: route.maxQueries }));
 
     if (route.level === 'internal') {
       await checkInternal(c, deps, route);

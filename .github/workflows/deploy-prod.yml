@@ -47,6 +47,7 @@ jobs:
         run: |
           pnpm exec wrangler d1 migrations apply DB --remote --env prod
           pnpm exec wrangler d1 migrations apply LIBRARY --remote --env prod
+          pnpm exec wrangler d1 migrations apply PHOTOS --remote --env prod
 
       - name: Deploy coffee-db-api
         if: startsWith(github.ref, 'refs/tags/api-v')

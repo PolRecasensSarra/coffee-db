@@ -38,7 +38,7 @@ export interface RouteDef {
 export const ROUTES = [
   { method: 'GET', path: '/v1/me', level: 'user', write: false, maxQueries: 2, maxBody: 0 },
   { method: 'PATCH', path: '/v1/me', level: 'user', write: true, maxQueries: 2, maxBody: 1024 },
-  // Catalog 1 + library up to 8 chunks + the lockdown read.
+  // Per database: catalog 1 + lockdown read, photos up to 8 chunks, library up to 8 chunks (18 in all, under D1's 50 per request).
   { method: 'DELETE', path: '/v1/me', level: 'user', write: true, maxQueries: 10, maxBody: 0 },
   { method: 'GET', path: '/v1/me/coffees', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/barcodes/:ean', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
@@ -50,6 +50,10 @@ export const ROUTES = [
   // Lockdown is checked inside, only when there is something to write.
   // 500 items of up to 32 KB do not fit: the app also splits by size.
   { method: 'POST', path: '/v1/library/sync', level: 'user', write: false, maxQueries: 3, maxBody: 1_000_000 },
+  // Own photos (card BumxdFXf): one WebP of ≤ 120 KB per library coffee.
+  { method: 'PUT', path: '/v1/library/photos/:coffeeId', level: 'user', write: true, maxQueries: 2, maxBody: 122_880 },
+  { method: 'GET', path: '/v1/library/photos/:coffeeId', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
+  { method: 'DELETE', path: '/v1/library/photos/:coffeeId', level: 'user', write: true, maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 0, maxBody: 0 },
   { method: 'POST', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 1, maxBody: 1024 },
   { method: 'GET', path: '/v1/internal/ping', level: 'internal', write: false, maxQueries: 2, maxBody: 0 },

@@ -67,6 +67,7 @@ export async function migrate(): Promise<void> {
   if (migrated) return;
   await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
   await applyD1Migrations(env.LIBRARY, env.LIBRARY_MIGRATIONS);
+  await applyD1Migrations(env.PHOTOS, env.PHOTOS_MIGRATIONS);
   migrated = true;
 }
 
@@ -206,6 +207,15 @@ export async function librarySql(statement: string, ...params: unknown[]): Promi
 
 export async function libraryRows<T>(statement: string, ...params: unknown[]): Promise<T[]> {
   return (await env.LIBRARY.prepare(statement).bind(...params).all<T>()).results;
+}
+
+/** Raw SQL on the photos D1, for test fixtures only. */
+export async function photosRun(statement: string, ...params: unknown[]): Promise<void> {
+  await env.PHOTOS.prepare(statement).bind(...params).run();
+}
+
+export async function photosAll<T>(statement: string, ...params: unknown[]): Promise<T[]> {
+  return (await env.PHOTOS.prepare(statement).bind(...params).all<T>()).results;
 }
 
 /** Raw SQL for test fixtures only (the app goes through packages/db). */
