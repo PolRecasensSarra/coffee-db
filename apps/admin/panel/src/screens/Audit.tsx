@@ -8,7 +8,7 @@ import { asText, date } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
-import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
+import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 
 type Kind = 'all' | 'coffee' | 'roaster' | 'admin' | 'action';
 const KINDS: { value: Kind; label: string; field: string }[] = [
@@ -50,8 +50,8 @@ function Row({ row, me }: { row: AuditRow; me: string }) {
   const { parts } = describeAudit(row, me);
   return (
     <tr>
-      <td className="whitespace-nowrap text-stone-600 tabular-nums">{date(row.createdAt)}</td>
-      <td>
+      <td className={`whitespace-nowrap text-stone-600 tabular-nums max-sm:row-start-2 ${SECOND_LINE}`}>{date(row.createdAt)}</td>
+      <td className="max-sm:row-start-1">
         <p className="break-words text-stone-800">
           {parts.map((part, i) =>
             typeof part === 'string' ? (
@@ -158,7 +158,7 @@ export function Audit() {
         <Empty>Nothing matches.</Empty>
       ) : (
         <div className={TABLE_BOX}>
-          <table className={`${TABLE} min-w-[36rem] table-fixed [&_td]:align-top`}>
+          <table className={`${TABLE} min-w-[36rem] table-fixed [&_td]:align-top ${STACKED} max-sm:[&_tbody_tr]:grid-cols-1`}>
             <thead>
               <tr>
                 <th className="w-44">When</th>

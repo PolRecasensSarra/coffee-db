@@ -10,7 +10,7 @@ import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { go, href } from '../router.ts';
-import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
+import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 
 function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((roaster: RoasterListItem) => void) | undefined }) {
   return (
@@ -42,7 +42,7 @@ function Website({ url }: { url: string | null }) {
   const href = safeUrl(url);
   if (href === null) return <span className="break-all">{url}</span>;
   return (
-    <a className="break-all underline" href={href} rel="noopener noreferrer" target="_blank">
+    <a className="break-all underline max-sm:block max-sm:truncate" href={href} rel="noopener noreferrer" target="_blank">
       {new URL(href).hostname.replace(/^www\./, '')}
     </a>
   );
@@ -52,7 +52,7 @@ function Website({ url }: { url: string | null }) {
 function RoasterTable({ items }: { items: RoasterListItem[] }) {
   return (
     <div className={TABLE_BOX}>
-      <table className={TABLE}>
+      <table className={`${TABLE} ${STACKED} max-sm:[&_tbody_tr]:grid-cols-[auto_minmax(0,1fr)_auto]`}>
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -66,7 +66,7 @@ function RoasterTable({ items }: { items: RoasterListItem[] }) {
         <tbody>
           {items.map((roaster) => (
             <tr key={roaster.id}>
-              <td>
+              <td className="max-sm:col-span-2 max-sm:row-start-1">
                 <span className="flex items-center gap-3">
                   <a className={ROW_LINK} href={href('roasters', roaster.id)}>
                     {roaster.name}
@@ -74,11 +74,14 @@ function RoasterTable({ items }: { items: RoasterListItem[] }) {
                   {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
                 </span>
               </td>
-              <td className="whitespace-nowrap">{roaster.countryCode === null ? '—' : countryOf(roaster.countryCode)}</td>
-              <td>
+              <td className={`whitespace-nowrap max-sm:col-start-1 max-sm:row-start-2 ${SECOND_LINE}`}>{roaster.countryCode === null ? '—' : countryOf(roaster.countryCode)}</td>
+              <td className={`max-sm:col-start-2 max-sm:row-start-2 max-sm:min-w-0 ${SECOND_LINE}`}>
                 <Website url={roaster.website} />
               </td>
-              <td className="text-right tabular-nums">{roaster.coffeeCount}</td>
+              <td className="text-right tabular-nums max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1">
+                {roaster.coffeeCount}
+                <span className="block text-xs text-stone-500 sm:hidden">{roaster.coffeeCount === 1 ? 'coffee' : 'coffees'}</span>
+              </td>
             </tr>
           ))}
         </tbody>

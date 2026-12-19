@@ -146,6 +146,8 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   const [state, setState] = useState<State>({ is: 'loading' });
   const [reauth, setReauth] = useState(false);
   const [jumping, setJumping] = useState(false);
+  /** Below lg the menu is a drawer: closed by a link, the dimmed page or Esc. */
+  const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState<string>();
   // Known once the System screen was opened: opening the panel asks for nothing else.
   const [lockdown, setLockdown] = useState(false);
@@ -158,6 +160,14 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   const toast = useToast();
 
   const ready = state.is === 'ready';
+  // Any link of the menu changes the page: the drawer closes.
+  useEffect(() => setMenu(false), [page, id]);
+  useEffect(() => {
+    if (!menu) return;
+    const press = (event: KeyboardEvent) => event.key === 'Escape' && setMenu(false);
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
+  }, [menu]);
   useEffect(() => {
     if (!ready) return;
     const press = (event: KeyboardEvent) => {
@@ -275,7 +285,10 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   return (
     <PanelContext.Provider value={panel}>
       <div className="flex min-h-screen flex-col lg:flex-row">
-        <aside className="flex shrink-0 flex-col gap-4 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5">
+        {menu ? <div aria-hidden="true" className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMenu(false)} /> : null}
+        <aside
+          className={`flex shrink-0 flex-col gap-4 border-b border-stone-200 bg-white px-3 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:border-r lg:border-b-0 lg:py-5 max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-72 max-lg:overflow-y-auto max-lg:border-r max-lg:border-b-0 max-lg:shadow-xl max-lg:transition-[translate,visibility] max-lg:duration-200 ${menu ? '' : 'max-lg:invisible max-lg:-translate-x-full'}`}
+        >
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 px-2">
             <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
               R
@@ -285,6 +298,9 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
               <span className="text-xs text-stone-600">Coffee DB admin</span>
             </div>
             <EnvironmentPill env={env} />
+            <button type="button" aria-label="Close menu" className="-mr-1 ml-auto flex size-9 cursor-pointer items-center justify-center rounded-lg text-stone-500 hover:bg-stone-100 lg:hidden" onClick={() => setMenu(false)}>
+              <Icon name="x" className="size-5" />
+            </button>
           </div>
           <div className="px-0.5">
             <button
@@ -297,14 +313,14 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
               <kbd className="hidden lg:inline">{MAC ? '⌘ K' : 'Ctrl K'}</kbd>
             </button>
           </div>
-          <nav aria-label="Screens" className="flex flex-row flex-wrap gap-1 lg:flex-col lg:flex-nowrap lg:gap-0.5">
+          <nav aria-label="Screens" className="flex flex-col gap-0.5">
             <a href={href('home')} aria-current={page === 'home' ? 'page' : undefined} className={NAV_LINK}>
               <Icon name="home" />
               Home
             </a>
             {GROUPS.map(([group, pages]) => (
-              <div key={group} className="contents lg:flex lg:flex-col lg:gap-0.5">
-                <span className="hidden px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-stone-500 uppercase lg:block">{group}</span>
+              <div key={group} className="flex flex-col gap-0.5">
+                <span className="px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-stone-500 uppercase">{group}</span>
                 {pages.map(([id, label, icon]) => (
                   <a
                     key={id}
@@ -320,7 +336,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
               </div>
             ))}
           </nav>
-          <div className="flex flex-col gap-2.5 border-t border-stone-200 px-2 pt-4 lg:mt-auto">
+          <div className="mt-auto flex flex-col gap-2.5 border-t border-stone-200 px-2 pt-4">
             <ThemeSwitch />
             <div className="flex min-w-0 flex-col">
               <span className="text-xs text-stone-500">Signed in as</span>
@@ -339,6 +355,19 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
+          <div className="sticky top-0 z-30 flex items-center gap-2 border-b border-stone-200 bg-white px-2 py-2 lg:hidden">
+            <button type="button" aria-label="Open menu" aria-expanded={menu} className="flex size-10 cursor-pointer items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100" onClick={() => setMenu(true)}>
+              <Icon name="menu" className="size-5" />
+            </button>
+            <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold text-on-fill dark:bg-brand-600">
+              R
+            </span>
+            <span className="text-sm font-semibold">Remembrew</span>
+            <EnvironmentPill env={env} />
+            <button type="button" aria-label="Open search" className="ml-auto flex size-10 cursor-pointer items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100" onClick={() => setJumping(true)}>
+              <Icon name="search" className="size-5" />
+            </button>
+          </div>
           {env === 'prod' ? (
             <header className="flex items-center gap-2 border-b border-red-800 bg-red-700 px-4 py-2 text-sm font-semibold text-on-fill">
               <Icon name="warning" />

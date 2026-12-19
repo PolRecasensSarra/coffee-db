@@ -10,7 +10,7 @@ import { Icon } from '../icons.tsx';
 import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { go, href } from '../router.ts';
-import { Loading, ROW_LINK, TABLE, TABLE_BOX } from '../ui.tsx';
+import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 
 // amber, emerald and orange 300 are written out: the theme darkens those names in dark mode.
 const AVATARS = [
@@ -183,7 +183,7 @@ function UserTable({ items, open, withEmail, emails }: TableProps) {
   const last = withEmail ? inCard : '';
   return (
     <div className={TABLE_BOX}>
-      <table className={TABLE}>
+      <table className={`${TABLE} ${STACKED} max-sm:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto_auto]`}>
         <thead>
           <tr>
             <th>User</th>
@@ -213,7 +213,7 @@ function UserTable({ items, open, withEmail, emails }: TableProps) {
                   if ((event.target as HTMLElement).closest('a') === null) go('users', opened ? undefined : user.uid);
                 }}
               >
-                <td className={opened ? 'shadow-[inset_2px_0_0_var(--color-brand-600)]' : ''}>
+                <td className={`max-sm:col-start-1 max-sm:row-start-1 ${opened ? 'shadow-[inset_2px_0_0_var(--color-brand-600)] max-sm:shadow-none' : ''}`}>
                   <span className="flex items-center gap-2.5">
                     <UserAvatar uid={user.uid} size="size-6" />
                     <a className={`${ROW_LINK} font-mono text-[13px] ${user.banned ? '!text-stone-400' : ''}`} href={href('users', user.uid)} title={user.uid}>
@@ -232,13 +232,23 @@ function UserTable({ items, open, withEmail, emails }: TableProps) {
                     )}
                   </td>
                 ) : null}
-                <td className={`text-right tabular-nums ${faded}`}>{user.approvedCount}</td>
-                <td className="text-right tabular-nums">
-                  {user.pendingCount > 0 ? <Badge tone="amber">{user.pendingCount}</Badge> : <span className="text-stone-400">0</span>}
+                <td className={`text-right tabular-nums max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-8.5! max-sm:text-left ${SECOND_LINE} ${faded}`}>
+                  {user.approvedCount}
+                  <span className="sm:hidden"> approved</span>
                 </td>
-                <td className={`whitespace-nowrap ${faded} ${last}`}>{date(user.lastSubmitAt)}</td>
-                <td className={`whitespace-nowrap ${user.banned ? 'text-stone-400' : 'text-stone-500'} ${inCard}`}>{date(user.createdAt)}</td>
-                <td>{user.banned ? <Badge tone="red">Banned</Badge> : null}</td>
+                <td className="text-right tabular-nums max-sm:col-start-3 max-sm:row-start-1">
+                  {user.pendingCount > 0 ? (
+                    <Badge tone="amber">
+                      {user.pendingCount}
+                      <span className="sm:hidden"> pending</span>
+                    </Badge>
+                  ) : (
+                    <span className="text-stone-400 max-sm:hidden">0</span>
+                  )}
+                </td>
+                <td className={`whitespace-nowrap max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:text-right ${SECOND_LINE} ${faded} ${last}`}>{date(user.lastSubmitAt)}</td>
+                <td className={`whitespace-nowrap max-sm:hidden! ${user.banned ? 'text-stone-400' : 'text-stone-500'} ${inCard}`}>{date(user.createdAt)}</td>
+                <td className="max-sm:col-start-2 max-sm:row-start-1 max-sm:text-right">{user.banned ? <Badge tone="red">Banned</Badge> : null}</td>
               </tr>
             );
           })}

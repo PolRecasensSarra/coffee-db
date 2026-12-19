@@ -8,6 +8,17 @@ export const TABLE_BOX = 'overflow-x-auto rounded-xl border border-stone-200 bg-
 export const TABLE =
   'w-full border-separate border-spacing-0 text-left text-sm [&_tbody_td]:border-b [&_tbody_td]:border-stone-100 [&_tbody_td]:px-4 [&_tbody_td]:py-3 [&_tbody_th]:border-b [&_tbody_th]:border-stone-100 [&_tbody_th]:px-4 [&_tbody_th]:py-2 [&_tbody_tr:hover]:bg-stone-50 [&_tbody_tr:last-child>*]:border-b-0 [&_thead_th]:border-b [&_thead_th]:border-stone-200 [&_thead_th]:bg-stone-50 [&_thead_th]:px-4 [&_thead_th]:py-2.5 [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:whitespace-nowrap [&_thead_th]:text-stone-600';
 
+/**
+ * Below sm a table becomes a stacked list: no titles, each row a small grid
+ * whose cells each screen places with max-sm:col-start-N / row-start-N.
+ * Nothing changes from sm up.
+ */
+export const STACKED =
+  'max-sm:block max-sm:min-w-0 max-sm:[&_thead]:sr-only max-sm:[&_tbody]:block max-sm:[&_tbody_tr]:grid max-sm:[&_tbody_tr]:items-center max-sm:[&_tbody_tr]:gap-x-3 max-sm:[&_tbody_tr]:gap-y-0.5 max-sm:[&_tbody_tr]:border-b max-sm:[&_tbody_tr]:border-stone-100 max-sm:[&_tbody_tr]:px-4 max-sm:[&_tbody_tr]:py-3 max-sm:[&_tbody_tr:last-child]:border-b-0 max-sm:[&_tbody_td]:block max-sm:[&_tbody_td]:border-0 max-sm:[&_tbody_td]:p-0 max-sm:[&_input[type=checkbox]]:size-5';
+
+/** In a stacked row: the small grey second line. */
+export const SECOND_LINE = 'max-sm:text-xs max-sm:text-stone-500';
+
 /** A link to a coffee, roaster or user inside a list. */
 export const ROW_LINK = 'font-medium text-stone-900 no-underline hover:text-brand-700 hover:underline dark:hover:text-brand-400';
 

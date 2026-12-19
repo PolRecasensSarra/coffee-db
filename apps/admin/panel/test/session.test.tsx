@@ -76,11 +76,35 @@ describe('session', () => {
 
   it('marks prod clearly, and says which screens exist', async () => {
     start({ projectId: 'remembrew-prod' });
-    expect(await screen.findByText('prod')).toBeTruthy();
+    // The pill is in the sidebar and in the top bar of narrow screens.
+    expect(await screen.findAllByText('prod')).toHaveLength(2);
     expect(screen.getByRole('banner').className).toContain('bg-red-700');
     window.location.hash = '#/nothing';
     await screen.findByText('There is no such screen.');
     expect(environment('demo-remembrew')).toBe('local');
+  });
+
+  it('opens the menu as a drawer below lg, and closes it with Esc, the X or another page', async () => {
+    start();
+    const user = userEvent.setup();
+    const open = await screen.findByRole('button', { name: 'Open menu' });
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    await user.click(open);
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+    await user.keyboard('{Escape}');
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    await user.click(open);
+    await user.click(screen.getByRole('button', { name: 'Close menu' }));
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    await user.click(open);
+    window.location.hash = '#/catalog';
+    await waitFor(() => expect(open.getAttribute('aria-expanded')).toBe('false'));
+  });
+
+  it('opens the same search dialog from the top bar', async () => {
+    start();
+    await userEvent.click(await screen.findByRole('button', { name: 'Open search' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('signs in again from the top bar, with a password when the account has one', async () => {

@@ -178,7 +178,7 @@ function Value({ parts }: { parts: Part[] }) {
 /** The key of a shortcut, inside its button: hidden from screen readers so the button keeps its plain name. */
 function Key({ children }: { children: ReactNode }) {
   return (
-    <kbd aria-hidden="true" className="border-current/25 bg-transparent text-current opacity-75">
+    <kbd aria-hidden="true" className="hidden border-current/25 bg-transparent text-current opacity-75 sm:inline">
       {children}
     </kbd>
   );
