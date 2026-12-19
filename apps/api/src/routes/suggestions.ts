@@ -125,7 +125,7 @@ export async function postSuggestion(c: Ctx, now: number) {
     await write(c, [
       ensureUser,
       count,
-      ...ownCoffeeWrites(result.data, row, roaster?.name ?? '', now, filtered(offensiveTextsOf(result.data))),
+      ...ownCoffeeWrites(result.data, row, roaster?.name ?? '', now, filtered(offensiveTextsOf({ ...result.data, roaster: { name: roaster?.name ?? '' } }))),
       ...takeBack,
       ...(open === undefined ? [] : [counted(-1)]),
     ]);
