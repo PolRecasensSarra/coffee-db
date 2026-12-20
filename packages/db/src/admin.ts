@@ -53,12 +53,12 @@ export const ADMIN_QUERIES = {
   approvedAddedSince: "SELECT created_at FROM coffees WHERE status = 'approved' AND created_at >= ? ORDER BY created_at LIMIT 10000",
   /** The queue: pending, oldest first, paged by (created_at, id). Params: after created_at, after id, limit. */
   pendingPage:
-    'SELECT c.id, c.name, c.created_by, c.created_at, c.updated_at, c.possible_duplicates, r.name AS roaster_name, ' +
+    'SELECT c.id, c.name, c.created_by, c.created_at, c.updated_at, c.possible_duplicates, c.offensive_words, r.name AS roaster_name, ' +
     "r.status AS roaster_status FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.status = 'pending' " +
     'AND (c.created_at, c.id) > (?, ?) ORDER BY c.created_at, c.id LIMIT ?',
   /** The open proposed changes of the queue, same order and params as pendingPage. */
   suggestionsPage:
-    'SELECT s.id, s.coffee_id, s.created_by, s.created_at, s.changes, c.name, c.updated_at, r.name AS roaster_name, ' +
+    'SELECT s.id, s.coffee_id, s.created_by, s.created_at, s.changes, c.name, c.updated_at, s.offensive_words, r.name AS roaster_name, ' +
     "r.status AS roaster_status FROM suggestions s CROSS JOIN coffees c ON c.id = s.coffee_id JOIN roasters r ON r.id = c.roaster_id " +
     "WHERE s.status = 'open' AND (s.created_at, s.id) > (?, ?) ORDER BY s.created_at, s.id LIMIT ?",
   suggestionById: 'SELECT * FROM suggestions WHERE id = ? LIMIT 1',
@@ -153,6 +153,8 @@ export const ADMIN_QUERIES = {
 } as const;
 
 export const ADMIN_WRITES = {
+  /** The admin saved the coffee, so the admin has already looked at what the automatic filter found (card 5gjteBLj). Param: id. */
+  clearOffensiveWords: 'UPDATE coffees SET offensive_words = NULL WHERE id = ?1',
   /**
    * Stops the whole batch (and undoes it) unless the statement just before
    * changed exactly ?1 rows: the optimistic lock of If-Match, or "all 50

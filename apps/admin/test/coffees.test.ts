@@ -1,5 +1,5 @@
 /** Coffees in the admin API (block 5.6), against a real local D1. */
-import { coffeeNameKey } from '@coffee-db/core-ts';
+import { coffeeNameKey, newUuidV7 } from '@coffee-db/core-ts';
 import { seedEan } from '@coffee-db/db/testing';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ADMIN, coffeeBody, coffeeFixture, harness, roasterFixture, row, rows, sql, stat, webp, type Harness } from './helpers.ts';
@@ -55,6 +55,27 @@ describe('GET /v1/admin/queue', () => {
     await sql('UPDATE coffees SET possible_duplicates = ?, created_at = 0 WHERE id = ?', JSON.stringify([{ id: twin.id }]), coffee.id);
     const body = await json<{ items: { id: string; possibleDuplicates: { id: string }[] }[] }>(await h.call('GET', '/v1/admin/queue?limit=1'), 200);
     expect(body.items[0]).toMatchObject({ id: coffee.id, possibleDuplicates: [{ id: twin.id }] });
+  });
+
+  it('carries what the automatic filter found, in coffees and in changes', async () => {
+    const coffee = await coffeeFixture();
+    await sql('UPDATE coffees SET offensive_words = ?, created_at = 0 WHERE id = ?', '["mierda"]', coffee.id);
+    const approved = await coffeeFixture({ status: 'approved' });
+    const suggestion = newUuidV7(h.clock.now);
+    await sql(
+      "INSERT INTO suggestions (id, coffee_id, created_by, changes, base, created_at, updated_at, offensive_words) VALUES (?, ?, NULL, ?, '{}', 1, 1, ?)",
+      suggestion,
+      approved.id,
+      JSON.stringify({ name: 'Café de mierda' }),
+      '["mierda"]',
+    );
+    const body = await json<{ items: { id: string; offensiveWords: string[] | null }[] }>(await h.call('GET', '/v1/admin/queue?limit=50'), 200);
+    expect(body.items.find((item) => item.id === coffee.id)?.offensiveWords).toEqual(['mierda']);
+    expect(body.items.find((item) => item.id === suggestion)?.offensiveWords).toEqual(['mierda']);
+    expect(body.items.find((item) => item.id === approved.id)).toBeUndefined();
+    const clean = await coffeeFixture();
+    const again = await json<{ items: { id: string; offensiveWords: string[] | null }[] }>(await h.call('GET', '/v1/admin/queue?limit=50'), 200);
+    expect(again.items.find((item) => item.id === clean.id)?.offensiveWords).toBeNull();
   });
 
   it('refuses a bad cursor', async () => {
@@ -409,6 +430,14 @@ describe('PUT /v1/admin/coffees/{id}', () => {
     // The same shape as what was sent, so the two compare field by field.
     expect(JSON.parse(String(audit?.before))).toMatchObject({ id: coffee.id, roaster: { id: coffee.roaster }, origins: expect.any(Array) as unknown, packages: [{ barcode: ean(2) }] });
     expect(JSON.parse(String(audit?.before))).not.toHaveProperty('status');
+  });
+
+  it('clears what the automatic filter found, as the admin has looked at it', async () => {
+    const coffee = await coffeeFixture({ status: 'pending' });
+    await sql('UPDATE coffees SET offensive_words = ? WHERE id = ?', '["mierda"]', coffee.id);
+    const body = coffeeBody({ id: coffee.id, name: 'Edited name', roaster: { id: coffee.roaster } });
+    await json(await h.call('PUT', `/v1/admin/coffees/${coffee.id}`, { json: body, ifMatch: coffee.updatedAt }), 200);
+    expect(await row('SELECT offensive_words FROM coffees WHERE id = ?', coffee.id)).toEqual({ offensive_words: null });
   });
 
   it('audits an edit that changes nothing with a before equal to the after, field by field', async () => {

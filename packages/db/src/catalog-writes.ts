@@ -99,9 +99,11 @@ export const CATALOG_WRITES = {
   countSubmission:
     'UPDATE users SET pending_count = pending_count + 1, ' +
     'day_count = CASE WHEN day_key = ?1 THEN day_count + 1 ELSE 1 END, day_key = ?1, last_submit_at = ?2 WHERE uid = ?3',
-  /** Params: id, coffee id, uid, JSON changes, JSON base, now. */
+  /** Params: id, coffee id, uid, JSON changes, JSON base, now, JSON offensive words (or null). */
   insertSuggestion:
-    'INSERT INTO suggestions (id, coffee_id, created_by, changes, base, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)',
+    'INSERT INTO suggestions (id, coffee_id, created_by, changes, base, created_at, updated_at, offensive_words) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)',
+  /** What the automatic filter found in a coffee a user sent or changed (card 5gjteBLj). Params: id, JSON list (or null). */
+  setOffensiveWords: 'UPDATE coffees SET offensive_words = ?2 WHERE id = ?1',
   /** A new change takes the place of the open one, or the user took it back. Param: id. */
   deleteOpenSuggestion: "DELETE FROM suggestions WHERE id = ? AND status = 'open'",
   /** The 21st of a UTC day breaks the CHECK and undoes the batch. Params: day, uid. */

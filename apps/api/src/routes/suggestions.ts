@@ -1,3 +1,4 @@
+import { isAdminUid } from '@coffee-db/auth';
 import {
   SUGGESTION_KEYS,
   applyChanges,
@@ -5,8 +6,10 @@ import {
   changesKey,
   coffeeColumns,
   coffeeNameKey,
+  findOffensive,
   isCatalogBarcode,
   newUuidV7,
+  offensiveTextsOf,
   submissionOfStored,
   uuidV7Schema,
   type CoffeeSubmission,
@@ -49,9 +52,10 @@ async function write(c: Ctx, statements: readonly Query[]) {
 
 /**
  * The user's own coffee, not reviewed yet: it takes the change at once, as
- * the admin will look at all of it anyway.
+ * the admin will look at all of it anyway. The automatic filter runs again
+ * on the whole coffee, so the mark goes away when the word is taken out.
  */
-function ownCoffeeWrites(coffee: CoffeeSubmission, current: Row, roasterName: string, now: number): Query[] {
+function ownCoffeeWrites(coffee: CoffeeSubmission, current: Row, roasterName: string, now: number, offensive: readonly string[]): Query[] {
   const roasterId = current.roaster_id as string;
   const nameKey = coffeeNameKey(coffee.name, roasterName);
   if (nameKey === '') throw invalid('The coffee name needs letters or digits.');
@@ -66,6 +70,7 @@ function ownCoffeeWrites(coffee: CoffeeSubmission, current: Row, roasterName: st
     ...(coffee.origins.length > 0 ? [{ sql: CATALOG_WRITES.insertOrigins, params: [id, JSON.stringify(coffee.origins)] }] : []),
     ...(coffee.packages.length > 0 ? [{ sql: CATALOG_WRITES.insertPackages, params: [id, JSON.stringify(coffee.packages)] }] : []),
     ...(barcodes.length > 0 ? [{ sql: CATALOG_WRITES.insertBarcodes, params: [id, JSON.stringify(barcodes)] }] : []),
+    { sql: CATALOG_WRITES.setOffensiveWords, params: [id, offensive.length > 0 ? JSON.stringify(offensive) : null] },
     { sql: CATALOG_WRITES.touchLastChange, params: [String(now), now] },
   ];
 }
@@ -106,6 +111,8 @@ export async function postSuggestion(c: Ctx, now: number) {
   if (!result.success) throw invalid(describeIssues(result.error));
   const changes = changedFields(current, result.data);
   const empty = Object.keys(changes).length === 0;
+  // Automatic filter: it only marks; the admin's own changes are not filtered.
+  const filtered = (texts: string[]) => (isAdminUid(uid, c.env.ADMIN_UIDS) ? [] : findOffensive(texts));
   const open = sent.find((s) => s.status === 'open');
   const ensureUser: Query = { sql: CATALOG_WRITES.ensureUser, params: [uid, now] };
   const count: Query = { sql: CATALOG_WRITES.countSuggestion, params: [utcDayKey(now), uid] };
@@ -118,7 +125,7 @@ export async function postSuggestion(c: Ctx, now: number) {
     await write(c, [
       ensureUser,
       count,
-      ...ownCoffeeWrites(result.data, row, roaster?.name ?? '', now),
+      ...ownCoffeeWrites(result.data, row, roaster?.name ?? '', now, filtered(offensiveTextsOf({ ...result.data, roaster: { name: roaster?.name ?? '' } }))),
       ...takeBack,
       ...(open === undefined ? [] : [counted(-1)]),
     ]);
@@ -134,6 +141,7 @@ export async function postSuggestion(c: Ctx, now: number) {
   }
 
   const suggestionId = newUuidV7(now);
+  const offensive = filtered(offensiveTextsOf(changes as Partial<CoffeeSubmission>));
   const before = Object.fromEntries(Object.keys(changes).map((name) => [name, current[name as keyof CoffeeSubmission]]));
   await write(c, [
     ensureUser,
@@ -141,7 +149,7 @@ export async function postSuggestion(c: Ctx, now: number) {
     ...takeBack,
     {
       sql: CATALOG_WRITES.insertSuggestion,
-      params: [suggestionId, id.data, uid, JSON.stringify(changes), JSON.stringify(before), now],
+      params: [suggestionId, id.data, uid, JSON.stringify(changes), JSON.stringify(before), now, offensive.length > 0 ? JSON.stringify(offensive) : null],
     },
     ...(open === undefined ? [counted(1)] : []),
   ]);

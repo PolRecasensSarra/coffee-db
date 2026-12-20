@@ -6,9 +6,11 @@ import {
   coffeeSubmissionSchema,
   componentsKey,
   dedupeKey,
+  findOffensive,
   findSimilar,
   isCatalogBarcode,
   newUuidV7,
+  offensiveTextsOf,
   readWebpInfo,
   roasterNameKey,
   uuidV7Time,
@@ -258,6 +260,9 @@ export async function postCoffee(c: Ctx, now: number) {
       ],
     },
   ];
+  // Automatic filter: it only marks the coffee (the author sees nothing); the admin's own coffees are not filtered.
+  const offensive = admin ? [] : findOffensive(offensiveTextsOf(coffee));
+  if (offensive.length > 0) writes.push({ sql: CATALOG_WRITES.setOffensiveWords, params: [coffee.id, JSON.stringify(offensive)] });
   if (coffee.origins.length > 0) writes.push({ sql: CATALOG_WRITES.insertOrigins, params: [coffee.id, JSON.stringify(coffee.origins)] });
   if (coffee.packages.length > 0) writes.push({ sql: CATALOG_WRITES.insertPackages, params: [coffee.id, JSON.stringify(coffee.packages)] });
   if (barcodes.length > 0) writes.push({ sql: CATALOG_WRITES.insertBarcodes, params: [coffee.id, JSON.stringify(barcodes)] });

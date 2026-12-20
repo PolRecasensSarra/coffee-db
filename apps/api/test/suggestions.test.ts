@@ -89,6 +89,37 @@ describe('POST /v1/coffees/:id/suggestions', () => {
     expect(await row('SELECT edition FROM coffees WHERE id = ?', id)).toEqual({ edition: null });
   });
 
+  describe('the automatic filter (card 5gjteBLj)', () => {
+    const words = (id: string) => row<{ offensive_words: string | null }>('SELECT offensive_words FROM coffees WHERE id = ?', id);
+
+    it("marks the user's own coffee when the change adds a word, and clears it when the change takes it out", async () => {
+      const id = await coffeeFixture({ status: 'pending' });
+      await sql('INSERT OR IGNORE INTO users (uid, created_at) VALUES (?, 1)', USER_UID);
+      await sql('UPDATE coffees SET created_by = ? WHERE id = ?', USER_UID, id);
+      expect((await send(id, { description: 'Un café de mierda' })).status).toBe(200);
+      expect(await words(id)).toEqual({ offensive_words: '["mierda"]' });
+      expect((await send(id, { description: 'Un café rico' })).status).toBe(200);
+      expect(await words(id)).toEqual({ offensive_words: null });
+    });
+
+    it("also looks at the roaster's name when the user changes their own coffee", async () => {
+      const id = await coffeeFixture({ status: 'pending' });
+      await sql('INSERT OR IGNORE INTO users (uid, created_at) VALUES (?, 1)', USER_UID);
+      await sql('UPDATE coffees SET created_by = ? WHERE id = ?', USER_UID, id);
+      await sql('UPDATE roasters SET name = ? WHERE id = (SELECT roaster_id FROM coffees WHERE id = ?)', 'Puta Roasters', id);
+      expect((await send(id, { edition: 'Winter lot' })).status).toBe(200);
+      expect(await words(id)).toEqual({ offensive_words: '["puta"]' });
+    });
+
+    it('stores what it finds in a change to an approved coffee, and nothing when it is clean', async () => {
+      const id = await approved();
+      expect((await send(id, { name: 'Café de mierda' })).status).toBe(201);
+      expect(await row('SELECT offensive_words FROM suggestions WHERE coffee_id = ? AND status = ?', id, 'open')).toEqual({ offensive_words: '["mierda"]' });
+      expect((await send(id, { edition: 'Winter lot' })).status).toBe(201);
+      expect(await row('SELECT offensive_words FROM suggestions WHERE coffee_id = ? AND status = ?', id, 'open')).toEqual({ offensive_words: null });
+    });
+  });
+
   it('429 after 20 changes in a day', async () => {
     const id = await approved();
     for (let i = 0; i < 20; i++) expect((await send(id, { edition: `Lot ${i}` })).status).toBe(201);

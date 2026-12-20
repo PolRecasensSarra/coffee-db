@@ -117,6 +117,36 @@ describe('a new coffee', () => {
   });
 });
 
+describe('the automatic filter (card 5gjteBLj)', () => {
+  const words = (id: string) => row<{ offensive_words: string | null }>('SELECT offensive_words FROM coffees WHERE id = ?', id);
+
+  it('marks a coffee with an offensive word, and the answer does not change', async () => {
+    const coffee = submission({ description: 'Un café de mierda' });
+    const res = await send(coffee);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ id: coffee.id, status: 'pending' });
+    expect(await words(coffee.id as string)).toEqual({ offensive_words: '["mierda"]' });
+  });
+
+  it('leaves a clean coffee unmarked', async () => {
+    const coffee = submission({ description: 'Chocolate con leche y cacao' });
+    expect((await send(coffee)).status).toBe(201);
+    expect(await words(coffee.id as string)).toEqual({ offensive_words: null });
+  });
+
+  it("does not filter the admin's own coffees", async () => {
+    const coffee = submission({ description: 'Un café de mierda' });
+    expect((await send(coffee, 'admin')).status).toBe(201);
+    expect(await words(coffee.id as string)).toEqual({ offensive_words: null });
+  });
+
+  it('also looks at the name of a roaster typed by the user', async () => {
+    const coffee = submission({ roaster: { name: 'Puta Roasters' } });
+    expect((await send(coffee)).status).toBe(201);
+    expect(await words(coffee.id as string)).toEqual({ offensive_words: '["puta"]' });
+  });
+});
+
 describe('the catalog id (Part 0-B)', () => {
   it('a retry by the same author answers 200 with the current state and writes nothing', async () => {
     const coffee = submission();

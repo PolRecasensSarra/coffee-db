@@ -70,6 +70,7 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       mergedInto: null,
       rejectReason: null,
       rejectNote: null,
+      offensiveWords: null,
       ...change,
     },
     origins: [],

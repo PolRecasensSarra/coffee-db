@@ -18,16 +18,17 @@ const change = {
   updatedAt: 7,
   roasterName: 'Nomad',
   roasterStatus: 'approved' as const,
+  offensiveWords: null,
   fields: 2,
 };
 
 const detail = (changes: Record<string, unknown>): SuggestionDetail => ({
-  suggestion: { id: 's1', coffeeId: 'c1', createdBy: 'u1', changes, status: 'open', createdAt: 1 },
+  suggestion: { id: 's1', coffeeId: 'c1', createdBy: 'u1', changes, status: 'open', createdAt: 1, offensiveWords: null },
   coffee: {
     id: 'c1', name: 'Guji', roasterId: 'r1', description: null, productUrl: null, hasFrontPhoto: false, hasBackPhoto: false, edition: null,
     limitedEdition: false, discontinued: false, composition: 'singleOrigin', importer: null, roastLevel: null, bestFor: [], species: null,
     arabicaPercent: null, isDecaf: false, decafMethod: null, isSpecialty: false, scaScore: null, roasterNotes: ['Peach'], certifications: [],
-    status: 'approved', createdBy: null, createdVia: 'app', createdAt: 1, updatedAt: 7, reviewedBy: null, reviewedAt: null, mergedInto: null, rejectReason: null, rejectNote: null,
+    status: 'approved', createdBy: null, createdVia: 'app', createdAt: 1, updatedAt: 7, reviewedBy: null, reviewedAt: null, mergedInto: null, rejectReason: null, rejectNote: null, offensiveWords: null,
   },
   origins: [{ position: 0, countryCode: 'ET', region: null, producer: null, washingStation: null, altitudeMin: null, altitudeMax: null, varieties: [], harvest: null, process: 'washed', processDetail: null, percent: null }],
   packages: [],
@@ -57,6 +58,25 @@ describe('a proposed change', () => {
     expect(await screen.findByText('1 change')).toBeTruthy();
     expect(screen.getByText('2 changes')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Guji' }).getAttribute('href')).toBe('#/suggestion/s1');
+  });
+
+  it('marks a change with offensive words in the queue, and shows them on its page while it is open', async () => {
+    const client = open();
+    client.queue.mockResolvedValue(queuePage([{ ...change, offensiveWords: ['mierda'] }, item(2)], { counts: { pending: 1, roastersPending: 0, reportsOpen: 0, suggestionsOpen: 1 } }));
+    const found = detail(CHANGES);
+    client.getSuggestion.mockResolvedValue({ ...found, suggestion: { ...found.suggestion, offensiveWords: ['mierda'] } });
+    expect(await screen.findByText('⚠ Offensive words')).toBeTruthy();
+    await userEvent.click(screen.getByRole('link', { name: 'Guji' }));
+    expect(await screen.findByText('⚠ Offensive words: mierda')).toBeTruthy();
+  });
+
+  it('shows no pill on the page of a change that is not open any more', async () => {
+    const client = open();
+    const found = detail(CHANGES);
+    client.getSuggestion.mockResolvedValue({ ...found, suggestion: { ...found.suggestion, status: 'applied', offensiveWords: ['mierda'] } });
+    await userEvent.click(await screen.findByRole('link', { name: 'Guji' }));
+    await screen.findByText('Process');
+    expect(screen.queryByText(/Offensive words/)).toBeNull();
   });
 
   it('shows the changed fields and applies the ticked ones', async () => {

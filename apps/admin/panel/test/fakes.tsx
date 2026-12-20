@@ -16,6 +16,7 @@ export const item = (n: number, change: Partial<QueueCoffee> = {}): QueueCoffee 
   createdAt: 1_765_300_000_000 + n,
   updatedAt: 1_765_300_000_000 + n,
   possibleDuplicates: [],
+  offensiveWords: null,
   roasterName: 'Roaster',
   roasterStatus: 'approved',
   ...change,

@@ -46,6 +46,7 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       mergedInto: null,
       rejectReason: null,
       rejectNote: null,
+      offensiveWords: null,
       ...change,
     },
     origins: [],
@@ -145,6 +146,18 @@ describe('review', () => {
     await userEvent.type(screen.getByLabelText('Note for the author (optional)'), '  Blurry  ');
     await confirm('Other…');
     expect(client.reject).toHaveBeenCalledWith(A, 100, { reason: 'other', note: 'Blurry' });
+  });
+
+  it('shows the words the automatic filter found, only while the coffee waits', async () => {
+    open({ [A]: detail(A, { status: 'pending', offensiveWords: ['mierda', 'puta'] }) });
+    await ready();
+    expect(screen.getByText('⚠ Offensive words: mierda, puta')).toBeTruthy();
+  });
+
+  it('shows no filter pill when nothing was found, or the coffee is not waiting', async () => {
+    open({ [A]: detail(A, { status: 'approved', offensiveWords: ['mierda'] }) });
+    await ready();
+    expect(screen.queryByText(/Offensive words/)).toBeNull();
   });
 
   it('says why a rejected coffee was rejected', async () => {

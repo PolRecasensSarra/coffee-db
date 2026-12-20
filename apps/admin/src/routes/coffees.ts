@@ -466,6 +466,7 @@ export function replaceWrites(id: string, coffee: CoffeeSubmission, resolved: Re
   const writes: Query[] = [
     ...newRoasterWrites(resolved, now),
     ...guarded({ sql: ADMIN_WRITES.updateCoffee, params: [id, ...coffeeColumns(coffee, resolved.roaster.id, resolved.nameKey), now, expected] }),
+    { sql: ADMIN_WRITES.clearOffensiveWords, params: [id] },
     { sql: ADMIN_WRITES.deleteOrigins, params: [id] },
     { sql: ADMIN_WRITES.deletePackages, params: [id] },
     { sql: ADMIN_WRITES.deleteBarcodesOf, params: [JSON.stringify(freeBarcodesOf)] },

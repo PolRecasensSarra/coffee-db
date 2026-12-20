@@ -37,6 +37,10 @@ const row: CoffeeRow = {
 const photo = { front: '/img/a/front.webp', thumb: '/img/a/thumb.webp' };
 
 describe('toPublishedCoffee', () => {
+  it('never publishes what the automatic filter found', () => {
+    expect(JSON.stringify(toPublishedCoffee({ ...row, offensive_words: '["mierda"]' }, 'guji-1', photo))).not.toContain('mierda');
+  });
+
   it('publishes a verified coffee without anything about its author or review', () => {
     expect(toPublishedCoffee(row, 'guji-1', photo)).toStrictEqual({
       id: row.id,

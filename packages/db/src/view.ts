@@ -8,7 +8,7 @@ const BOOLEAN_COLUMNS = new Set([
   'banned',
   'notify_by_email',
 ]);
-const JSON_COLUMNS = new Set(['best_for', 'roaster_notes', 'certifications', 'possible_duplicates', 'varieties', 'before', 'after', 'changes', 'base']);
+const JSON_COLUMNS = new Set(['best_for', 'roaster_notes', 'certifications', 'possible_duplicates', 'varieties', 'before', 'after', 'changes', 'base', 'offensive_words']);
 
 /** A D1 row as the panel reads it: camelCase, real booleans and lists. */
 export function view(row: Record<string, unknown>, omit: readonly string[] = []): Record<string, unknown> {
