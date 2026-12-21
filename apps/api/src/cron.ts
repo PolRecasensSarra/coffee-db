@@ -13,6 +13,7 @@ import {
   JOBS_WRITES,
   INTERNAL_WRITES,
   LIBRARY_PURGE_TOMBSTONES,
+  LIBRARY_PURGE_USAGE,
   TOMBSTONE_MS,
   createDb,
   utcDayKey,
@@ -108,7 +109,7 @@ async function start(env: Env, deps: CronDeps, now: number, workflow: string, in
 }
 
 /**
- * The daily cleanup: at most 11 queries. False when a statement reached its
+ * The daily cleanup: at most 13 queries. False when a statement reached its
  * limit, so the next run goes on.
  */
 async function cleanup(db: Db, library: Db, now: number): Promise<boolean> {
@@ -139,6 +140,7 @@ async function cleanup(db: Db, library: Db, now: number): Promise<boolean> {
       again,
     ),
     await library.run({ sql: LIBRARY_PURGE_TOMBSTONES, params: [now - TOMBSTONE_MS] }, again),
+    await library.run({ sql: LIBRARY_PURGE_USAGE, params: [utcDayKey(now)] }, again),
   ];
   return rejected.length < REJECTED_BATCH && removed.every((count) => count < BATCH);
 }
@@ -148,7 +150,7 @@ export async function runCron(env: Env, deps: CronDeps = {}): Promise<CronResult
   const today = utcDayKey(now);
   const hour = new Date(now).getUTCHours();
   const db = createDb(env.DB, { maxQueries: 20 });
-  const library = createDb(env.LIBRARY, { maxQueries: 1 });
+  const library = createDb(env.LIBRARY, { maxQueries: 2 });
   const dispatched: Job[] = [];
   const alerts = new Set<AlertCode>();
 

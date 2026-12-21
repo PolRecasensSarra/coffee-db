@@ -2,7 +2,7 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { JOBS_QUERIES, JOBS_WRITES, LIBRARY_PURGE_TOMBSTONES } from '../src/index.ts';
+import { JOBS_QUERIES, JOBS_WRITES, LIBRARY_PURGE_TOMBSTONES, LIBRARY_PURGE_USAGE } from '../src/index.ts';
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
@@ -39,5 +39,9 @@ describe('no job statement walks a whole table', () => {
     const plan = await planOf(env.LIBRARY, LIBRARY_PURGE_TOMBSTONES);
     expect(plan).not.toMatch(/\bSCAN\b/);
     expect(plan).toMatch(/items_tombstones/);
+  });
+
+  it('purging the usage of past days', async () => {
+    expect(await planOf(env.LIBRARY, LIBRARY_PURGE_USAGE)).not.toMatch(/\bSCAN\b/);
   });
 });

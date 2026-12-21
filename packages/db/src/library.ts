@@ -26,7 +26,25 @@ export const POPULAR_MAX = 20;
 /** Items per sync request, each way (block 21.4). */
 export const LIBRARY_PAGE = 500;
 
+/**
+ * The most one user writes per UTC day: items (a photo counts as one) and
+ * characters of JSON. A whole library fits in one day, and one account can
+ * use only a small part of the free plan's daily writes (100,000 rows, about
+ * 5 per new item), shared by everybody.
+ */
+export const DAILY_ITEMS = 3_000;
+export const DAILY_CHARS = 10_000_000;
+
 export const LIBRARY_SQL = {
+  /**
+   * Counts what the user is about to write today; no row when it would pass
+   * the day's maximum (then nothing is counted). Params: UTC day, uid, items,
+   * chars, DAILY_ITEMS, DAILY_CHARS.
+   */
+  countUsage:
+    'INSERT INTO sync_usage (day, uid, items, chars) VALUES (?1, ?2, ?3, ?4) ' +
+    'ON CONFLICT (day, uid) DO UPDATE SET items = sync_usage.items + excluded.items, chars = sync_usage.chars + excluded.chars ' +
+    'WHERE sync_usage.items + excluded.items <= ?5 AND sync_usage.chars + excluded.chars <= ?6 RETURNING items',
   /**
    * Upsert many items in one statement; last write wins per row (21.4).
    * Every row gets a stamp above anything the user has (and at least the

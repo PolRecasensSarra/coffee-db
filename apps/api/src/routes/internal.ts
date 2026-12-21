@@ -14,6 +14,9 @@ import {
   JOBS_QUERIES,
   JOBS_WRITES,
   LIBRARY_DELETE_MANY,
+  PHOTOS_DELETE_MANY,
+  PHOTO_DELETE_CHUNK,
+  PHOTO_DELETE_ROUNDS,
   LIBRARY_SQL,
   POPULAR_MAX,
   POPULAR_MIN_USERS,
@@ -294,11 +297,19 @@ const reconcileSchema = z.strictObject({ uids: z.array(z.string().regex(/^[A-Za-
  * POST /v1/internal/accounts/reconcile (block 7.3): accounts that no longer
  * exist in Auth (deleted from the console, or a DELETE /v1/me cut halfway).
  * The daily workflow compares Auth with D1 and sends the difference here:
- * the same as DELETE /v1/me in D1. `done: false` = call again.
+ * the same as DELETE /v1/me in D1. `done: false` = call again. Photos go
+ * first: the workflow finds gone accounts by their user row and library, so
+ * those stay until no photo is left.
  */
 export async function reconcileAccounts(c: Ctx) {
   const { uids } = await readJson(c, reconcileSchema);
   const json = JSON.stringify([...new Set(uids)]);
+  const photos = c.get('photos');
+  for (let round = 0; ; round++) {
+    if (round === PHOTO_DELETE_ROUNDS) return c.json({ done: false });
+    const removed = await photos.run({ sql: PHOTOS_DELETE_MANY, params: [json] }, { idempotent: true });
+    if (removed < PHOTO_DELETE_CHUNK) break;
+  }
   await c.get('db').batch([{ sql: INTERNAL_WRITES.deleteUsers, params: [json] }], { idempotent: true });
   const library = c.get('library');
   for (let round = 0; round < 8; round++) {

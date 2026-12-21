@@ -3,6 +3,7 @@ import { LIBRARY_SQL, PHOTOS_PER_USER, PHOTOS_SQL } from '@coffee-db/db';
 import type { ApiDeps } from '../app.ts';
 import { ApiError, invalid, notFound } from '../errors.ts';
 import { readBody, tokenOf, type Ctx } from '../pipeline.ts';
+import { countUsage } from '../usage.ts';
 import { ITEM_ID } from './library.ts';
 
 /** The coffee id of the path, or 400. */
@@ -19,7 +20,8 @@ const hex = (digest: ArrayBuffer) =>
  * PUT /v1/library/photos/:coffeeId (card BumxdFXf): stores or replaces the
  * one WebP (≤ 120 KB, ≤ 1200 px) of a coffee of the token's own library.
  * Repeating it with the same bytes changes nothing. At most PHOTOS_PER_USER
- * photos per user (409 `conflict`).
+ * photos per user (409 `conflict`). Each one counts as one item of the day's
+ * maximum of the library (429 `rateLimited`).
  */
 export async function putPhoto(c: Ctx, deps: ApiDeps) {
   const { uid } = tokenOf(c);
@@ -38,9 +40,11 @@ export async function putPhoto(c: Ctx, deps: ApiDeps) {
   if (live === null) throw notFound('Coffee not found.');
 
   const photoId = hex(await crypto.subtle.digest('SHA-256', bytes));
+  const now = deps.now();
+  await countUsage(c.get('library'), uid, now, 1, 0);
   const stored = await c.get('photos').first<{ photo_id: string }>({
     sql: PHOTOS_SQL.upsert,
-    params: [uid, coffeeId, photoId, bytes, deps.now(), PHOTOS_PER_USER],
+    params: [uid, coffeeId, photoId, bytes, now, PHOTOS_PER_USER],
   });
   if (stored === null) throw new ApiError(409, 'conflict', 'You have too many photos.');
   return c.json({ photoId });

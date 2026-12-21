@@ -1,5 +1,5 @@
 /** Users' own coffee photos (card BumxdFXf): /v1/library/photos/:coffeeId, sync deletions, account deletion. */
-import { PHOTOS_PER_USER, PHOTO_DELETE_CHUNK, PHOTO_DELETE_ROUNDS } from '@coffee-db/db';
+import { DAILY_ITEMS, PHOTOS_PER_USER, PHOTO_DELETE_CHUNK, PHOTO_DELETE_ROUNDS } from '@coffee-db/db';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { START, harness, librarySql, photosAll, photosRun, sql, webp, type Harness } from './helpers.ts';
 
@@ -123,6 +123,21 @@ describe('PUT /v1/library/photos/:coffeeId', () => {
     expect(await refused.json()).toMatchObject({ error: { code: 'conflict' } });
     expect((await put(uid, 'seed-5', webp())).status).toBe(200);
     expect((await photoRows(uid)).length).toBe(PHOTOS_PER_USER);
+  });
+});
+
+describe('daily maximum', () => {
+  it('each photo counts as one item; past the maximum it is a 429 and the photo stays as it was', async () => {
+    const uid = newUid();
+    const day = Math.floor(START / 86_400_000);
+    await addCoffee(uid, 'c1');
+    await librarySql('INSERT INTO sync_usage (day, uid, items, chars) VALUES (?, ?, ?, 0)', day, uid, DAILY_ITEMS - 1);
+    expect((await put(uid, 'c1', webp())).status).toBe(200);
+    const before = await photoRows(uid);
+    expect((await put(uid, 'c1', webp(800, 600, 90))).status).toBe(429);
+    expect(await photoRows(uid)).toEqual(before);
+    h.clock.now = (day + 1) * 86_400_000;
+    expect((await put(uid, 'c1', webp(800, 600, 90))).status).toBe(200);
   });
 });
 

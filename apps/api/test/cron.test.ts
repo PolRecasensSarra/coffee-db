@@ -34,6 +34,7 @@ beforeEach(async () => {
   await sql("DELETE FROM meta WHERE key NOT IN ('database', 'schema_version')");
   for (const table of ['settings', 'events', 'reports', 'coffees', 'roasters', 'audit_log', 'stats']) await sql(`DELETE FROM ${table}`);
   await librarySql('DELETE FROM items');
+  await librarySql('DELETE FROM sync_usage');
   vi.restoreAllMocks();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -480,6 +481,7 @@ describe('daily cleanup', () => {
     await item('old', MONDAY - TOMBSTONE_MS - 1);
     await item('new', MONDAY - TOMBSTONE_MS + DAY);
     await librarySql("INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('u', 'coffee', 'live', '{}', 1)");
+    for (const day of [today - 1, today]) await librarySql("INSERT INTO sync_usage (day, uid, items, chars) VALUES (?, 'u', 1, 1)", day);
     await due();
     await run(cronEnv().env, MONDAY);
     expect(await row('SELECT group_concat(id) AS ids FROM audit_log')).toEqual({ ids: coffee(2) });
@@ -490,6 +492,7 @@ describe('daily cleanup', () => {
       `submissions.${today}`,
     ]);
     expect((await libraryRows<{ id: string }>('SELECT id FROM items ORDER BY id')).map((r) => r.id)).toEqual(['live', 'new']);
+    expect(await libraryRows('SELECT day FROM sync_usage')).toEqual([{ day: today }]);
   });
 
   it('goes on next time while a batch comes back full', async () => {
