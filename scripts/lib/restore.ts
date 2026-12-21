@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { restoreSql, restoreStatements, type BackupRow, type RestoreDb } from '@coffee-db/db/restore';
 import { Decrypter } from 'age-encryption';
 import type { AuthUser } from './auth.ts';
@@ -61,15 +62,18 @@ export async function prepareRestore({ from, to, identity }: RestoreOptions): Pr
   const tables: Record<RestoreDb, Record<string, BackupRow[]>> = { catalog: {}, library: {} };
   let users: AuthUser[] | undefined;
   for (const file of manifest.files) {
-    if (!/^(catalog|auth|library-\d{3})\.json\.age$/.test(file.name)) throw new Error('Unexpected file in the manifest');
+    if (!/^(catalog|auth|library-\d{3})\.json(\.gz)?\.age$/.test(file.name)) throw new Error('Unexpected file in the manifest');
     const bytes = readFileSync(join(from, file.name));
     if (sha256(bytes) !== file.sha256) throw new Error(`${file.name} is not the file the manifest describes`);
-    const content = JSON.parse(await decrypter.decrypt(bytes, 'text')) as { tables?: Record<string, BackupRow[]>; users?: AuthUser[] };
-    if (file.name === 'auth.json.age') {
+    const plain = await decrypter.decrypt(bytes);
+    // Backups before 22 Dec 2026 are not compressed (`.json.age`).
+    const json = Buffer.from(file.name.endsWith('.gz.age') ? gunzipSync(plain) : plain).toString('utf8');
+    const content = JSON.parse(json) as { tables?: Record<string, BackupRow[]>; users?: AuthUser[] };
+    if (file.name.startsWith('auth.')) {
       users = content.users;
       continue;
     }
-    const into = tables[file.name === 'catalog.json.age' ? 'catalog' : 'library'];
+    const into = tables[file.name.startsWith('catalog.') ? 'catalog' : 'library'];
     for (const [table, rows] of Object.entries(content.tables ?? {})) (into[table] ??= []).push(...rows);
   }
   if (users === undefined) throw new Error('The backup has no accounts file');

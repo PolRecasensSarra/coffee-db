@@ -27,8 +27,10 @@ export interface Written {
   sha256: string;
 }
 
+export const jsonGz = (value: unknown): Uint8Array => gzipSync(Buffer.from(stableJson(value)), { level: 9 });
+
 export function writeJsonGz(path: string, value: unknown): Written {
-  const bytes = gzipSync(Buffer.from(stableJson(value)), { level: 9 });
+  const bytes = jsonGz(value);
   writeFile(path, bytes);
   return { bytes: bytes.length, sha256: sha256(bytes) };
 }

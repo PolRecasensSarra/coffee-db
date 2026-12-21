@@ -1,6 +1,6 @@
 /**
- * The daily backup (block 7): every table and every account, encrypted with
- * age, one file per thing and overwritten each day (git keeps the days). Only
+ * The daily backup (block 7): every table and every account, compressed and
+ * encrypted with age, one file per thing and overwritten each day (git keeps the days). Only
  * the manifest is readable, and it holds counts and sizes, never data.
  */
 import { join } from 'node:path';
@@ -8,10 +8,10 @@ import { RESTORE_TABLES, type BackupRow, type RestoreDb } from '@coffee-db/db/re
 import { Encrypter } from 'age-encryption';
 import type { Api, ApiState } from './api.ts';
 import { goneAccounts, hashesMissing, listAuthUsers, signupSpike, type AuthUser } from './auth.ts';
-import { listFiles, prune, sha256, stableJson, writeFile } from './files.ts';
+import { jsonGz, listFiles, prune, sha256, writeFile } from './files.ts';
 import { isAncestor } from './git.ts';
 
-/** Library part before encryption: GitHub refuses files over 100 MB. */
+/** Library part before compressing and encrypting: GitHub refuses files over 100 MB. */
 export const PART_BYTES = 40 * 1024 * 1024;
 const RECONCILE_BATCH = 50;
 
@@ -110,14 +110,14 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
   encrypter.addRecipient(options.recipient);
   const files: Manifest['files'] = [];
   const write = async (name: string, value: unknown) => {
-    const bytes = await encrypter.encrypt(stableJson(value));
+    const bytes = await encrypter.encrypt(jsonGz(value));
     writeFile(join(out, name), bytes);
     files.push({ name, bytes: bytes.length, sha256: sha256(bytes) });
   };
-  await write('catalog.json.age', { tables: dumps.catalog });
+  await write('catalog.json.gz.age', { tables: dumps.catalog });
   const parts = split(dumps.library, options.partBytes ?? PART_BYTES);
-  for (const [i, tables] of parts.entries()) await write(`library-${String(i).padStart(3, '0')}.json.age`, { tables });
-  await write('auth.json.age', { users });
+  for (const [i, tables] of parts.entries()) await write(`library-${String(i).padStart(3, '0')}.json.gz.age`, { tables });
+  await write('auth.json.gz.age', { users });
   const manifest: Manifest = { createdAt: startedAt, env: options.env, files, counts };
   writeFile(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   // Parts left from a bigger day; the repository's own files stay.
