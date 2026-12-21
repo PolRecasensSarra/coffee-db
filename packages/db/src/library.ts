@@ -28,8 +28,8 @@ export const LIBRARY_PAGE = 500;
 
 /**
  * The most one user writes per UTC day: items (a photo counts as one) and
- * characters of JSON. A whole library fits in one day, and one account can
- * use only a small part of the free plan's daily writes (100,000 rows, about
+ * characters of JSON. A normal library goes up in one day (a bigger one goes
+ * on the next), and one account can use only a small part of the free plan's daily writes (100,000 rows, about
  * 5 per new item), shared by everybody.
  */
 export const DAILY_ITEMS = 3_000;

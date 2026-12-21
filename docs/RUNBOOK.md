@@ -66,7 +66,7 @@ photos only live there**, so restore the branch rather than starting over.
 
 `daily.yml` keeps one commit a day per environment in `coffee-db-backups`:
 `catalog.json.gz.age`, `library-NNN.json.gz.age`, `auth.json.gz.age`
-(compressed, then encrypted; `.json.age` before 22 Dec 2026) and a readable
+(compressed, then encrypted; older days are `.json.age`, not compressed) and a readable
 `manifest.json` (date, counts, sizes, checksums). Git history is the daily
 series.
 

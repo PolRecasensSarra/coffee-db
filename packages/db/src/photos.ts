@@ -23,6 +23,13 @@ export const PHOTOS_SQL = {
     'WHERE EXISTS (SELECT 1 FROM photos WHERE uid = ?1 AND coffee_id = ?2) OR (SELECT count(*) FROM photos WHERE uid = ?1) < ?6 ' +
     'ON CONFLICT (uid, coffee_id) DO UPDATE SET photo_id = excluded.photo_id, bytes = excluded.bytes, updated_at = excluded.updated_at ' +
     'RETURNING photo_id',
+  /**
+   * Whether `upsert` would take the photo: asked first, so a refused one does
+   * not use the day's maximum. Params: uid, coffee id, PHOTOS_PER_USER.
+   */
+  hasRoom:
+    'SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM photos WHERE uid = ?1 AND coffee_id = ?2) ' +
+    'OR (SELECT count(*) FROM photos WHERE uid = ?1) < ?3',
   /** Params: uid, coffee id. */
   get: 'SELECT photo_id, bytes FROM photos WHERE uid = ?1 AND coffee_id = ?2',
   /** Params: uid, coffee id. */

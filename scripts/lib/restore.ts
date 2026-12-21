@@ -66,7 +66,7 @@ export async function prepareRestore({ from, to, identity }: RestoreOptions): Pr
     const bytes = readFileSync(join(from, file.name));
     if (sha256(bytes) !== file.sha256) throw new Error(`${file.name} is not the file the manifest describes`);
     const plain = await decrypter.decrypt(bytes);
-    // Backups before 22 Dec 2026 are not compressed (`.json.age`).
+    // The first backups were not compressed (`.json.age`).
     const json = Buffer.from(file.name.endsWith('.gz.age') ? gunzipSync(plain) : plain).toString('utf8');
     const content = JSON.parse(json) as { tables?: Record<string, BackupRow[]>; users?: AuthUser[] };
     if (file.name.startsWith('auth.')) {

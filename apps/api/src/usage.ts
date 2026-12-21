@@ -4,7 +4,9 @@ import { ApiError } from './errors.ts';
 /**
  * Counts what the user is about to write in their cloud library, or answers
  * 429 past the day's maximum (UTC, like the free plan's limits). Called right
- * before writing. A write that fails afterwards stays counted: harmless.
+ * before writing, never after: requests at the same time cannot pass the
+ * maximum together. So a write that then fails, or is sent again because its
+ * answer was lost, counts each time; the maximum leaves room for that.
  */
 export async function countUsage(library: Db, uid: string, now: number, items: number, chars: number): Promise<void> {
   const counted = await library.first<{ items: number }>({

@@ -40,13 +40,17 @@ export async function putPhoto(c: Ctx, deps: ApiDeps) {
   if (live === null) throw notFound('Coffee not found.');
 
   const photoId = hex(await crypto.subtle.digest('SHA-256', bytes));
+  const tooMany = () => new ApiError(409, 'conflict', 'You have too many photos.');
+  const room = await c.get('photos').first<{ ok: number }>({ sql: PHOTOS_SQL.hasRoom, params: [uid, coffeeId, PHOTOS_PER_USER] });
+  if (room === null) throw tooMany();
   const now = deps.now();
   await countUsage(c.get('library'), uid, now, 1, 0);
   const stored = await c.get('photos').first<{ photo_id: string }>({
     sql: PHOTOS_SQL.upsert,
     params: [uid, coffeeId, photoId, bytes, now, PHOTOS_PER_USER],
   });
-  if (stored === null) throw new ApiError(409, 'conflict', 'You have too many photos.');
+  // Another request took the last place meanwhile.
+  if (stored === null) throw tooMany();
   return c.json({ photoId });
 }
 

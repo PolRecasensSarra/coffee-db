@@ -51,7 +51,7 @@ export const ROUTES = [
   // 500 items of up to 32 KB do not fit: the app also splits by size.
   { method: 'POST', path: '/v1/library/sync', level: 'user', write: false, maxQueries: 4, maxBody: 1_000_000 },
   // Own photos (card BumxdFXf): one WebP of ≤ 120 KB per library coffee.
-  { method: 'PUT', path: '/v1/library/photos/:coffeeId', level: 'user', write: true, maxQueries: 3, maxBody: 122_880 },
+  { method: 'PUT', path: '/v1/library/photos/:coffeeId', level: 'user', write: true, maxQueries: 4, maxBody: 122_880 },
   { method: 'GET', path: '/v1/library/photos/:coffeeId', level: 'user', write: false, maxQueries: 1, maxBody: 0 },
   { method: 'DELETE', path: '/v1/library/photos/:coffeeId', level: 'user', write: true, maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/unsubscribe', level: 'public', write: false, maxQueries: 0, maxBody: 0 },

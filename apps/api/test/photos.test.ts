@@ -1,7 +1,7 @@
 /** Users' own coffee photos (card BumxdFXf): /v1/library/photos/:coffeeId, sync deletions, account deletion. */
 import { DAILY_ITEMS, PHOTOS_PER_USER, PHOTO_DELETE_CHUNK, PHOTO_DELETE_ROUNDS } from '@coffee-db/db';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { START, harness, librarySql, photosAll, photosRun, sql, webp, type Harness } from './helpers.ts';
+import { START, harness, libraryRows, librarySql, photosAll, photosRun, sql, webp, type Harness } from './helpers.ts';
 
 let h: Harness;
 
@@ -121,6 +121,8 @@ describe('PUT /v1/library/photos/:coffeeId', () => {
     const refused = await put(uid, 'new-one', webp());
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: { code: 'conflict' } });
+    // A refused photo does not use the day's maximum.
+    expect(await libraryRows('SELECT items FROM sync_usage WHERE uid = ?', uid)).toEqual([]);
     expect((await put(uid, 'seed-5', webp())).status).toBe(200);
     expect((await photoRows(uid)).length).toBe(PHOTOS_PER_USER);
   });
