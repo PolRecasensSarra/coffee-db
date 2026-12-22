@@ -101,6 +101,10 @@ export const JOBS_WRITES = {
 export const LIBRARY_PURGE_TOMBSTONES =
   'DELETE FROM items WHERE (uid, kind, id) IN (SELECT uid, kind, id FROM items WHERE deleted_at IS NOT NULL AND deleted_at < ?1 LIMIT 1000)';
 
+/** Daily usage of days that are over (`sync_usage`). Param: the current UTC day. */
+export const LIBRARY_PURGE_USAGE =
+  'DELETE FROM sync_usage WHERE (day, uid) IN (SELECT day, uid FROM sync_usage WHERE day < ?1 LIMIT 1000)';
+
 /** The closed list of alerts (block 7). */
 export const ALERT_CODES = [
   'quota',

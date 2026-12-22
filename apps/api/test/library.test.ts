@@ -1,5 +1,5 @@
 /** POST /v1/library/sync (block 21.4): last write wins, tombstones, cursors, resync. */
-import { TOMBSTONE_MS } from '@coffee-db/db';
+import { DAILY_CHARS, DAILY_ITEMS, TOMBSTONE_MS } from '@coffee-db/db';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CLOCK_MARGIN_MS } from '../src/routes/library.ts';
 import { START, harness, libraryRows, librarySql, sql, type Harness } from './helpers.ts';
@@ -241,6 +241,59 @@ describe('lockdown', () => {
   });
 });
 
+describe('daily maximum per user', () => {
+  const usage = (uid: string) => libraryRows<{ day: number; items: number; chars: number }>('SELECT day, items, chars FROM sync_usage WHERE uid = ? ORDER BY day', uid);
+  const today = Math.floor(START / DAY);
+  const used = (uid: string, items: number, chars: number) =>
+    librarySql('INSERT INTO sync_usage (day, uid, items, chars) VALUES (?, ?, ?, ?)', today, uid, items, chars);
+
+  it('counts what is uploaded, deletions included, and nothing when only downloading', async () => {
+    const uid = newUid();
+    await ok(uid, { cursor: null });
+    expect(await usage(uid)).toEqual([]);
+    await ok(uid, { changes: [coffee('a', { n: 1 }), coffee('b', { n: 2 })] });
+    await ok(uid, { changes: [coffee('a', null)] });
+    expect(await usage(uid)).toEqual([{ day: today, items: 3, chars: 2 * '{"n":1}'.length }]);
+  });
+
+  it('a request that is refused for another reason does not count', async () => {
+    const uid = newUid();
+    expect((await sync(uid, { changes: [coffee('a', { notes: 'x'.repeat(33_000) })] })).status).toBe(413);
+    expect((await sync(uid, { cursor: 'yesterday', changes: [coffee('a')] })).status).toBe(400);
+    expect(await usage(uid)).toEqual([]);
+  });
+
+  it('a library as big as the maximum goes up in one day', async () => {
+    const uid = newUid();
+    const items = Array.from({ length: DAILY_ITEMS }, (_, i) => coffee(`i${i}`));
+    for (let i = 0; i < items.length; i += 500) await ok(uid, { changes: items.slice(i, i + 500) });
+    expect((await sync(uid, { changes: [coffee('one-more')] })).status).toBe(429);
+    expect(await libraryRows('SELECT count(*) AS n FROM items WHERE uid = ?', uid)).toEqual([{ n: DAILY_ITEMS }]);
+  });
+
+  it.each([
+    ['items', DAILY_ITEMS - 1, 0],
+    ['characters', 0, DAILY_CHARS - 20],
+  ])('past the maximum of %s it is a 429 that writes nothing, until the next UTC day', async (_name, items, chars) => {
+    const uid = newUid();
+    const other = newUid();
+    await used(uid, items, chars);
+    const refused = await sync(uid, { changes: [coffee('a'), coffee('b')] });
+    expect(refused.status).toBe(429);
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('rateLimited');
+    expect(h.lastLog().rowsWritten).toBe(0);
+    expect(await libraryRows('SELECT id FROM items WHERE uid = ?', uid)).toEqual([]);
+    expect(await usage(uid)).toEqual([{ day: today, items, chars }]);
+    // Downloading, a smaller upload and other users go on.
+    await ok(uid, { cursor: null });
+    await ok(uid, { changes: [coffee('a')] });
+    await ok(other, { changes: [coffee('a'), coffee('b')] });
+
+    h.clock.now = (today + 1) * DAY;
+    await ok(uid, { changes: [coffee('a'), coffee('b')] });
+  });
+});
+
 describe('validation', () => {
   const big = 'x'.repeat(33_000);
   it.each([
@@ -269,18 +322,18 @@ describe('validation', () => {
 });
 
 describe('budget (Principle 1)', () => {
-  it('a sync costs at most 3 queries (lockdown read included), and rows read ≈ rows changed', async () => {
+  it('a sync costs at most 4 queries (lockdown read and daily count included), and rows read ≈ rows changed', async () => {
     const uid = newUid();
     await seedItems(uid, 10_000);
     const cursor = `${START + 9_994}.coffee.seed-9994.${SAFE}`;
     const reply = await ok(uid, { cursor, changes: Array.from({ length: 20 }, (_, i) => coffee(`new-${i}`)) });
     expect(reply.changes).toHaveLength(5);
     const log = h.lastLog();
-    expect(log.queries).toBeLessThanOrEqual(3);
+    expect(log.queries).toBeLessThanOrEqual(4);
     // 20 written and 5 read: a few rows each (index entries, conflict
     // checks), never the 10,000 the user has (that was 10,153 with max()).
     expect(log.rowsRead).toBeLessThanOrEqual(200);
-    expect(log.rowsWritten).toBeLessThanOrEqual(60);
+    expect(log.rowsWritten).toBeLessThanOrEqual(61); // 3 per new item, and the daily count
   });
 
   it('downloading 500 items reads about 500 rows', async () => {

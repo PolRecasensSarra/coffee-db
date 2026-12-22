@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { RESTORE_TABLES, type BackupRow } from '@coffee-db/db/restore';
-import { Decrypter, generateIdentity, identityToRecipient } from 'age-encryption';
+import { Decrypter, Encrypter, generateIdentity, identityToRecipient } from 'age-encryption';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Api, ApiState } from '../lib/api.ts';
 import { goneAccounts, hashesMissing, listAuthUsers, signupSpike, type AuthUser } from '../lib/auth.ts';
 import { backup, type BackupOptions, type Manifest } from '../lib/backup.ts';
-import { listFiles } from '../lib/files.ts';
+import { listFiles, sha256, stableJson } from '../lib/files.ts';
 import { headOf, isAncestor } from '../lib/git.ts';
 import { forImport, identityOf, prepareRestore } from '../lib/restore.ts';
 import { folder } from './fake.ts';
@@ -94,7 +95,7 @@ async function run(api: FakeApi, out: string, users: AuthUser[], more: Partial<B
 async function open(out: string, name: string) {
   const decrypter = new Decrypter();
   decrypter.addIdentity(identity);
-  return JSON.parse(await decrypter.decrypt(readFileSync(join(out, name)), 'text')) as { tables: Record<string, BackupRow[]>; users: AuthUser[] };
+  return JSON.parse(gunzipSync(await decrypter.decrypt(readFileSync(join(out, name)))).toString('utf8')) as { tables: Record<string, BackupRow[]>; users: AuthUser[] };
 }
 
 describe('backup', () => {
@@ -104,10 +105,10 @@ describe('backup', () => {
     const users = [account('u1'), account('u2'), account('u3')];
     const { result, lines } = await run(api, out, users);
 
-    expect(listFiles(out).filter((f) => !f.startsWith('.git/'))).toEqual(['README.md', 'auth.json.age', 'catalog.json.age', 'library-000.json.age', 'manifest.json']);
-    expect((await open(out, 'catalog.json.age')).tables.users).toEqual(api.tables['catalog.users']);
-    expect((await open(out, 'library-000.json.age')).tables.items).toEqual(api.tables['library.items']);
-    expect((await open(out, 'auth.json.age')).users).toEqual(users);
+    expect(listFiles(out).filter((f) => !f.startsWith('.git/'))).toEqual(['README.md', 'auth.json.gz.age', 'catalog.json.gz.age', 'library-000.json.gz.age', 'manifest.json']);
+    expect((await open(out, 'catalog.json.gz.age')).tables.users).toEqual(api.tables['catalog.users']);
+    expect((await open(out, 'library-000.json.gz.age')).tables.items).toEqual(api.tables['library.items']);
+    expect((await open(out, 'auth.json.gz.age')).users).toEqual(users);
     expect(result.counts).toMatchObject({ 'catalog.users': 3, 'library.items': 2, 'auth.users': 3, 'accounts.removed': 1 });
     expect(result.alerts).toEqual([]);
     expect(api.reconciled).toEqual([['u9']]);
@@ -130,7 +131,19 @@ describe('backup', () => {
     for (const part of parts) rows.push(...((await open(out, part)).tables.items ?? []));
     expect(rows).toEqual(api.tables['library.items']);
     await run(api, out, [account('u1'), account('u2'), account('u3')]);
-    expect(listFiles(out).filter((f) => f.startsWith('library-'))).toEqual(['library-000.json.age']);
+    expect(listFiles(out).filter((f) => f.startsWith('library-'))).toEqual(['library-000.json.gz.age']);
+  });
+
+  it('replaces the uncompressed files of earlier days, and is much smaller', async () => {
+    const api = new FakeApi();
+    api.tables['library.items'] = Array.from({ length: 500 }, (_, i) => ({ uid: 'u1', id: `item-${i}`, data: '{"name":"Guji","roast":"light"}' }));
+    const out = repo();
+    writeFileSync(join(out, 'library-000.json.age'), 'old');
+    await run(api, out, [account('u1'), account('u2'), account('u3')]);
+    const { files } = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')) as Manifest;
+    expect(listFiles(out).filter((f) => f.startsWith('library-'))).toEqual(['library-000.json.gz.age']);
+    const plain = Buffer.byteLength(stableJson({ tables: { items: api.tables['library.items'] } }));
+    expect(files.find((f) => f.name.startsWith('library-'))?.bytes).toBeLessThan(plain / 4);
   });
 
   it('says when the history of the last backup is gone', async () => {
@@ -216,6 +229,34 @@ describe('restore', () => {
     expect(existsSync(files.auth)).toBe(true);
   });
 
+  it('still opens the backups from before they were compressed', async () => {
+    const api = new FakeApi();
+    api.tables['library.items'] = [{ uid: 'u1', id: 'cafè' }];
+    const now = repo();
+    await run(api, now, [account('u1'), account('u2'), account('u3')]);
+    const manifest = JSON.parse(readFileSync(join(now, 'manifest.json'), 'utf8')) as Manifest;
+
+    // The same day as it was written then: `.json.age`, encrypted as plain JSON.
+    const old = folder();
+    const encrypter = new Encrypter();
+    encrypter.addRecipient(recipient);
+    const files: Manifest['files'] = [];
+    for (const file of manifest.files) {
+      const name = file.name.replace('.gz', '');
+      const bytes = await encrypter.encrypt(stableJson(await open(now, file.name)));
+      writeFileSync(join(old, name), bytes);
+      files.push({ name, bytes: bytes.length, sha256: sha256(bytes) });
+    }
+    writeFileSync(join(old, 'manifest.json'), JSON.stringify({ ...manifest, files }));
+
+    const restored = await Promise.all([now, old].map((from) => prepareRestore({ from, to: folder(), identity })));
+    for (const kind of ['catalog', 'library', 'auth'] as const) {
+      const [compressed, plain] = restored.map((r) => readFileSync(r.files[kind], 'utf8'));
+      expect(plain).toBe(compressed);
+    }
+    expect(readFileSync(restored[1]!.files.library, 'utf8')).toContain("'cafè'");
+  });
+
   it('refuses a changed file, odd names, a missing accounts file and a file without a key', async () => {
     const out = repo();
     await run(new FakeApi(), out, [account('u1')]);
@@ -223,7 +264,7 @@ describe('restore', () => {
     const save = (files: Manifest['files']) => writeFileSync(join(out, 'manifest.json'), JSON.stringify({ ...manifest, files }));
     const again = () => prepareRestore({ from: out, to: folder(), identity });
 
-    save(manifest.files.filter((f) => f.name !== 'auth.json.age'));
+    save(manifest.files.filter((f) => f.name !== 'auth.json.gz.age'));
     await expect(again()).rejects.toThrow('accounts');
     save([{ name: '../x', bytes: 1, sha256: '' }]);
     await expect(again()).rejects.toThrow('Unexpected file');

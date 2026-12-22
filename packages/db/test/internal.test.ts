@@ -2,11 +2,12 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { EXPORT_TABLES, INTERNAL_QUERIES, INTERNAL_WRITES, LIBRARY_DELETE_MANY } from '../src/index.ts';
+import { EXPORT_TABLES, INTERNAL_QUERIES, INTERNAL_WRITES, LIBRARY_DELETE_MANY, PHOTOS_DELETE_MANY } from '../src/index.ts';
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
   await applyD1Migrations(env.LIBRARY, env.LIBRARY_MIGRATIONS);
+  await applyD1Migrations(env.PHOTOS, env.PHOTOS_MIGRATIONS);
 });
 
 function countParams(sql: string): number {
@@ -28,13 +29,18 @@ async function planOf(d1: D1Database, sql: string): Promise<string> {
   return plan.results.map((r) => r.detail).filter((d) => !ALLOWED.test(d)).join('\n');
 }
 
-const REBUILT = ['library.popular_counts']; // rebuilt by triggers from items (migration library/0004)
+// Rebuilt by triggers from items (migration library/0004); only today's uploads (library/0005).
+const NOT_EXPORTED = ['library.popular_counts', 'library.sync_usage'];
 
 describe('no internal statement walks a whole table', () => {
   it.each([...Object.entries(INTERNAL_QUERIES), ...Object.entries(INTERNAL_WRITES)])('%s', async (_name, sql) => {
     const plan = await planOf(env.DB, sql);
     expect(plan).not.toMatch(/\bSCAN\b/);
     expect(plan).not.toMatch(/AUTOMATIC/);
+  });
+
+  it('deleting the photos of several accounts', async () => {
+    expect(await planOf(env.PHOTOS, PHOTOS_DELETE_MANY)).not.toMatch(/\bSCAN\b/);
   });
 
   it('deleting several libraries', async () => {
@@ -55,7 +61,7 @@ describe('no internal statement walks a whole table', () => {
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'")
         .all<{ name: string }>();
       for (const { name } of tables.results) {
-        if (REBUILT.includes(`${db}.${name}`)) continue;
+        if (NOT_EXPORTED.includes(`${db}.${name}`)) continue;
         expect(EXPORT_TABLES, `${db}.${name}`).toHaveProperty([`${db}.${name}`]);
       }
     }

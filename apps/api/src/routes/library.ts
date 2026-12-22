@@ -4,6 +4,7 @@ import type { ApiDeps } from '../app.ts';
 import { ApiError, invalid } from '../errors.ts';
 import { isLockedDown } from '../lockdown.ts';
 import { readJson, tokenOf, type Ctx } from '../pipeline.ts';
+import { countUsage } from '../usage.ts';
 
 /** One item's JSON, as D1 stores it (its CHECK says the same). */
 export const ITEM_MAX_CHARS = 32_768;
@@ -66,6 +67,9 @@ const cursorText = (at: Cursor) => `${at.updatedAt}.${at.kind}.${at.id}.${at.saf
  *
  * A coffee sent as deleted loses its photo too (D1 `PHOTOS`).
  *
+ * Uploads have a daily maximum per user (429 `rateLimited`): the phone keeps
+ * its changes and sends them later. Downloading alone never counts.
+ *
  * Last write wins per item, with the server's time. One `batch()`: the
  * upsert and the read of the changes, so nothing written by another phone
  * in between is skipped. Rows read ≈ rows changed.
@@ -82,8 +86,11 @@ export async function syncLibrary(c: Ctx, deps: ApiDeps) {
   const keys = body.changes.map((item) => `${item.kind}|${item.id}`);
   if (new Set(keys).size !== keys.length) throw invalid('Each item can only appear once per request.');
   const items = body.changes.map((item) => ({ kind: item.kind, id: item.id, data: item.data }));
+  let chars = 0;
   for (const item of items) {
-    if (item.data !== null && JSON.stringify(item.data).length > ITEM_MAX_CHARS) {
+    const length = item.data === null ? 0 : JSON.stringify(item.data).length;
+    chars += length;
+    if (length > ITEM_MAX_CHARS) {
       throw new ApiError(413, 'tooLarge', 'An item is too large.', { kind: item.kind, id: item.id });
     }
   }
@@ -102,6 +109,7 @@ export async function syncLibrary(c: Ctx, deps: ApiDeps) {
     sql: LIBRARY_SQL.changesAfter,
     params: [uid, after.updatedAt, after.kind, after.id, JSON.stringify(keys), LIBRARY_PAGE],
   };
+  if (items.length > 0) await countUsage(c.get('library'), uid, now, items.length, chars);
   const queries: Query[] =
     items.length === 0 ? [read] : [{ sql: LIBRARY_SQL.upsertItems, params: [uid, JSON.stringify(items), now] }, read];
   // Running it twice only stamps the same data again: safe to retry.

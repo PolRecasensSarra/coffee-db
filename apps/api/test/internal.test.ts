@@ -1,6 +1,7 @@
 /** /v1/internal/* (block 5.7): one workflow per route, repeatable, small. */
+import { PHOTO_DELETE_CHUNK, PHOTO_DELETE_ROUNDS } from '@coffee-db/db';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { START, coffeeFixture, harness, libraryRows, librarySql, row, sql, workflowClaims, type Harness } from './helpers.ts';
+import { START, coffeeFixture, harness, libraryRows, librarySql, photosAll, photosRun, row, sql, workflowClaims, type Harness } from './helpers.ts';
 
 let h: Harness;
 
@@ -344,6 +345,34 @@ describe('POST /v1/internal/accounts/reconcile', () => {
     expect(await libraryRows("SELECT uid FROM items WHERE uid IN ('gone-user', 'kept-user')")).toEqual([{ uid: 'kept-user' }]);
     // Repeatable.
     expect(await ok(await as('daily.yml', 'POST', '/v1/internal/accounts/reconcile', { uids: ['gone-user'] }))).toEqual({ done: true });
+  });
+
+  it('removes their photos first, over several calls, and nobody else\'s', async () => {
+    const seed = (uid: string, count: number) =>
+      photosRun(
+        `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?2)
+         INSERT INTO photos (uid, coffee_id, photo_id, bytes, updated_at) SELECT ?1, 'p' || i, printf('%064d', i), x'00', 1 FROM n`,
+        uid,
+        count,
+      );
+    const all = PHOTO_DELETE_CHUNK * PHOTO_DELETE_ROUNDS + 5;
+    await seed('gone-photos-1', all - 3);
+    await seed('gone-photos-2', 3);
+    await seed('kept-photos', 2);
+    await sql("INSERT INTO users (uid, created_at) VALUES ('gone-photos-1', 1)");
+    await librarySql("INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('gone-photos-1', 'coffee', 'p0', '{}', 1)");
+    const call = async () => ok(await as('daily.yml', 'POST', '/v1/internal/accounts/reconcile', { uids: ['gone-photos-1', 'gone-photos-2'] }));
+    const left = () => photosAll("SELECT uid, count(*) AS n FROM photos WHERE uid LIKE '%-photos%' GROUP BY uid ORDER BY uid");
+
+    // Cut halfway: the account is still found by the next daily run.
+    expect(await call()).toEqual({ done: false });
+    expect(await row("SELECT uid FROM users WHERE uid = 'gone-photos-1'")).not.toBeNull();
+    expect(await libraryRows("SELECT id FROM items WHERE uid = 'gone-photos-1'")).toHaveLength(1);
+
+    expect(await call()).toEqual({ done: true });
+    expect(await left()).toEqual([{ uid: 'kept-photos', n: 2 }]);
+    expect(await row("SELECT uid FROM users WHERE uid = 'gone-photos-1'")).toBeNull();
+    expect(await libraryRows("SELECT id FROM items WHERE uid = 'gone-photos-1'")).toEqual([]);
   });
 
   it.each([[{ uids: [] }], [{ uids: ["x' OR 1=1"] }], [{ uids: Array.from({ length: 51 }, (_, i) => `u${i}`) }]])('400 for %j', async (body) => {
