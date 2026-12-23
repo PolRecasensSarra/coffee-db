@@ -80,20 +80,131 @@ To restore passwords you also need the **password hash parameters** of each
 Firebase project (console → Authentication → Users → ⋮). Keep them in the
 password manager: they are not in the backups.
 
-## Restore dev from a backup
+## Restore from a backup
 
-Only `dev` for now. It overwrites the dev databases; D1 Time Travel can undo it.
+For `dev` and `prod`; the example is `prod`. It overwrites both databases. If
+the damage is less than 7 days old, use Time Travel instead (next section).
 
-1. Clone `coffee-db-backups`, branch `dev` (or the commit of the day you want).
+1. Clone `coffee-db-backups`, branch `prod` (or the commit of the day you want).
 2. Save the age private key to a file outside any repository.
-3. `node scripts/restore.ts --env dev --from <clone> --identity <key file>`
-4. Run the two `wrangler d1 execute` commands it prints, from `apps/api`.
-5. Publish with `mode=rebuild`, and delete the key file and the folder with the
-   plain files.
+3. `node scripts/restore.ts --env prod --from <clone> --identity <key file>`.
+   It applies nothing: it prints the commands of the next steps. The backup
+   must come from the same environment.
+4. Close writing: `gh workflow run lockdown.yml -f environment=prod -f enabled=on`.
+5. From `apps/api`, run `wrangler d1 time-travel info` for the two databases
+   and write the bookmarks down: they are the way back.
+6. Run the two `wrangler d1 execute` commands, one at a time. Each one is all
+   or nothing. Writing stays closed afterwards.
+7. Look at the panel: the number of coffees, a few of them, the users.
+8. Run `daily.yml`. A backup brings back accounts deleted after it was made;
+   this removes from D1 the ones that no longer exist in Auth. Do it before
+   reopening.
+9. Run `publish.yml` with `mode=rebuild`.
+10. Reopen writing: the same workflow with `enabled=off`.
+11. Delete the key file and the folder with the plain files.
+
+If something is wrong after step 6, go back with the bookmarks (next section).
+
+Users' own photos (`photos-*`) are not in the backup: this does not touch them
+and cannot bring them back.
 
 The accounts file imports into the Auth emulator
 (`FIREBASE_AUTH_EMULATOR_HOST`); to check it:
 `pnpm exec firebase emulators:exec --only auth --project demo-remembrew --config firebase/firebase.json "pnpm --filter @coffee-db/scripts exec vitest run test/emulator.test.ts"`
+
+## Undo with Time Travel
+
+D1 can go back to any moment of the last 7 days (Free plan). From `apps/api`,
+for each database that needs it (`coffee-db-prod`, `library-prod`,
+`photos-prod`):
+
+1. Close writing with `lockdown.yml`.
+2. `pnpm exec wrangler d1 time-travel info coffee-db-prod --env prod` and write
+   the bookmark down: it undoes the undo.
+3. `pnpm exec wrangler d1 time-travel restore coffee-db-prod --env prod --timestamp=<2026-12-23T03:00:00Z>`,
+   or `--bookmark=<bookmark>`.
+4. Going back also brings back the `lockdown` setting of that moment: check it
+   in the panel.
+5. Run `daily.yml`, then `publish.yml` with `mode=rebuild`, and reopen writing.
+
+## Incidents
+
+### Attack or spam
+
+1. Close writing: the panel's button or `lockdown.yml`.
+2. Read the audit log and the newest coffees and reports in the panel.
+3. Ban the users in the panel and disable their accounts in the Firebase
+   console (Authentication → Users).
+4. Reject or delete what they sent, and publish.
+5. Reopen writing.
+
+### Admin account compromised
+
+1. Secure the Google account: new password, close every session.
+2. In Firebase, disable the user, or revoke its sessions.
+3. Take its uid out of `ADMIN_UIDS`, on `coffee-db-admin` and `coffee-db-api`:
+   `wrangler secret put ADMIN_UIDS --env prod` in `apps/admin` and `apps/api`.
+   It takes effect at once.
+4. `node scripts/admin-totp.mjs prod`: new second factor, every panel session ends.
+5. Read `audit_log` from the day it started, and undo what was touched: by hand
+   in the panel, or with Time Travel.
+6. Put the uid back when the account is safe.
+
+### A secret leaked
+
+Revoke first, then make a new one and store it where [SETUP.md](SETUP.md) says.
+Afterwards read the logs of that service for the days it was exposed.
+
+| Secret | Revoke and replace |
+|---|---|
+| Cloudflare token | Cloudflare → API tokens → Roll; `CLOUDFLARE_API_TOKEN` in `dev`, `prod` and `prod-jobs` |
+| GitHub App key | The App's settings: new key, delete the old one; `GITHUB_APP_PRIVATE_KEY` of `coffee-db-api` |
+| Deploy keys | Settings → Deploy keys of the private repository: delete, add a new one; `ASSETS_DEPLOY_KEY` or `BACKUPS_DEPLOY_KEY` |
+| Gmail app password | Google account → App passwords: delete, make another; `node scripts/email-secrets.mjs` |
+| `UNSUBSCRIBE_SECRET` | `node scripts/unsubscribe-secret.mjs prod`; the links of emails already sent stop working |
+| `age` private key | New key pair; `AGE_RECIPIENT` in `dev` and `prod-jobs` |
+
+The old backups still open with the old `age` key. If someone may have both the
+key and the repository, consider removing them from its history (see "Backups").
+
+### Takedown (rights, GDPR)
+
+1. Reject or delete the coffee in the panel and publish.
+2. If the photo must also leave the history, follow "Remove a photo from the
+   history of coffee-db-assets".
+
+### Daily quota used up
+
+1. Look at Cloudflare's analytics for what used it.
+2. Fix it, or close writing if it is abuse.
+3. The limits start again at 00:00 UTC.
+
+### Broken data
+
+1. Close writing.
+2. Less than 7 days ago: "Undo with Time Travel". Longer: "Restore from a backup".
+
+### A migration failed in prod
+
+1. The new code is not deployed: migrations run first and `deploy-prod.yml`
+   stops there. The API keeps running the old code.
+2. Fix the migration and make a new tag, or go back with Time Travel.
+
+### The phone with the codes is lost
+
+1. `node scripts/admin-totp.mjs prod` makes a new key and closes every session.
+2. Add it to the new phone.
+
+## Watchdog
+
+`watchdog.yml` runs every day at 07:23 UTC. It fails when the last backup of
+prod is over 20 hours old or the API does not answer 401 without a token. It
+needs neither the cron, the GitHub App nor our Gmail: GitHub itself emails
+[whoever last edited the `cron` line](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
+
+GitHub [disables the schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
+of a public repository after 60 days without activity. To turn it on again:
+Actions → Watchdog → Enable workflow.
 
 ## Alerts
 
@@ -107,7 +218,7 @@ Each one appears at most once a day in the panel.
 | `publish_conflict` | Two coffees share a barcode or a name; the newer is not published | Merge or fix them in the panel |
 | `files_80` | 16,000 of 20,000 static files | See "Limits" below |
 | `catalog_size` | The compressed catalog is over 15 MB | Plan to split the full file |
-| `backup_failed` | A backup run failed | Open the last `daily.yml` run |
+| `backup_failed` | A backup run failed (the alert comes the same day) or never finished (after 26 hours) | Open the last `daily.yml` run |
 | `backup_history` | An earlier backup commit is no longer in the branch | If you did not rewrite it, check who has the deploy key and replace it |
 | `reconcile_blocked` | Auth answered too few accounts; none was deleted from D1 | Check the accounts in the Firebase console |
 | `auth_hashes_missing` | The backup has no password hashes | Give the service account `firebaseauth.configs.getHashConfig` with a custom role |

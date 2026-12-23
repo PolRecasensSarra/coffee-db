@@ -18,6 +18,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: read
   id-token: write
 
@@ -32,8 +33,23 @@ jobs:
       TARGET: ${{ inputs.environment }}
       API_URL: ${{ vars.API_URL }}
     steps:
+      # prod runs the code that is deployed in prod: main may already ask the
+      # API for things it does not have yet. dev runs main (empty ref). Only
+      # api-v* tags count: web-v* does not change the API.
+      - name: Find the code deployed in prod
+        id: code
+        if: inputs.environment == 'prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-prod.yml/runs?status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" and (.head_branch | startswith("api-v")))][0].head_sha')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No successful deploy of prod found"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.code.outputs.sha }}
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

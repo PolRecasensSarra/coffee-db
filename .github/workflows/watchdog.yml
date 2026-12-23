@@ -1,0 +1,51 @@
+name: Watchdog
+
+# Block 19: checks prod from outside, without the API's cron, the GitHub App or
+# our Gmail. When a scheduled run fails, GitHub itself emails whoever last
+# edited the `cron` line below. docs/RUNBOOK.md has what to do.
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watchdog:
+    name: watchdog prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: prod-jobs
+    env:
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Get the backups
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: PolRecasensSarra/coffee-db-backups
+          ref: prod
+          path: backups
+          ssh-key: ${{ secrets.BACKUPS_DEPLOY_KEY }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: The last backup is recent
+        run: node scripts/watchdog.ts --backups backups
+
+      # Also when the backup is old: both answers help.
+      - name: Without a token the API answers 401
+        if: ${{ !cancelled() }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$API_URL/v1/me")
+          echo "HTTP $code"
+          test "$code" = 401

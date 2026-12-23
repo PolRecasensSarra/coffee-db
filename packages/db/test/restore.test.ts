@@ -3,7 +3,7 @@ import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { EXPORT_TABLES } from '../src/index.ts';
-import { RESTORE_TABLES, restoreStatements, sqlLiteral, type BackupRow, type RestoreDb } from '../src/restore.ts';
+import { CATALOG_TRIGGERS, RESTORE_TABLES, restoreStatements, sqlLiteral, type BackupRow, type RestoreDb } from '../src/restore.ts';
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.CATALOG_MIGRATIONS);
@@ -62,7 +62,25 @@ async function seed() {
   await insert('library', "INSERT INTO items (uid, kind, id, data, updated_at) VALUES ('user-2', 'coffee', 'c3', ?, 2)", JSON.stringify({ catalog_id: 'cat-1' }));
 }
 
+/** What a restored catalog looks like: the same rows, with writing closed. */
+const lockedDown = (tables: Record<string, BackupRow[]>) => ({
+  ...tables,
+  settings: [
+    ...(tables.settings ?? []).filter((row) => row.key !== 'lockdown'),
+    { key: 'lockdown', value: '{"enabled":true}', updated_at: expect.any(Number) as number },
+  ],
+});
+
+const catalogTriggers = async () => {
+  const { results } = await env.DB.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all<{ name: string; sql: string }>();
+  return Object.fromEntries(results.map((row) => [row.name, row.sql]));
+};
+
 describe('restore', () => {
+  it('knows every trigger of the catalog, with the text of its migration', async () => {
+    expect(await catalogTriggers()).toEqual(CATALOG_TRIGGERS);
+  });
+
   it('covers every exported table', () => {
     for (const db of ['catalog', 'library'] as const) {
       const exported = Object.keys(EXPORT_TABLES)
@@ -84,10 +102,34 @@ describe('restore', () => {
       const statements = restoreStatements(db, before[db]);
       expect(Math.max(...statements.map((s) => new TextEncoder().encode(s).length))).toBeLessThan(100_000);
       await apply(db, statements);
-      expect(await dump(db)).toEqual(before[db]);
+      expect(await dump(db)).toEqual(db === 'catalog' ? lockedDown(before[db]) : before[db]);
     }
     // popular_counts is not in the backup: the triggers rebuild it from items.
     expect((await env.LIBRARY.prepare('SELECT catalog_id, users FROM popular_counts').all()).results).toEqual([{ catalog_id: 'cat-1', users: 1 }]);
+  });
+
+  it('puts back a row older than a trigger, and leaves the trigger working', async () => {
+    const long = 'x'.repeat(361);
+    for (const name of Object.keys(CATALOG_TRIGGERS)) await insert('catalog', `DROP TRIGGER ${name}`);
+    await insert('catalog', 'UPDATE coffees SET description = ? WHERE id = ?', long, id(11));
+    for (const sql of Object.values(CATALOG_TRIGGERS)) await insert('catalog', sql);
+    const before = await dump('catalog');
+
+    await apply('catalog', restoreStatements('catalog', before));
+    expect(await dump('catalog')).toEqual(lockedDown(before));
+    expect((await env.DB.prepare('SELECT description FROM coffees WHERE id = ?').bind(id(11)).first())?.description).toBe(long);
+    expect(await catalogTriggers()).toEqual(CATALOG_TRIGGERS);
+    await expect(insert('catalog', 'UPDATE coffees SET description = ? WHERE id = ?', 'x'.repeat(301), id(11))).rejects.toThrow('description <= 300');
+    const copy =
+      'INSERT INTO coffees (id, name, roaster_id, composition, created_via, created_at, updated_at, status, name_key, dedupe_key, description) ' +
+      "VALUES (?, 'c', ?, 'singleOrigin', 'import', 1, 1, 'approved', 'c', 'c', ?)";
+    await expect(insert('catalog', copy, id(12), id(2), 'x'.repeat(301))).rejects.toThrow('description <= 300');
+  });
+
+  it('leaves writing closed when the backup has no lockdown row', async () => {
+    const before = { ...(await dump('catalog')), settings: [] };
+    await apply('catalog', restoreStatements('catalog', before));
+    expect((await dump('catalog')).settings).toEqual(lockedDown(before).settings);
   });
 
   it('refuses a backup that would empty a table, odd columns and odd numbers', () => {

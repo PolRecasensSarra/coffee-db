@@ -23,3 +23,5 @@ overrides:
   'superstatic>re2': '-'
   # astro > svgo (content build):
   'css-what@<8.1.0': '^8.1.0'
+  # GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr:
+  'domutils@<4.1.0': '^4.1.0'

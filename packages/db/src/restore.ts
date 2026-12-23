@@ -29,6 +29,32 @@ export const RESTORE_TABLES: Record<RestoreDb, readonly string[]> = {
   library: ['meta', 'items'],
 };
 
+/**
+ * Triggers of the catalog, exactly as the migrations create them. A rule newer
+ * than the data would refuse an old row, and with it the whole restore, so they
+ * are dropped first and created again at the end. The library's `popular_*`
+ * stay: they rebuild `popular_counts` from the rows.
+ */
+export const CATALOG_TRIGGERS: Readonly<Record<string, string>> = {
+  coffees_description_max_insert: `CREATE TRIGGER coffees_description_max_insert
+BEFORE INSERT ON coffees
+WHEN length(NEW.description) > 300
+BEGIN
+  SELECT RAISE(ABORT, 'CHECK constraint failed: description <= 300');
+END`,
+  coffees_description_max_update: `CREATE TRIGGER coffees_description_max_update
+BEFORE UPDATE OF description ON coffees
+WHEN length(NEW.description) > 300
+BEGIN
+  SELECT RAISE(ABORT, 'CHECK constraint failed: description <= 300');
+END`,
+};
+
+/** Nobody writes until the restored data has been checked. */
+const LOCKDOWN_ON =
+  `INSERT INTO settings (key, value, updated_at) VALUES ('lockdown', '{"enabled":true}', CAST(unixepoch('subsec') * 1000 AS INTEGER)) ` +
+  'ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at';
+
 export type BackupRow = Record<string, string | number | null>;
 
 /** BLOB columns, sent as base64 by the export route. */
@@ -91,13 +117,16 @@ function parentsFirst(rows: readonly BackupRow[], parent: string): BackupRow[] {
 }
 
 /**
- * Statements that leave the database with exactly the rows of the backup.
+ * Statements that leave the database with exactly the rows of the backup,
+ * except that the catalog ends with `lockdown` on.
  * A table missing from the backup is an error: it would end up empty.
  */
 export function restoreStatements(db: RestoreDb, tables: Readonly<Record<string, readonly BackupRow[]>>): string[] {
   const order = RESTORE_TABLES[db];
   for (const table of order) if (tables[table] === undefined) throw new Error(`The backup has no table ${table}`);
+  const triggers = db === 'catalog' ? CATALOG_TRIGGERS : {};
   const statements = [
+    ...Object.keys(triggers).map((name) => `DROP TRIGGER IF EXISTS ${name}`),
     'PRAGMA defer_foreign_keys = true',
     `CREATE TABLE IF NOT EXISTS ${STAGING} (n INTEGER NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL)`,
     `DELETE FROM ${STAGING}`,
@@ -139,7 +168,8 @@ export function restoreStatements(db: RestoreDb, tables: Readonly<Record<string,
     }
     flush();
   }
-  statements.push(`DROP TABLE ${STAGING}`);
+  if (db === 'catalog') statements.push(LOCKDOWN_ON);
+  statements.push(`DROP TABLE ${STAGING}`, ...Object.values(triggers));
   return statements;
 }
 
