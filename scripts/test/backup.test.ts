@@ -219,7 +219,7 @@ describe('restore', () => {
     const out = repo();
     await run(api, out, [account('u1'), account('u2'), account('u3')]);
     const to = folder();
-    const { manifest, files } = await prepareRestore({ from: out, to, identity: identityOf(`# public key: ${recipient}\n${identity}\n`) });
+    const { manifest, files } = await prepareRestore({ env: 'dev', from: out, to, identity: identityOf(`# public key: ${recipient}\n${identity}\n`) });
     expect(manifest.counts['catalog.users']).toBe(3);
     expect(readFileSync(files.catalog, 'utf8')).toContain("INSERT INTO users (uid) VALUES ('u1'), ('u2'), ('u3');\n");
     expect(readFileSync(files.library, 'utf8')).toContain('DELETE FROM items;');
@@ -249,7 +249,7 @@ describe('restore', () => {
     }
     writeFileSync(join(old, 'manifest.json'), JSON.stringify({ ...manifest, files }));
 
-    const restored = await Promise.all([now, old].map((from) => prepareRestore({ from, to: folder(), identity })));
+    const restored = await Promise.all([now, old].map((from) => prepareRestore({ env: 'dev', from, to: folder(), identity })));
     for (const kind of ['catalog', 'library', 'auth'] as const) {
       const [compressed, plain] = restored.map((r) => readFileSync(r.files[kind], 'utf8'));
       expect(plain).toBe(compressed);
@@ -257,12 +257,20 @@ describe('restore', () => {
     expect(readFileSync(restored[1]!.files.library, 'utf8')).toContain("'cafè'");
   });
 
+  it('refuses a backup of the other environment', async () => {
+    const out = repo();
+    await run(new FakeApi(), out, [account('u1'), account('u2'), account('u3')]);
+    const to = folder();
+    await expect(prepareRestore({ env: 'prod', from: out, to, identity })).rejects.toThrow('comes from dev, not from prod');
+    expect(listFiles(to)).toEqual([]);
+  });
+
   it('refuses a changed file, odd names, a missing accounts file and a file without a key', async () => {
     const out = repo();
     await run(new FakeApi(), out, [account('u1')]);
     const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')) as Manifest;
     const save = (files: Manifest['files']) => writeFileSync(join(out, 'manifest.json'), JSON.stringify({ ...manifest, files }));
-    const again = () => prepareRestore({ from: out, to: folder(), identity });
+    const again = () => prepareRestore({ env: 'dev', from: out, to: folder(), identity });
 
     save(manifest.files.filter((f) => f.name !== 'auth.json.gz.age'));
     await expect(again()).rejects.toThrow('accounts');

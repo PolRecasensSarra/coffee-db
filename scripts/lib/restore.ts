@@ -44,6 +44,8 @@ export function identityOf(keyFile: string): string {
 }
 
 export interface RestoreOptions {
+  /** The environment to restore: the backup must come from the same one. */
+  env: Manifest['env'];
   from: string;
   /** Folder for the plain files: personal data, delete it when done. */
   to: string;
@@ -55,8 +57,9 @@ export interface Restored {
   files: { catalog: string; library: string; auth: string };
 }
 
-export async function prepareRestore({ from, to, identity }: RestoreOptions): Promise<Restored> {
+export async function prepareRestore({ env, from, to, identity }: RestoreOptions): Promise<Restored> {
   const manifest = JSON.parse(readFileSync(join(from, 'manifest.json'), 'utf8')) as Manifest;
+  if (manifest.env !== env) throw new Error(`This backup comes from ${manifest.env}, not from ${env}`);
   const decrypter = new Decrypter();
   decrypter.addIdentity(identity);
   const tables: Record<RestoreDb, Record<string, BackupRow[]>> = { catalog: {}, library: {} };

@@ -435,6 +435,20 @@ describe('POST /v1/internal/jobs/report', () => {
     expect(await alertRows('backup_history')).toBe(2);
   });
 
+  it('a failed backup raises backup_failed the same day, once; a failed publication does not', async () => {
+    h.clock.now += 86_400_000;
+    const before = (await alertRows('backup_failed')) ?? 0;
+    await ok(await as('publish.yml', 'POST', '/v1/internal/jobs/report', { job: 'publish', startedAt: 1, ok: false }));
+    await ok(await as('publish.yml', 'POST', '/v1/internal/jobs/report', { job: 'rebuild', startedAt: 1, ok: false }));
+    await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', { job: 'daily', startedAt: 1, ok: true }));
+    expect(await alertRows('backup_failed')).toBe(before);
+    const failed = { job: 'daily', startedAt: 1, ok: false, backupsHead: 'c'.repeat(40), alerts: ['auth_hashes_missing'] };
+    await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', failed));
+    await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', failed));
+    expect(await alertRows('backup_failed')).toBe(before + 1);
+    expect(await alertRows('auth_hashes_missing')).toBe(1);
+  });
+
   it('only the daily backup moves backups_head', async () => {
     await ok(await as('publish.yml', 'POST', '/v1/internal/jobs/report', { job: 'publish', startedAt: 1, ok: false, backupsHead: 'b'.repeat(40) }));
     expect(await row('SELECT value FROM meta WHERE value = ?', 'b'.repeat(40))).toBeNull();

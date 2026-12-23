@@ -190,7 +190,8 @@ const reportSchema = z.strictObject({
 
 /**
  * POST /v1/internal/jobs/report: how a workflow ended, shown in the panel, and
- * its alerts (each code once a day). One batch, repeatable.
+ * its alerts (each code once a day). A failed backup is an alert by itself;
+ * the other jobs are tried again by the cron. One batch, repeatable.
  */
 export async function jobReport(c: Ctx, deps: ApiDeps) {
   const { job, startedAt, ok, alerts, files, fullBytes, backupsHead, counts } = await readJson(c, reportSchema);
@@ -198,9 +199,9 @@ export async function jobReport(c: Ctx, deps: ApiDeps) {
   const report = { startedAt, finishedAt: now, ok, files, fullBytes, counts };
   const writes: Query[] = [{ sql: INTERNAL_WRITES.putMeta, params: [`job.${job}`, JSON.stringify(report), now] }];
   if (backupsHead !== undefined && job === 'daily') writes.push({ sql: INTERNAL_WRITES.putMeta, params: ['backups_head', backupsHead, now] });
-  if (alerts !== undefined && alerts.length > 0) {
+  const codes = [...new Set([...(alerts ?? []), ...(job === 'daily' && !ok ? (['backup_failed'] as const) : [])])];
+  if (codes.length > 0) {
     const day = utcDayKey(now);
-    const codes = [...new Set(alerts)];
     writes.push(
       { sql: JOBS_WRITES.insertAlerts, params: [JSON.stringify(codes.map((code) => ({ id: newUuidV7(now), code }))), now, day] },
       { sql: JOBS_WRITES.markAlerts, params: [JSON.stringify(Object.fromEntries(codes.map((code) => [code, day]))), now] },

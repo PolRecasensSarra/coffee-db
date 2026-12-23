@@ -8,8 +8,10 @@ admin tools Pol runs on his PC:
   in [docs/RUNBOOK.md](../docs/RUNBOOK.md)).
 - `backup.ts`, `backup-commit.ts`: the `daily.yml` workflow (encrypted backup,
   deleted accounts, alerts).
-- `restore.ts --env dev --from <folder> --identity <age key file>`: turns a
+- `restore.ts --env dev|prod --from <folder> --identity <age key file>`: turns a
   backup into SQL and an accounts file; applies nothing.
+- `watchdog.ts --backups <folder>`: the `watchdog.yml` workflow (is the last
+  backup of prod recent?).
 - `admin-totp.mjs dev|prod`: the admin panel's 6-digit second factor (block 3).
 - `email-secrets.mjs`: the Gmail account, app password and admin address of
   the email notices, stored in GitHub (block 8).
