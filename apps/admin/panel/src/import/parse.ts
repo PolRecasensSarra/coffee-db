@@ -20,10 +20,9 @@ export const MAX_COFFEES = 500;
 export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 export const MAX_EXPORTED_COFFEES = 5000;
 export const MAX_FILE_BYTES = 200 * 1024 * 1024;
-// The names the app had before; still accepted.
-const FORMATS = ['brewari-backup', 'remembrew-backup', 'coffee-beans-log-backup'];
-const CATALOG_FORMATS = [CATALOG_FORMAT, 'remembrew-catalog'];
-const MAX_VERSION = 5;
+const FORMAT = 'brewari-backup';
+/** The version the app writes. Nobody has an older backup, so only this one is read. */
+const VERSION = 5;
 
 export interface BackupPhoto {
   base64: string;
@@ -87,36 +86,7 @@ function defined<T extends Raw>(fields: T): T {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as T;
 }
 
-/** Details the app may keep on the coffee instead of on its origin. */
-const DETAILS = ['process', 'producer', 'harvest', 'varieties', 'altitude_min', 'altitude_max'] as const;
-
 const byPosition = (rows: Raw[]): Raw[] => [...rows].sort((a, b) => (number(a.position) ?? 0) - (number(b.position) ?? 0));
-
-function originsOf(coffee: Raw, rows: Raw[]): Raw[] {
-  const sorted = byPosition(rows);
-  return sorted.map((origin) => {
-    const merged: Raw = { ...origin };
-    // With one origin they can only belong to it; with more, nobody knows.
-    if (sorted.length === 1) {
-      for (const field of DETAILS) {
-        if (field === 'altitude_min' || field === 'altitude_max') {
-          if (origin.altitude_min == null && origin.altitude_max == null) merged[field] = coffee[field];
-        } else if (text(origin[field]) === undefined) merged[field] = coffee[field];
-      }
-    }
-    return defined({
-      countryCode: text(merged.country_code),
-      region: text(merged.region),
-      producer: text(merged.producer),
-      altitudeMin: number(merged.altitude_min),
-      altitudeMax: number(merged.altitude_max),
-      varieties: split(merged.varieties, /[,;/·]/),
-      harvest: text(merged.harvest),
-      process: text(merged.process),
-      percent: number(merged.percent),
-    });
-  });
-}
 
 /** `https` only, and never a link to Open Food Facts. */
 function productUrl(value: unknown): string | undefined {
@@ -132,34 +102,10 @@ function productUrl(value: unknown): string | undefined {
   return url.protocol === 'https:' && !off ? raw : undefined;
 }
 
-/** The whitelist up to version 4: nothing outside this object ever leaves the browser. */
-function oldSubmissionOf(id: string, coffee: Raw, origins: Raw[]): CoffeeSubmissionInput {
-  const form = text(coffee.form);
-  const barcode = text(coffee.barcode);
-  const share = number(coffee.arabica_percent);
-  return defined({
-    id,
-    name: text(coffee.name) ?? '',
-    roaster: { name: text(coffee.roaster) ?? '' },
-    packages: form === undefined && barcode === undefined ? [] : [defined({ form: form ?? 'wholeBean', barcode })],
-    composition: text(coffee.composition) ?? 'singleOrigin',
-    origins: originsOf(coffee, origins),
-    roastLevel: text(coffee.roast_level),
-    bestFor: split(coffee.best_for, /,/),
-    species: text(coffee.species),
-    arabicaPercent: share === 0 ? undefined : share,
-    isDecaf: flag(coffee.is_decaf),
-    isSpecialty: flag(coffee.is_specialty),
-    scaScore: number(coffee.sca_score),
-    roasterNotes: jsonList(coffee.roaster_notes),
-    productUrl: productUrl(coffee.source_url),
-  }) as CoffeeSubmissionInput;
-}
-
 /**
- * The whitelist of version 5, which has the shape of the catalog: the packages
- * are a table and the details are on each origin. Like the app, it leaves out
- * the origins without a country: the catalog does not take them.
+ * The whitelist: nothing outside this object ever leaves the browser. Like the
+ * app, it leaves out the origins without a country: the catalog does not take
+ * them.
  */
 function submissionOf(id: string, coffee: Raw, origins: Raw[], packages: Raw[]): CoffeeSubmissionInput {
   const isDecaf = flag(coffee.is_decaf);
@@ -239,18 +185,15 @@ function photoOf(coffee: Raw): BackupPhoto | undefined {
   return base64 === undefined || type === undefined ? undefined : { base64, type };
 }
 
-/** `packages` is only there from version 5 on. */
-async function rowOf(coffee: Raw, index: number, origins: Raw[], packages?: Raw[]): Promise<BackupRow> {
+async function rowOf(coffee: Raw, index: number, origins: Raw[], packages: Raw[]): Promise<BackupRow> {
   const name = text(coffee.name) ?? '';
   const roaster = text(coffee.roaster) ?? '';
-  const barcodes = (packages === undefined ? [coffee] : byPosition(packages)).flatMap((from) => text(from.barcode) ?? []);
+  const barcodes = byPosition(packages).flatMap((pack) => text(pack.barcode) ?? []);
   const localId = String(coffee.id ?? index);
   const photo = photoOf(coffee);
   // The name as stored, not trimmed: the id must not depend on how this reads it.
   const id = await importId(number(coffee.created_at) ?? 0, localId, String(coffee.name ?? ''));
-  const parsed = coffeeSubmissionSchema.safeParse(
-    packages === undefined ? oldSubmissionOf(id, coffee, origins) : submissionOf(id, coffee, origins, packages),
-  );
+  const parsed = coffeeSubmissionSchema.safeParse(submissionOf(id, coffee, origins, packages));
   const errors =
     roaster === ''
       ? ['No roaster: the catalog only takes coffees of a roaster.']
@@ -329,27 +272,26 @@ export async function parseBackup(content: string): Promise<Backup> {
   } catch {
     throw new BackupError('The file is not valid JSON.');
   }
-  if (isObject(data) && CATALOG_FORMATS.includes(String(data.format)) && Array.isArray(data.coffees)) {
+  if (isObject(data) && data.format === CATALOG_FORMAT && Array.isArray(data.coffees)) {
     if (data.version !== 1) throw new BackupError('This catalog export is from a newer panel than this one.');
     const entries = data.coffees.filter(isObject);
     const rows = entries.slice(0, MAX_EXPORTED_COFFEES).map(exportedRow);
     markRepeats(rows);
     return { rows, truncated: entries.length > MAX_EXPORTED_COFFEES };
   }
-  if (!isObject(data) || !FORMATS.includes(String(data.format)) || !Array.isArray(data.coffees)) {
+  if (!isObject(data) || data.format !== FORMAT || !Array.isArray(data.coffees)) {
     throw new BackupError('This is not a Brewari backup.');
   }
   if (content.length > MAX_BACKUP_BYTES) throw new BackupError('The file is larger than 50 MB.');
-  if (typeof data.version === 'number' && data.version > MAX_VERSION) {
+  if (typeof data.version === 'number' && data.version > VERSION) {
     throw new BackupError('This backup is from a newer version of Brewari than this screen can read.');
   }
+  if (data.version !== VERSION) throw new BackupError('This is not a Brewari backup.');
   const origins = byCoffee(data.coffee_origins);
-  const packages = typeof data.version === 'number' && data.version >= 5 ? byCoffee(data.coffee_packages) : undefined;
+  const packages = byCoffee(data.coffee_packages);
   const coffees = data.coffees.filter(isObject);
   const rows = await Promise.all(
-    coffees
-      .slice(0, MAX_COFFEES)
-      .map((coffee, i) => rowOf(coffee, i, origins.get(coffee.id) ?? [], packages && (packages.get(coffee.id) ?? []))),
+    coffees.slice(0, MAX_COFFEES).map((coffee, i) => rowOf(coffee, i, origins.get(coffee.id) ?? [], packages.get(coffee.id) ?? [])),
   );
   markRepeats(rows);
   return { rows, truncated: coffees.length > MAX_COFFEES };
