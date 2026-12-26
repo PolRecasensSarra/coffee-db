@@ -15,6 +15,7 @@ export const PRIVATE = [
   'PRIVATE-grinder',
   'PRIVATE-recipe',
   'PRIVATE-wish',
+  'PRIVATE-uuid',
 ];
 
 let nextId = 0;
@@ -75,3 +76,30 @@ export function backup(coffees: Record<string, unknown>[], change: Record<string
     ...change,
   });
 }
+
+/** A coffee as version 5 stores it: packages and origin details have their own tables. */
+export function coffeeV5(change: Record<string, unknown> = {}): Record<string, unknown> {
+  const rest = coffee();
+  for (const moved of ['barcode', 'form', 'process', 'producer', 'harvest', 'varieties', 'altitude_min', 'altitude_max']) delete rest[moved];
+  return {
+    ...rest,
+    uuid: `PRIVATE-uuid-${String(rest.id)}`,
+    edition: null,
+    limited_edition: 0,
+    discontinued: 0,
+    decaf_method: null,
+    description: null,
+    product_url: null,
+    importer: null,
+    certifications: '[]',
+    catalog_id: null,
+    catalog_status: 'personal',
+    catalog_snapshot: null,
+    catalog_updated_at: null,
+    catalog_notice_shown: 0,
+    ...change,
+  };
+}
+
+export const backupV5 = (coffees: Record<string, unknown>[], change: Record<string, unknown> = {}): string =>
+  backup(coffees, { version: 5, coffee_packages: [], ...change });

@@ -74,7 +74,8 @@ calls go through `packages/data`; shared components live in `packages/ui`.
 
 - Import (block 13): reads a Brewari backup in the browser, shows a table to
   pick coffees and photos, and uploads them one at a time. Only catalog fields
-  leave the browser (`panel/src/import/`).
+  leave the browser (`panel/src/import/`). It reads versions 1 to 5 of the
+  backup: when the app raises its version, raise it here too.
 - Export (block 13): "Export catalog" in Catalog downloads every published
   coffee with its front photo as one file that Import reads, e.g. to copy a
   catalog from dev to prod. The files come from `coffee-db-content` over a

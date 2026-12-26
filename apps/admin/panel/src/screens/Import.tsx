@@ -383,10 +383,12 @@ function originText(origin: CoffeeSubmission['origins'][number]): string {
       country(origin.countryCode),
       origin.region,
       origin.producer,
+      origin.washingStation,
       low === undefined && high === undefined ? undefined : `${joined([low?.toString(), high?.toString()], '–')} masl`,
       joined(origin.varieties),
       origin.harvest,
       label('process', origin.process),
+      origin.processDetail,
       origin.percent === undefined ? undefined : `${origin.percent}%`,
     ],
     ' · ',
@@ -398,17 +400,24 @@ function Details({ coffee, photo }: { coffee: CoffeeSubmission; photo: BackupPho
   // The picture is only drawn once opened.
   const [open, setOpen] = useState(false);
   const fields: [string, string | undefined][] = [
-    ['Package', joined(coffee.packages.map((p) => joined([label('form', p.form), p.barcode], ' · ')))],
+    ['Package', joined(coffee.packages.map((p) => joined([p.weightG === undefined ? undefined : `${p.weightG} g`, label('form', p.form), p.barcode], ' · ')))],
+    ['Edition', coffee.edition],
+    ['Limited edition', coffee.limitedEdition ? 'Yes' : undefined],
+    ['Discontinued', coffee.discontinued ? 'Yes' : undefined],
     ['Composition', label('composition', coffee.composition)],
     ['Origins', joined(coffee.origins.map(originText), ' | ')],
+    ['Importer', coffee.importer],
     ['Roast', label('roastLevel', coffee.roastLevel)],
     ['Best for', joined(coffee.bestFor.map((value) => label('bestFor', value)))],
     ['Species', label('species', coffee.species)],
     ['Arabica', coffee.arabicaPercent === undefined ? undefined : `${coffee.arabicaPercent}%`],
     ['Decaf', coffee.isDecaf ? 'Yes' : undefined],
+    ['Decaf method', label('decafMethod', coffee.decafMethod)],
     ['Specialty', coffee.isSpecialty ? 'Yes' : undefined],
     ['SCA score', coffee.scaScore?.toString()],
     ['Roaster notes', joined(coffee.roasterNotes)],
+    ['Certifications', joined(coffee.certifications.map((value) => label('certification', value)))],
+    ['Description', coffee.description],
     ['Product link', coffee.productUrl],
   ];
   return (

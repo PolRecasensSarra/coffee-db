@@ -3,7 +3,7 @@ import { LIMITS, isUuidV7, uuidV7Time } from '@coffee-db/core-ts';
 import { describe, expect, it } from 'vitest';
 import { BackupError, MAX_COFFEES, importId, parseBackup } from '../src/import/parse.ts';
 import { photoBlob, toWebp, type ImageTools } from '../src/import/webp.ts';
-import { CODE, PIXEL, PRIVATE, backup, coffee } from './fixtures/backup.ts';
+import { CODE, PIXEL, PRIVATE, backup, backupV5, coffee, coffeeV5 } from './fixtures/backup.ts';
 
 const one = async (change: Record<string, unknown>, origins: Record<string, unknown>[] = []) => {
   const made = coffee(change);
@@ -152,9 +152,141 @@ describe('parseBackup', () => {
     ['[]', 'This is not a Brewari backup.'],
     [backup([], { format: 'something-else' }), 'This is not a Brewari backup.'],
     [backup([], { coffees: 1 }), 'This is not a Brewari backup.'],
-    [backup([], { version: 5 }), 'This backup is from a newer version of Brewari than this screen can read.'],
+    [backup([], { version: 6 }), 'This backup is from a newer version of Brewari than this screen can read.'],
   ])('refuses %s', async (content, message) => {
     await expect(parseBackup(content)).rejects.toThrow(new BackupError(message));
+  });
+});
+
+describe('parseBackup, version 5', () => {
+  const oneV5 = async (change: Record<string, unknown>, tables: { origins?: Record<string, unknown>[]; packages?: Record<string, unknown>[] } = {}) => {
+    const made = coffeeV5(change);
+    const own = (rows: Record<string, unknown>[] = []) => rows.map((row) => ({ coffee_id: made.id, ...row }));
+    const { rows } = await parseBackup(backupV5([made], { coffee_origins: own(tables.origins), coffee_packages: own(tables.packages) }));
+    return rows[0]!;
+  };
+
+  it('builds every catalog field, and nothing personal', async () => {
+    const row = await oneV5(
+      {
+        name: ' Kenya AA ',
+        edition: 'Lot 12',
+        limited_edition: 1,
+        discontinued: 1,
+        is_specialty: 1,
+        sca_score: 86.5,
+        roast_level: 'light',
+        species: 'arabica',
+        arabica_percent: 100,
+        is_decaf: 1,
+        decaf_method: 'swissWater',
+        best_for: 'espresso,filter',
+        roaster_notes: '["Cherry","Cocoa"]',
+        description: 'From the roaster.',
+        product_url: 'https://example.com/kenya',
+        source_url: 'https://example.com/not-this-one',
+        importer: 'Example Importer',
+        certifications: '["organic"]',
+        photo_base64: PIXEL,
+        photo_ext: '.png',
+      },
+      {
+        origins: [
+          { country_code: 'ET', position: 1, process: 'natural', varieties: '[]', percent: 40 },
+          {
+            country_code: 'KE',
+            region: 'Nyeri',
+            producer: 'Coffee producer',
+            washing_station: 'Gatomboya',
+            process: 'washed',
+            process_detail: '72 h',
+            altitude_min: 1500,
+            altitude_max: 1700,
+            varieties: '["SL28","Ruiru 11, Batian"]',
+            harvest: '2025',
+            percent: 60,
+            position: 0,
+          },
+        ],
+        packages: [
+          { form: 'ground', weight_g: 1000, barcode: null, position: 1 },
+          { form: 'wholeBean', weight_g: 250, barcode: CODE, position: 0 },
+        ],
+      },
+    );
+    expect(row.errors).toEqual([]);
+    expect(row).toMatchObject({ barcode: CODE, mayBeOff: true, photo: { base64: PIXEL, type: 'image/png' } });
+    const { id, ...sent } = row.submission!;
+    expect(isUuidV7(id)).toBe(true);
+    expect(sent).toEqual({
+      name: 'Kenya AA',
+      roaster: { name: 'Example Roasters' },
+      packages: [{ weightG: 250, form: 'wholeBean', barcode: CODE }, { weightG: 1000, form: 'ground' }],
+      description: 'From the roaster.',
+      productUrl: 'https://example.com/kenya',
+      edition: 'Lot 12',
+      limitedEdition: true,
+      discontinued: true,
+      composition: 'singleOrigin',
+      origins: [
+        {
+          countryCode: 'KE',
+          region: 'Nyeri',
+          producer: 'Coffee producer',
+          washingStation: 'Gatomboya',
+          altitudeMin: 1500,
+          altitudeMax: 1700,
+          varieties: ['SL28', 'Ruiru 11, Batian'],
+          harvest: '2025',
+          process: 'washed',
+          processDetail: '72 h',
+          percent: 60,
+        },
+        { countryCode: 'ET', process: 'natural', varieties: [], percent: 40 },
+      ],
+      importer: 'Example Importer',
+      roastLevel: 'light',
+      bestFor: ['espresso', 'filter'],
+      species: 'arabica',
+      arabicaPercent: 100,
+      isDecaf: true,
+      decafMethod: 'swissWater',
+      isSpecialty: true,
+      scaScore: 86.5,
+      roasterNotes: ['Cherry', 'Cocoa'],
+      certifications: ['organic'],
+      dismissedDuplicates: [],
+    });
+    for (const secret of PRIVATE) expect(JSON.stringify(row.submission)).not.toContain(secret);
+  });
+
+  it('takes a coffee with almost nothing, and drops what the catalog does not take', async () => {
+    const row = await oneV5({ arabica_percent: 0, decaf_method: 'swissWater' }, { origins: [{ country_code: null, process: 'washed', varieties: '[]' }] });
+    expect(row).toMatchObject({ errors: [], barcode: '', mayBeOff: false });
+    expect(row.submission).toMatchObject({ packages: [], origins: [], isDecaf: false });
+    expect(row.submission).not.toHaveProperty('decafMethod');
+    expect(row.submission).not.toHaveProperty('arabicaPercent');
+  });
+
+  it('gives a coffee the same id as an older backup, so nothing is imported twice', async () => {
+    const same = { id: 7, name: 'Kenya AA', created_at: 1_700_000_000_000 };
+    const old = await parseBackup(backup([coffee(same)]));
+    const now = await parseBackup(backupV5([coffeeV5(same)]));
+    expect(now.rows[0]!.submission!.id).toBe(old.rows[0]!.submission!.id);
+  });
+
+  it('marks a repeated code of any of the packages', async () => {
+    const [first, second] = [coffeeV5(), coffeeV5()];
+    const { rows } = await parseBackup(
+      backupV5([first, second], {
+        coffee_packages: [
+          { coffee_id: first.id, form: 'wholeBean', weight_g: 250, barcode: null, position: 0 },
+          { coffee_id: first.id, form: 'wholeBean', weight_g: 1000, barcode: CODE, position: 1 },
+          { coffee_id: second.id, form: 'ground', weight_g: 250, barcode: CODE, position: 0 },
+        ],
+      }),
+    );
+    expect(rows.map((row) => row.repeats)).toEqual([undefined, first.name]);
   });
 });
 

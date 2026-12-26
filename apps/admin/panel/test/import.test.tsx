@@ -1,9 +1,10 @@
 /** The Import screen (block 13) with a fake API: what is ticked, what is sent, stopping and repeating. */
+import { enumLabel } from '@coffee-db/core-ts';
 import type { ImportCheck, ImportItem } from '@coffee-db/data';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CODE, PIXEL, PRIVATE, backup, coffee } from './fixtures/backup.ts';
+import { CODE, PIXEL, PRIVATE, backup, backupV5, coffee, coffeeV5 } from './fixtures/backup.ts';
 import { apiError, fakeClient, start, type FakeClient } from './fakes.tsx';
 
 let webpSize = 100;
@@ -174,6 +175,38 @@ describe('the Import screen', () => {
     expect(screen.queryByRole('img', { name: 'Photo of Full, large' })).toBeNull();
     await user.click(screen.getByText('Details'));
     expect(await screen.findByRole('img', { name: 'Photo of Full, large' })).toBeTruthy();
+  });
+
+  it('shows in "Details" the fields of a version 5 backup too', async () => {
+    const full = coffeeV5({
+      name: 'Full',
+      edition: 'Lot 12',
+      limited_edition: 1,
+      discontinued: 1,
+      is_decaf: 1,
+      decaf_method: 'swissWater',
+      importer: 'Example Importer',
+      certifications: '["organic"]',
+      description: 'From the roaster.',
+    });
+    const origin = { coffee_id: full.id, country_code: 'KE', washing_station: 'Gatomboya', process: 'washed', process_detail: '72 h', varieties: '["SL28"]' };
+    const pack = { coffee_id: full.id, form: 'wholeBean', weight_g: 250, barcode: CODE };
+    await open(backupV5([full], { coffee_origins: [origin], coffee_packages: [pack] }));
+    await screen.findByText('To upload: 0 new coffees, 0 photos');
+    const label = (name: Parameters<typeof enumLabel>[0], value: string) => enumLabel(name, value as never);
+    for (const [name, value] of [
+      ['Package', `250 g · ${label('form', 'wholeBean')} · ${CODE}`],
+      ['Edition', 'Lot 12'],
+      ['Limited edition', 'Yes'],
+      ['Discontinued', 'Yes'],
+      ['Origins', 'Kenya · Gatomboya · SL28 · Washed · 72 h'],
+      ['Importer', 'Example Importer'],
+      ['Decaf method', label('decafMethod', 'swissWater')],
+      ['Certifications', label('certification', 'organic')],
+      ['Description', 'From the roaster.'],
+    ] as const) {
+      expect(screen.getByText(name, { selector: 'dt' }).nextElementSibling?.textContent).toBe(value);
+    }
   });
 
   it('checks 20 rows per request', async () => {
