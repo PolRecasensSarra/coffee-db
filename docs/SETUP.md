@@ -42,7 +42,7 @@ private key lives only in the admin's password manager.
   protection on, password policy minimum 10 characters, authorized domains
   = the content and admin `*.workers.dev` hosts.
 - Apps: web "Coffee DB web", web "Coffee DB admin", Android
-  `com.polrecasens.remembrew` (`.dev` in dev) with the debug (dev only) and
+  `com.polrecasens.brewari` (`.dev` in dev) with the debug (dev only) and
   upload key fingerprints. Play App Signing fingerprint: add when the app is
   on Google Play.
 - App Check: the web apps use the reCAPTCHA Enterprise / Fraud Defense
@@ -60,14 +60,14 @@ private key lives only in the admin's password manager.
   Account · D1 · Edit, one-year expiry. Stored as `CLOUDFLARE_API_TOKEN` in
   both GitHub Environments.
 - Not used (they ask for a payment method on Free): R2, Zero Trust / Access.
-- API token "remembrew-analytics": Account · Account Analytics · Read, only
+- API token "brewari-analytics": Account · Account Analytics · Read, only
   this account, no expiry. Stored as the Worker secret `CF_ANALYTICS_TOKEN` of
   `coffee-db-api` in each environment (quota use, read by the cron).
 - Rate limiting binding (`ratelimits`): works on Free.
 
 ## GitHub
 
-- GitHub App "Remembrew Coffee DB cron" (App ID 6105329, installation
+- GitHub App "Brewari Coffee DB cron" (App ID 6105329, installation
   190201396 on `coffee-db` only), permission Actions: read & write. Its
   private key is the Worker secret `GITHUB_APP_PRIVATE_KEY` of
   `coffee-db-api` in each environment:
@@ -108,7 +108,7 @@ with 2-step verification and an app password (kept in the password manager).
 
 ## Admin (block 3)
 
-- Pol's Remembrew account (Google) in each project; its User UID is the
+- Pol's Brewari account (Google) in each project; its User UID is the
   `ADMIN_UIDS` Worker secret of `coffee-db-admin` and `coffee-db-api`.
 - Second factor: `ADMIN_TOTP_SECRET` secret of `coffee-db-admin`, created
   with `node scripts/admin-totp.mjs dev|prod` and kept in Pol's

@@ -1,6 +1,6 @@
 {
   "projects": {
-    "default": "demo-remembrew",
+    "default": "demo-brewari",
     "dev": "remembrew-dev",
     "prod": "remembrew-prod"
   }

@@ -15,7 +15,7 @@ const accounts = (users: object[]) => () => Promise.resolve(new Response(JSON.st
 function answer(change: Record<string, unknown> = {}, origin = location.origin) {
   const state = popup.mock.lastCall![0].searchParams.get('state');
   act(() => {
-    window.dispatchEvent(new MessageEvent('message', { origin, data: { type: 'remembrew-oauth', state, accessToken: 'ya29', expiresIn: '3600', ...change } }));
+    window.dispatchEvent(new MessageEvent('message', { origin, data: { type: 'brewari-oauth', state, accessToken: 'ya29', expiresIn: '3600', ...change } }));
   });
 }
 

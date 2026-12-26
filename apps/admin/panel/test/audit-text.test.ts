@@ -90,7 +90,7 @@ describe('describeAudit', () => {
 
   it('heads the copy with the filter and the dates', () => {
     expect(auditAsText([row('lockdown_on', { coffeeId: null, roasterId: null })], 'me', 'prod', 'admin=me', 'from 2026-12-01')).toMatch(
-      /^Remembrew admin audit — prod — 1 entries, newest first — filter: admin=me, from 2026-12-01\n.* \| lockdown_on \|/,
+      /^Brewari admin audit — prod — 1 entries, newest first — filter: admin=me, from 2026-12-01\n.* \| lockdown_on \|/,
     );
   });
 });

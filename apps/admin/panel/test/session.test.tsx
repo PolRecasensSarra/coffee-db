@@ -81,7 +81,7 @@ describe('session', () => {
     expect(screen.getByRole('banner').className).toContain('bg-red-700');
     window.location.hash = '#/nothing';
     await screen.findByText('There is no such screen.');
-    expect(environment('demo-remembrew')).toBe('local');
+    expect(environment('demo-brewari')).toBe('local');
   });
 
   it('opens the menu as a drawer below lg, and closes it with Esc, the X or another page', async () => {

@@ -22,7 +22,7 @@
   },
   "vars": {
     "ENV": "local",
-    "FIREBASE_PROJECT_ID": "demo-remembrew",
+    "FIREBASE_PROJECT_ID": "demo-brewari",
     "FIREBASE_API_KEY": "demo-key",
     "FIREBASE_APP_ID": "1:0:web:0",
     "GOOGLE_OAUTH_CLIENT_ID": ""

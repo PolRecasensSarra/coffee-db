@@ -294,7 +294,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
               R
             </span>
             <div className="flex min-w-0 flex-col leading-tight">
-              <span className="text-sm font-semibold">Remembrew</span>
+              <span className="text-sm font-semibold">Brewari</span>
               <span className="text-xs text-stone-600">Coffee DB admin</span>
             </div>
             <EnvironmentPill env={env} />
@@ -362,7 +362,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
             <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold text-on-fill dark:bg-brand-600">
               R
             </span>
-            <span className="text-sm font-semibold">Remembrew</span>
+            <span className="text-sm font-semibold">Brewari</span>
             <EnvironmentPill env={env} />
             <button type="button" aria-label="Open search" className="ml-auto flex size-10 cursor-pointer items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100" onClick={() => setJumping(true)}>
               <Icon name="search" className="size-5" />

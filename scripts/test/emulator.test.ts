@@ -9,7 +9,7 @@ const host = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 
 describe.runIf(host !== undefined)('restore into the Auth emulator', () => {
   const call = async (path: string, init: RequestInit = {}) => {
-    const response = await fetch(`http://${host}/identitytoolkit.googleapis.com/v1/projects/demo-remembrew/accounts:${path}`, {
+    const response = await fetch(`http://${host}/identitytoolkit.googleapis.com/v1/projects/demo-brewari/accounts:${path}`, {
       ...init,
       headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
     });

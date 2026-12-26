@@ -1,6 +1,6 @@
-# Remembrew Coffee DB
+# Brewari Coffee DB
 
-Community catalog of (mostly specialty) coffees used by the Remembrew app,
+Community catalog of (mostly specialty) coffees used by the Brewari app,
 and the cloud sync of each user's personal library. Firebase (Spark) is used
 for Auth and App Check only; the API and the data live on Cloudflare
 (Workers Free + D1, EU jurisdiction).

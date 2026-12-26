@@ -10,7 +10,7 @@ import { createTestSigner, type TestSigner } from '@coffee-db/auth/testing';
 import { newUuidV7, roasterNameKey } from '@coffee-db/core-ts';
 import { createApp, type AdminDeps, type AdminEnv } from '../src/handler.ts';
 
-export const PROJECT = 'remembrew-test';
+export const PROJECT = 'brewari-test';
 export const ADMIN = 'admin-uid';
 export const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 /** Milliseconds; tokens use the seconds of it. */

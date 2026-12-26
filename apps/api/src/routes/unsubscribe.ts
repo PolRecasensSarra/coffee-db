@@ -25,7 +25,7 @@ function page(title: string, text: string, form?: string): string {
 
 const INVALID = page(
   'This link does not work any more',
-  'Open Remembrew and change your email settings in Account.',
+  'Open Brewari and change your email settings in Account.',
 );
 
 async function uidOf(c: Ctx, deps: ApiDeps): Promise<string | null | 'unconfigured'> {
@@ -54,7 +54,7 @@ export async function showUnsubscribe(c: Ctx, deps: ApiDeps) {
   // The token is only letters, digits, '.', '_' and '-' (checked above): safe in the attribute.
   const token = c.req.query('token') ?? '';
   const form = `<form method="post" action="?token=${token}"><button type="submit">Unsubscribe</button></form>`;
-  return c.body(page('Stop Remembrew emails?', 'You will no longer get emails about the coffees you add.', form), 200, PAGE_HEADERS);
+  return c.body(page('Stop Brewari emails?', 'You will no longer get emails about the coffees you add.', form), 200, PAGE_HEADERS);
 }
 
 export async function doUnsubscribe(c: Ctx, deps: ApiDeps) {

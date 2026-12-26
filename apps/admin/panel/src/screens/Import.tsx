@@ -1,5 +1,5 @@
 /**
- * Upload coffees of a Remembrew backup (block 13). The file is read here and
+ * Upload coffees of a Brewari backup (block 13). The file is read here and
  * never sent: only the catalog fields of the ticked rows are, one coffee per
  * request, and the photo only if its box is ticked.
  */
@@ -197,11 +197,11 @@ export function Import() {
 
   return (
     <>
-      <PageHeader title="Import" description="Adds coffees from a Remembrew backup as approved. Pick the file, check each row, then upload." />
+      <PageHeader title="Import" description="Adds coffees from a Brewari backup as approved. Pick the file, check each row, then upload." />
       <Notice kind="warning">Only upload data you wrote from the bag and photos you took. Nothing copied from Open Food Facts or roaster websites.</Notice>
       <Section>
         <div className="flex flex-wrap items-center gap-3">
-          <FileButton label="Choose a Remembrew backup (.json)" accept=".json,application/json" disabled={loading || busy} onPick={(file) => void load(file)} />
+          <FileButton label="Choose a Brewari backup (.json)" accept=".json,application/json" disabled={loading || busy} onPick={(file) => void load(file)} />
           <span className="text-sm text-stone-600">A catalog exported from this panel (Catalog → Export catalog) works too.</span>
         </div>
       </Section>

@@ -6,7 +6,7 @@
 import { coffeesFileSchema, roastersFileSchema, versionFileSchema, type CoffeeSubmissionInput, type PublishedCoffee } from '@coffee-db/core-ts';
 import type { AdminClient } from '@coffee-db/data';
 
-export const CATALOG_FORMAT = 'remembrew-catalog';
+export const CATALOG_FORMAT = 'brewari-catalog';
 
 export interface ExportedCoffee {
   coffee: CoffeeSubmissionInput;

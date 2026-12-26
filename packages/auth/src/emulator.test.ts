@@ -6,8 +6,8 @@ const NOW = 1_800_000_000;
 const token = (payload: Record<string, unknown>, header: Record<string, unknown> = { alg: 'none', typ: 'JWT' }) =>
   `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(JSON.stringify(payload))}.`;
 const claims = (change: Record<string, unknown> = {}) => ({
-  iss: 'https://securetoken.google.com/demo-remembrew',
-  aud: 'demo-remembrew',
+  iss: 'https://securetoken.google.com/demo-brewari',
+  aud: 'demo-brewari',
   sub: 'emu-user',
   exp: NOW + 3600,
   auth_time: NOW - 10,
@@ -19,7 +19,7 @@ const claims = (change: Record<string, unknown> = {}) => ({
 
 describe('Auth emulator tokens (ENV=local only)', () => {
   it('reads the claims of an unsigned emulator token', () => {
-    expect(decodeEmulatorIdToken(token(claims()), 'demo-remembrew', NOW)).toEqual({
+    expect(decodeEmulatorIdToken(token(claims()), 'demo-brewari', NOW)).toEqual({
       uid: 'emu-user',
       email: 'a@example.com',
       emailVerified: true,
@@ -36,10 +36,10 @@ describe('Auth emulator tokens (ENV=local only)', () => {
     ['garbage', 'a.b.c'],
     ['two parts', 'a.b'],
   ])('rejects %s', (_name, raw) => {
-    expect(() => decodeEmulatorIdToken(raw, 'demo-remembrew', NOW)).toThrow(AuthError);
+    expect(() => decodeEmulatorIdToken(raw, 'demo-brewari', NOW)).toThrow(AuthError);
   });
 
   it('treats a missing email_verified as not verified', () => {
-    expect(decodeEmulatorIdToken(token(claims({ email_verified: undefined })), 'demo-remembrew', NOW).emailVerified).toBe(false);
+    expect(decodeEmulatorIdToken(token(claims({ email_verified: undefined })), 'demo-brewari', NOW).emailVerified).toBe(false);
   });
 });

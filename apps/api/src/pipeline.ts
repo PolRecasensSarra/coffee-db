@@ -135,7 +135,7 @@ export function pipeline(deps: ApiDeps, route: RouteDef): MiddlewareHandler<AppE
       c.set('token', token);
       await rateLimit(c, `uid:${token.uid}`);
       if (route.write && (await isLockedDown(c.get('db'), deps.lockdown, deps.now()))) {
-        throw new ApiError(503, 'lockdown', 'Remembrew is read-only for a while. Try again later.');
+        throw new ApiError(503, 'lockdown', 'Brewari is read-only for a while. Try again later.');
       }
     }
     if (route.maxBody === 0 && c.req.raw.body !== null && c.req.method !== 'GET') {

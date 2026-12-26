@@ -700,7 +700,7 @@ describe('audit', () => {
     await screen.findByText('Copied 2 lines.');
     expect(write).toHaveBeenCalledWith(
       [
-        'Remembrew admin audit — dev — 2 entries, newest first — filter: none, any date',
+        'Brewari admin audit — dev — 2 entries, newest first — filter: none, any date',
         `2026-12-16 18:02 | coffee_edit | Guji Hambela (Nomad) | coffee=${A} | Roast level: Light → Medium`,
         `2026-12-16 18:02 | coffee_approve | Sidamo (Nomad) | coffee=${B} |`,
       ].join('\n'),

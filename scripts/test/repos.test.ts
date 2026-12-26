@@ -38,7 +38,7 @@ describe('private repository', () => {
     writeFile(join(first, 'data', 'version.json'), '{}');
     expect(commitAll(first, 'publish v1')).toBe(true);
     expect(commitAll(first, 'publish v1')).toBe(false);
-    expect(git(remote, 'log', '--format=%an %s', '-1', 'dev')).toBe('remembrew-bot publish v1');
+    expect(git(remote, 'log', '--format=%an %s', '-1', 'dev')).toBe('brewari-bot publish v1');
 
     const second = clone();
     expect(checkoutBranch(second, 'dev', false)).toBe('checkedOut');

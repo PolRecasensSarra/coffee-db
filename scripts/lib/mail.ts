@@ -46,7 +46,7 @@ export function createMailer(options: { user: string; pass: string; transport?: 
       );
       try {
         await transport.sendMail({
-          from: { name: 'Remembrew Coffee DB', address: options.user },
+          from: { name: 'Brewari Coffee DB', address: options.user },
           // An object, so an address is never read as a list of recipients.
           to: { name: '', address: to },
           subject: email.subject,

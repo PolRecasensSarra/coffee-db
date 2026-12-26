@@ -270,7 +270,7 @@ function subject(row: AuditRow): [string, string] {
 
 /** The loaded rows as text to paste to Claude. */
 export function auditAsText(rows: readonly AuditRow[], me: string, env: string, filter: string, dates: string): string {
-  const head = `Remembrew admin audit — ${env} — ${rows.length} entries, newest first — filter: ${filter}, ${dates}`;
+  const head = `Brewari admin audit — ${env} — ${rows.length} entries, newest first — filter: ${filter}, ${dates}`;
   const lines = rows.map((row) => {
     const [name, id] = subject(row);
     return [stamp(row.createdAt), row.action, name, id, describeAudit(row, me).changes.join('; ')].join(' | ').trimEnd();

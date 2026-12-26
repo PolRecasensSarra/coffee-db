@@ -113,7 +113,7 @@ export function Catalog() {
       setProgress('Reading the published catalog…');
       try {
         const { file, count } = await exportCatalog(client, (done, total) => setProgress(`Exporting ${done} of ${total}…`));
-        download(file, `remembrew-catalog-${new Date().toISOString().slice(0, 10)}.json`);
+        download(file, `brewari-catalog-${new Date().toISOString().slice(0, 10)}.json`);
         toast(`Exported ${count} coffees.`);
       } finally {
         setProgress(undefined);
@@ -124,7 +124,7 @@ export function Catalog() {
       setProgress('Exporting…');
       try {
         const { file, count, cut } = await exportList(client, request, (done, total) => setProgress(`Exporting ${done} of ${total}…`));
-        download(file, `remembrew-${filters.status}-${day(Date.now())}.csv`);
+        download(file, `brewari-${filters.status}-${day(Date.now())}.csv`);
         if (cut) return `Only the first ${CSV_MAX_ROWS.toLocaleString('en')} coffees were exported.`;
         toast(`Exported ${count === 1 ? '1 coffee' : `${count} coffees`}.`);
       } finally {

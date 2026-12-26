@@ -70,7 +70,7 @@ describe('Export catalog', () => {
     const { user } = await openCatalog();
     await user.click(await screen.findByRole('button', { name: 'Export catalog' }));
     await screen.findByText('Exported 1 coffees.');
-    expect(names).toEqual([expect.stringMatching(/^remembrew-catalog-\d{4}-\d{2}-\d{2}\.json$/)]);
+    expect(names).toEqual([expect.stringMatching(/^brewari-catalog-\d{4}-\d{2}-\d{2}\.json$/)]);
 
     const content = await new Promise<string>((resolve) => {
       const reader = new FileReader();
@@ -95,9 +95,14 @@ describe('Export catalog', () => {
     expect(click).not.toHaveBeenCalled();
   });
 
-  it('refuses a newer export and marks a broken row', async () => {
-    await expect(parseBackup(JSON.stringify({ format: 'remembrew-catalog', version: 2, coffees: [] }))).rejects.toThrow(/newer panel/);
+  it('takes an export made under the old name', async () => {
     const { rows } = await parseBackup(JSON.stringify({ format: 'remembrew-catalog', version: 1, coffees: [{ coffee: { name: 'Bad' } }] }));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('refuses a newer export and marks a broken row', async () => {
+    await expect(parseBackup(JSON.stringify({ format: 'brewari-catalog', version: 2, coffees: [] }))).rejects.toThrow(/newer panel/);
+    const { rows } = await parseBackup(JSON.stringify({ format: 'brewari-catalog', version: 1, coffees: [{ coffee: { name: 'Bad' } }] }));
     expect(rows[0]!.submission).toBeUndefined();
     expect(rows[0]!.errors.length).toBeGreaterThan(0);
   });

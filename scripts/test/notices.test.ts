@@ -115,7 +115,7 @@ describe('emails', () => {
   it('links each pending coffee to its page in the panel', () => {
     const one = submitted({ duplicates: true, coffeeName: 'See\r\nhttps://evil.com' });
     const email = renderAdmin(planNotices([one]).admin!, adminUrl);
-    expect(email.subject).toBe('[Remembrew] 1 new coffee to review');
+    expect(email.subject).toBe('[Brewari] 1 new coffee to review');
     expect(email.text).toContain(`https://admin.test/#/coffee/${one.coffee_id}\n`);
     expect(email.text).toContain('(possible duplicate)');
     expect(email.text).toContain('See https[:]//evil[.]com');
@@ -126,10 +126,10 @@ describe('emails', () => {
   it('names the subject after what matters most', () => {
     const digest = event('digest.daily', { pendingCoffees: 1, openReports: 1 });
     const subject = (events: NoticeEvent[]) => renderAdmin(planNotices(events).admin!, adminUrl).subject;
-    expect(subject([submitted(), submitted(), alert('quota'), digest])).toBe('[Remembrew] 2 new coffees to review');
-    expect(subject([alert('quota'), digest])).toBe('[Remembrew] Alert: quota');
-    expect(subject([alert('quota'), alert('files_80')])).toBe('[Remembrew] Alert: quota (+1)');
-    expect(subject([digest])).toBe('[Remembrew] Daily summary');
+    expect(subject([submitted(), submitted(), alert('quota'), digest])).toBe('[Brewari] 2 new coffees to review');
+    expect(subject([alert('quota'), digest])).toBe('[Brewari] Alert: quota');
+    expect(subject([alert('quota'), alert('files_80')])).toBe('[Brewari] Alert: quota (+1)');
+    expect(subject([digest])).toBe('[Brewari] Daily summary');
     expect(renderAdmin(planNotices([digest]).admin!, adminUrl).text).toContain('Open reports: 1\nReview queue: https://admin.test/#/queue');
     expect(renderAdmin(planNotices([alert('unheard_of')]).admin!, adminUrl).text).toContain('unheard_of: See docs/RUNBOOK.md.');
   });
@@ -142,13 +142,13 @@ describe('emails', () => {
   it('tells an author, with the way out', () => {
     const url = 'https://api.test/v1/unsubscribe?token=t';
     const good = renderAuthor({ verified: ['A'], rejected: [] }, url);
-    expect(good.subject).toBe('Your coffee is now verified on Remembrew');
+    expect(good.subject).toBe('Your coffee is now verified on Brewari');
     expect(good.text).toContain(`Stop these emails: ${url}`);
     expect(good.headers).toEqual({ 'List-Unsubscribe': `<${url}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
     const both = renderAuthor({ verified: ['A'], rejected: ['B'] }, url);
-    expect(both.subject).toBe('About the coffees you added to Remembrew');
+    expect(both.subject).toBe('About the coffees you added to Brewari');
     expect(both.text).toContain('Not added to the Coffee DB:\n- B');
-    expect(renderAuthor({ verified: [], rejected: ['B'] }, url).subject).toBe('About the coffees you added to Remembrew');
+    expect(renderAuthor({ verified: [], rejected: ['B'] }, url).subject).toBe('About the coffees you added to Brewari');
   });
 });
 

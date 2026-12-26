@@ -1,5 +1,5 @@
 /**
- * Remembrew automatic filter. Written in normalized form: lower case, no accents except ñ, ß as ss. 'whole' = the whole word (or the whole phrase, words in order). 'prefix' = any word that starts with it. 'inside' = anywhere, even inside another word (only words that never appear inside a normal word). Partly based on LDNOOBW (CC BY 4.0), cleaned of words that are normal in coffee texts.
+ * Brewari automatic filter. Written in normalized form: lower case, no accents except ñ, ß as ss. 'whole' = the whole word (or the whole phrase, words in order). 'prefix' = any word that starts with it. 'inside' = anywhere, even inside another word (only words that never appear inside a normal word). Partly based on LDNOOBW (CC BY 4.0), cleaned of words that are normal in coffee texts.
  */
 // Partly based on LDNOOBW (https://github.com/LDNOOBW), CC BY 4.0.
 

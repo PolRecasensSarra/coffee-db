@@ -72,7 +72,7 @@ calls go through `packages/data`; shared components live in `packages/ui`.
 - Review: the editable card and photos, similar coffees compared field by
   field, approve / reject / delete / restore / merge, with shortcuts (`?`).
 
-- Import (block 13): reads a Remembrew backup in the browser, shows a table to
+- Import (block 13): reads a Brewari backup in the browser, shows a table to
   pick coffees and photos, and uploads them one at a time. Only catalog fields
   leave the browser (`panel/src/import/`).
 - Export (block 13): "Export catalog" in Catalog downloads every published

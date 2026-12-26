@@ -201,22 +201,22 @@ export function renderAdmin(plan: AdminPlan, adminUrl: string): Email {
   const [first] = plan.alerts;
   const subject =
     count > 0
-      ? `[Remembrew] ${coffees}`
+      ? `[Brewari] ${coffees}`
       : first !== undefined
-        ? `[Remembrew] Alert: ${first}${plan.alerts.length > 1 ? ` (+${plan.alerts.length - 1})` : ''}`
-        : '[Remembrew] Daily summary';
+        ? `[Brewari] Alert: ${first}${plan.alerts.length > 1 ? ` (+${plan.alerts.length - 1})` : ''}`
+        : '[Brewari] Daily summary';
   return { subject, text: `${sections.join('\n\n')}\n`, headers: {} };
 }
 
 export function renderAuthor(plan: Pick<AuthorPlan, 'verified' | 'rejected'>, unsubscribeUrl: string): Email {
   const sections = ['Hello,'];
   const names = (list: readonly string[]) => listed(list, (name) => `- ${name}`).join('\n');
-  if (plan.verified.length > 0) sections.push(`Now verified on Remembrew:\n${names(plan.verified)}`);
+  if (plan.verified.length > 0) sections.push(`Now verified on Brewari:\n${names(plan.verified)}`);
   if (plan.rejected.length > 0) sections.push(`Not added to the Coffee DB:\n${names(plan.rejected)}`);
   sections.push('Thank you for helping to build the Coffee DB.');
   sections.push(`--\nStop these emails: ${unsubscribeUrl}`);
   return {
-    subject: plan.rejected.length === 0 ? 'Your coffee is now verified on Remembrew' : 'About the coffees you added to Remembrew',
+    subject: plan.rejected.length === 0 ? 'Your coffee is now verified on Brewari' : 'About the coffees you added to Brewari',
     text: `${sections.join('\n\n')}\n`,
     headers: { 'List-Unsubscribe': `<${unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   };

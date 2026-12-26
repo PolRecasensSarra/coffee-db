@@ -109,6 +109,11 @@ describe('parseBackup', () => {
     expect(rows[0]!.submission).not.toHaveProperty('arabicaPercent');
   });
 
+  it.each(['brewari-backup', 'remembrew-backup', 'coffee-beans-log-backup'])('takes a %s file', async (format) => {
+    const { rows } = await parseBackup(backup([coffee()], { format }));
+    expect(rows).toHaveLength(1);
+  });
+
   it('says why a coffee cannot be uploaded', async () => {
     expect((await one({ roaster: ' ' })).errors).toEqual(['No roaster: the catalog only takes coffees of a roaster.']);
     expect((await one({ roaster: null })).submission).toBeUndefined();
@@ -144,10 +149,10 @@ describe('parseBackup', () => {
 
   it.each([
     ['{', 'The file is not valid JSON.'],
-    ['[]', 'This is not a Remembrew backup.'],
-    [backup([], { format: 'something-else' }), 'This is not a Remembrew backup.'],
-    [backup([], { coffees: 1 }), 'This is not a Remembrew backup.'],
-    [backup([], { version: 5 }), 'This backup is from a newer version of Remembrew than this screen can read.'],
+    ['[]', 'This is not a Brewari backup.'],
+    [backup([], { format: 'something-else' }), 'This is not a Brewari backup.'],
+    [backup([], { coffees: 1 }), 'This is not a Brewari backup.'],
+    [backup([], { version: 5 }), 'This backup is from a newer version of Brewari than this screen can read.'],
   ])('refuses %s', async (content, message) => {
     await expect(parseBackup(content)).rejects.toThrow(new BackupError(message));
   });

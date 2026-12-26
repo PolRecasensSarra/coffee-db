@@ -63,7 +63,7 @@ export function coffee(change: Record<string, unknown> = {}): Record<string, unk
 
 export function backup(coffees: Record<string, unknown>[], change: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    format: 'remembrew-backup',
+    format: 'brewari-backup',
     version: 4,
     exportedAt: '2026-01-01T00:00:00.000',
     coffees,

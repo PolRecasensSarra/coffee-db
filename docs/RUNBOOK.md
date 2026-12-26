@@ -17,7 +17,7 @@ everything again from the database; the cron also does it once a week.
 ## Add coffees from roaster websites
 
 Coffees taken from roaster websites go in with **Import** in the panel
-(file format `remembrew-catalog` v1). Only facts the roaster publishes:
+(file format `brewari-catalog` v1). Only facts the roaster publishes:
 origin, process, varieties, altitude, tasting notes, formats, link. No copied
 text, and photos only from roasters that said yes.
 
@@ -110,7 +110,7 @@ and cannot bring them back.
 
 The accounts file imports into the Auth emulator
 (`FIREBASE_AUTH_EMULATOR_HOST`); to check it:
-`pnpm exec firebase emulators:exec --only auth --project demo-remembrew --config firebase/firebase.json "pnpm --filter @coffee-db/scripts exec vitest run test/emulator.test.ts"`
+`pnpm exec firebase emulators:exec --only auth --project demo-brewari --config firebase/firebase.json "pnpm --filter @coffee-db/scripts exec vitest run test/emulator.test.ts"`
 
 ## Undo with Time Travel
 
