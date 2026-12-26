@@ -4,8 +4,8 @@
  * stdin and are never printed.
  */
 export const ADMIN_URLS = {
-  dev: 'https://coffee-db-admin-dev.remembrew.workers.dev',
-  'prod-jobs': 'https://coffee-db-admin-prod.remembrew.workers.dev',
+  dev: 'https://coffee-db-admin-dev.brewari.workers.dev',
+  'prod-jobs': 'https://coffee-db-admin-prod.brewari.workers.dev',
 } as const;
 
 const REPO = 'PolRecasensSarra/coffee-db';
