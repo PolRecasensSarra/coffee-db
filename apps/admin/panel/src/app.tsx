@@ -291,7 +291,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
         >
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 px-2">
             <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
-              R
+              B
             </span>
             <div className="flex min-w-0 flex-col leading-tight">
               <span className="text-sm font-semibold">Brewari</span>
@@ -360,7 +360,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
               <Icon name="menu" className="size-5" />
             </button>
             <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-brand-700 text-xs font-bold text-on-fill dark:bg-brand-600">
-              R
+              B
             </span>
             <span className="text-sm font-semibold">Brewari</span>
             <EnvironmentPill env={env} />

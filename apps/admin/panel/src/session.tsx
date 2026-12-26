@@ -11,7 +11,7 @@ export function Card({ step, title, intro, children }: { step?: string; title?: 
       <div className="flex w-full max-w-sm flex-col gap-5 rounded-2xl border border-stone-200 bg-white p-7 shadow-lg shadow-black/5">
         <div className="flex items-center gap-2.5">
           <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
-            R
+            B
           </span>
           <h1 className="text-base font-semibold">Brewari Coffee DB admin</h1>
         </div>
