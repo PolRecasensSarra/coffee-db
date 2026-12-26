@@ -18,31 +18,35 @@ export const PRIVATE = [
   'PRIVATE-uuid',
 ];
 
+type Row = Record<string, unknown>;
+
 let nextId = 0;
-export function coffee(change: Record<string, unknown> = {}): Record<string, unknown> {
+/** `origins` and `packages` are given with the coffee; `backup` puts them in their tables. */
+export function coffee(change: Row & { origins?: Row[]; packages?: Row[] } = {}): Row {
   nextId += 1;
   return {
     id: nextId,
+    uuid: `PRIVATE-uuid-${nextId}`,
     name: `Invented ${nextId}`,
     roaster: 'Example Roasters',
-    barcode: null,
-    form: 'wholeBean',
     is_favorite: 1,
     is_specialty: 0,
     sca_score: null,
     roast_level: null,
-    process: null,
-    altitude_min: null,
-    altitude_max: null,
-    varieties: null,
     species: null,
     arabica_percent: null,
     composition: 'singleOrigin',
     is_decaf: 0,
-    producer: null,
-    harvest: null,
+    decaf_method: null,
     best_for: '',
     roaster_notes: '[]',
+    edition: null,
+    limited_edition: 0,
+    discontinued: 0,
+    description: null,
+    product_url: null,
+    importer: null,
+    certifications: '[]',
     rating: 4.5,
     aroma_tags: '["PRIVATE-aroma"]',
     aroma_notes: 'PRIVATE-aroma',
@@ -56,19 +60,30 @@ export function coffee(change: Record<string, unknown> = {}): Record<string, unk
     personal_notes: 'PRIVATE-personal-note',
     would_buy_again: 1,
     source_url: null,
+    catalog_id: null,
+    catalog_status: 'personal',
+    catalog_snapshot: null,
+    catalog_updated_at: null,
+    catalog_notice_shown: 0,
     created_at: 1_700_000_000_000 + nextId,
     updated_at: 1_700_000_000_000 + nextId,
+    origins: [],
+    packages: [{}],
     ...change,
   };
 }
 
-export function backup(coffees: Record<string, unknown>[], change: Record<string, unknown> = {}): string {
+const table = (coffees: Row[], name: 'origins' | 'packages', empty: Row): Row[] =>
+  coffees.flatMap((coffee) => (coffee[name] as Row[]).map((row, position) => ({ coffee_id: coffee.id, position, ...empty, ...row })));
+
+export function backup(coffees: Row[], change: Row = {}): string {
   return JSON.stringify({
     format: 'brewari-backup',
-    version: 4,
+    version: 5,
     exportedAt: '2026-01-01T00:00:00.000',
-    coffees,
-    coffee_origins: [],
+    coffees: coffees.map((coffee) => ({ ...coffee, origins: undefined, packages: undefined })),
+    coffee_origins: table(coffees, 'origins', { varieties: '[]' }),
+    coffee_packages: table(coffees, 'packages', { form: 'wholeBean', weight_g: null, barcode: null }),
     purchases: [{ id: 1, coffee_id: 1, shop: 'PRIVATE-shop', notes: 'PRIVATE-purchase-note', price: 12.5 }],
     equipment: [{ id: 1, name: 'PRIVATE-grinder' }],
     recipes: [{ id: 1, coffee_id: 1, notes: 'PRIVATE-recipe' }],
@@ -76,30 +91,3 @@ export function backup(coffees: Record<string, unknown>[], change: Record<string
     ...change,
   });
 }
-
-/** A coffee as version 5 stores it: packages and origin details have their own tables. */
-export function coffeeV5(change: Record<string, unknown> = {}): Record<string, unknown> {
-  const rest = coffee();
-  for (const moved of ['barcode', 'form', 'process', 'producer', 'harvest', 'varieties', 'altitude_min', 'altitude_max']) delete rest[moved];
-  return {
-    ...rest,
-    uuid: `PRIVATE-uuid-${String(rest.id)}`,
-    edition: null,
-    limited_edition: 0,
-    discontinued: 0,
-    decaf_method: null,
-    description: null,
-    product_url: null,
-    importer: null,
-    certifications: '[]',
-    catalog_id: null,
-    catalog_status: 'personal',
-    catalog_snapshot: null,
-    catalog_updated_at: null,
-    catalog_notice_shown: 0,
-    ...change,
-  };
-}
-
-export const backupV5 = (coffees: Record<string, unknown>[], change: Record<string, unknown> = {}): string =>
-  backup(coffees, { version: 5, coffee_packages: [], ...change });

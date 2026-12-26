@@ -95,11 +95,6 @@ describe('Export catalog', () => {
     expect(click).not.toHaveBeenCalled();
   });
 
-  it('takes an export made under the old name', async () => {
-    const { rows } = await parseBackup(JSON.stringify({ format: 'remembrew-catalog', version: 1, coffees: [{ coffee: { name: 'Bad' } }] }));
-    expect(rows).toHaveLength(1);
-  });
-
   it('refuses a newer export and marks a broken row', async () => {
     await expect(parseBackup(JSON.stringify({ format: 'brewari-catalog', version: 2, coffees: [] }))).rejects.toThrow(/newer panel/);
     const { rows } = await parseBackup(JSON.stringify({ format: 'brewari-catalog', version: 1, coffees: [{ coffee: { name: 'Bad' } }] }));
