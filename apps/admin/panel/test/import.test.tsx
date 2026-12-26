@@ -170,11 +170,15 @@ describe('the Import screen', () => {
     const origin = { coffee_id: full.id, country_code: 'KE', region: 'Nyeri', altitude_min: 1500, altitude_max: 1700, process: 'washed', percent: 100 };
     const { user } = await open(backup([full], { coffee_origins: [origin] }));
     await screen.findByText('To upload: 0 new coffees, 0 photos');
-    expect(screen.getByText('Kenya · Nyeri · 1500–1700 masl · Washed · 100%')).toBeTruthy();
-    for (const text of [`Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) expect(within(screen.getByRole('main')).getByText(text)).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Photo of Full, large' })).toBeNull();
-    await user.click(screen.getByText('Details'));
+    const button = screen.getByRole('button', { name: 'Details', expanded: false });
+    await user.click(button);
     expect(await screen.findByRole('img', { name: 'Photo of Full, large' })).toBeTruthy();
+    for (const text of ['Origin · 100%', 'Kenya', 'Nyeri', '1500–1700 masl', 'Washed', `Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) {
+      expect(within(screen.getByRole('main')).getByText(text)).toBeTruthy();
+    }
+    await user.click(button);
+    expect(screen.queryByText('Kenya')).toBeNull();
   });
 
   it('shows in "Details" the fields of a version 5 backup too', async () => {
@@ -190,16 +194,25 @@ describe('the Import screen', () => {
       description: 'From the roaster.',
     });
     const origin = { coffee_id: full.id, country_code: 'KE', washing_station: 'Gatomboya', process: 'washed', process_detail: '72 h', varieties: '["SL28"]' };
-    const pack = { coffee_id: full.id, form: 'wholeBean', weight_g: 250, barcode: CODE };
-    await open(backupV5([full], { coffee_origins: [origin], coffee_packages: [pack] }));
+    const second = { coffee_id: full.id, country_code: 'BR', position: 1, varieties: '[]' };
+    const packs = [
+      { coffee_id: full.id, form: 'wholeBean', weight_g: 250, barcode: CODE },
+      { coffee_id: full.id, form: 'ground', weight_g: 1000, barcode: null, position: 1 },
+    ];
+    const { user } = await open(backupV5([full], { coffee_origins: [origin, second], coffee_packages: packs }));
     await screen.findByText('To upload: 0 new coffees, 0 photos');
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    for (const title of ['Origin 1', 'Origin 2', 'Packages']) expect(screen.getByRole('heading', { name: title })).toBeTruthy();
     const label = (name: Parameters<typeof enumLabel>[0], value: string) => enumLabel(name, value as never);
     for (const [name, value] of [
-      ['Package', `250 g · ${label('form', 'wholeBean')} · ${CODE}`],
+      ['250 g', `${label('form', 'wholeBean')} · ${CODE}`],
+      ['1000 g', label('form', 'ground')],
       ['Edition', 'Lot 12'],
       ['Limited edition', 'Yes'],
       ['Discontinued', 'Yes'],
-      ['Origins', 'Kenya · Gatomboya · SL28 · Washed · 72 h'],
+      ['Washing station', 'Gatomboya'],
+      ['Varieties', 'SL28'],
+      ['Process', 'Washed · 72 h'],
       ['Importer', 'Example Importer'],
       ['Decaf method', label('decafMethod', 'swissWater')],
       ['Certifications', label('certification', 'organic')],
