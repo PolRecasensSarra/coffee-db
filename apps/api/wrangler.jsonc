@@ -50,7 +50,7 @@
         "FIREBASE_PROJECT_ID": "remembrew-dev",
         "FIREBASE_PROJECT_NUMBER": "888389064916",
         "FIREBASE_API_KEY": "AIzaSyCv4vSdrYwpzc9_vLnziYFjbwYEajkzVOE",
-        "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:web:7739abec5e9e2722de0341,1:888389064916:web:79ff3306b4cd718bde0341"
+        "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:android:396f5bbc68373514de0341,1:888389064916:web:7739abec5e9e2722de0341,1:888389064916:web:79ff3306b4cd718bde0341"
       },
       "ratelimits": [
         { "name": "USER_LIMIT", "namespace_id": "4001", "simple": { "limit": 60, "period": 60 } }

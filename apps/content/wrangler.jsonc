@@ -25,7 +25,7 @@
       "vars": {
         "ENV": "dev",
         "FIREBASE_PROJECT_NUMBER": "888389064916",
-        "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:web:7739abec5e9e2722de0341"
+        "APP_CHECK_APPS": "1:888389064916:android:0c0b6c0d354a1bffde0341,1:888389064916:android:396f5bbc68373514de0341,1:888389064916:web:7739abec5e9e2722de0341"
       }
     },
     "prod": {
