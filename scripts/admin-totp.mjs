@@ -52,11 +52,11 @@ child.on('exit', (code) => {
     console.error(`\nwrangler failed (exit ${code}). Nothing changed. Is wrangler logged in?`);
     process.exit(code ?? 1);
   }
-  const label = encodeURIComponent(`Remembrew admin (${env})`);
+  const label = encodeURIComponent(`Brewari admin (${env})`);
   console.log(`\nDone. Add this key to your authenticator app now (it is shown only once):\n`);
-  console.log(`  Account: Remembrew admin (${env})`);
+  console.log(`  Account: Brewari admin (${env})`);
   console.log(`  Key:     ${secret.match(/.{1,4}/g).join(' ')}`);
   console.log(`  Type:    time based, 6 digits, 30 seconds\n`);
-  console.log(`  Or as a link: otpauth://totp/${label}?secret=${secret}&issuer=Remembrew&algorithm=SHA1&digits=6&period=30\n`);
+  console.log(`  Or as a link: otpauth://totp/${label}?secret=${secret}&issuer=Brewari&algorithm=SHA1&digits=6&period=30\n`);
   console.log('Then clear this terminal (cls) so the key does not stay on screen.');
 });

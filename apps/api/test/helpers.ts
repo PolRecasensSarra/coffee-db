@@ -12,7 +12,7 @@ import { createTestSigner, type TestSigner } from '@coffee-db/auth/testing';
 import { createApp, type ApiDeps, type Env } from '../src/app.ts';
 import { newLockdownCache } from '../src/lockdown.ts';
 
-export const PROJECT_ID = 'remembrew-test';
+export const PROJECT_ID = 'brewari-test';
 export const PROJECT_NUMBER = '123456';
 export const APP_ID = '1:123456:android:abc';
 export const ADMIN_UID = 'admin-uid';

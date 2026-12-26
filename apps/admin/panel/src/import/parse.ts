@@ -1,5 +1,5 @@
 /**
- * Reads a Remembrew backup (the app's JSON export) in the browser and builds,
+ * Reads a Brewari backup (the app's JSON export) in the browser and builds,
  * for each coffee, only what the catalog may receive (block 13). The file is
  * user data: it is never uploaded or stored, and everything personal in it
  * (rating, tasting, notes, purchases, recipes, equipment, wishlist, dates)
@@ -20,7 +20,9 @@ export const MAX_COFFEES = 500;
 export const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 export const MAX_EXPORTED_COFFEES = 5000;
 export const MAX_FILE_BYTES = 200 * 1024 * 1024;
-const FORMATS = ['remembrew-backup', 'coffee-beans-log-backup'];
+// The names the app had before; still accepted.
+const FORMATS = ['brewari-backup', 'remembrew-backup', 'coffee-beans-log-backup'];
+const CATALOG_FORMATS = [CATALOG_FORMAT, 'remembrew-catalog'];
 const MAX_VERSION = 4;
 
 export interface BackupPhoto {
@@ -257,7 +259,7 @@ export async function parseBackup(content: string): Promise<Backup> {
   } catch {
     throw new BackupError('The file is not valid JSON.');
   }
-  if (isObject(data) && data.format === CATALOG_FORMAT && Array.isArray(data.coffees)) {
+  if (isObject(data) && CATALOG_FORMATS.includes(String(data.format)) && Array.isArray(data.coffees)) {
     if (data.version !== 1) throw new BackupError('This catalog export is from a newer panel than this one.');
     const entries = data.coffees.filter(isObject);
     const rows = entries.slice(0, MAX_EXPORTED_COFFEES).map(exportedRow);
@@ -265,11 +267,11 @@ export async function parseBackup(content: string): Promise<Backup> {
     return { rows, truncated: entries.length > MAX_EXPORTED_COFFEES };
   }
   if (!isObject(data) || !FORMATS.includes(String(data.format)) || !Array.isArray(data.coffees)) {
-    throw new BackupError('This is not a Remembrew backup.');
+    throw new BackupError('This is not a Brewari backup.');
   }
   if (content.length > MAX_BACKUP_BYTES) throw new BackupError('The file is larger than 50 MB.');
   if (typeof data.version === 'number' && data.version > MAX_VERSION) {
-    throw new BackupError('This backup is from a newer version of Remembrew than this screen can read.');
+    throw new BackupError('This backup is from a newer version of Brewari than this screen can read.');
   }
   const origins = new Map<unknown, Raw[]>();
   for (const origin of Array.isArray(data.coffee_origins) ? data.coffee_origins : []) {

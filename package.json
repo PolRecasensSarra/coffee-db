@@ -1,7 +1,7 @@
 {
   "name": "coffee-db",
   "private": true,
-  "description": "Remembrew Coffee DB",
+  "description": "Brewari Coffee DB",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
@@ -14,7 +14,7 @@
     "test": "pnpm -r --if-present test",
     "build": "pnpm --filter @coffee-db/content --filter @coffee-db/admin build",
     "check:deploy": "pnpm -r --if-present check:deploy",
-    "emulators": "firebase emulators:start --only auth --project demo-remembrew --config firebase/firebase.json",
+    "emulators": "firebase emulators:start --only auth --project demo-brewari --config firebase/firebase.json",
     "wrangler": "wrangler",
     "firebase": "firebase"
   },

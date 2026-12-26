@@ -11,17 +11,17 @@ const radio = (name: string) => screen.getByRole('radio', { name });
 
 describe('theme', () => {
   it('reads anything unknown as System', () => {
-    localStorage.setItem('remembrew-theme', 'purple');
+    localStorage.setItem('brewari-theme', 'purple');
     expect(readChoice()).toBe('system');
-    localStorage.setItem('remembrew-theme', 'dark');
+    localStorage.setItem('brewari-theme', 'dark');
     expect(readChoice()).toBe('dark');
   });
 
   it('forgets the choice for System', () => {
     saveChoice('light');
-    expect(localStorage.getItem('remembrew-theme')).toBe('light');
+    expect(localStorage.getItem('brewari-theme')).toBe('light');
     saveChoice('system');
-    expect(localStorage.getItem('remembrew-theme')).toBeNull();
+    expect(localStorage.getItem('brewari-theme')).toBeNull();
   });
 
   it('follows the system only for System', () => {
@@ -55,11 +55,11 @@ describe('theme selector', () => {
     expect(radio('System').getAttribute('aria-checked')).toBe('true');
     await user.click(radio('Dark'));
     expect(theme()).toBe('dark');
-    expect(localStorage.getItem('remembrew-theme')).toBe('dark');
+    expect(localStorage.getItem('brewari-theme')).toBe('dark');
     act(() => setSystemDark(false));
     expect(theme()).toBe('dark');
     await user.click(radio('System'));
-    expect(localStorage.getItem('remembrew-theme')).toBeNull();
+    expect(localStorage.getItem('brewari-theme')).toBeNull();
     expect(theme()).toBe('light');
     act(() => setSystemDark(true));
     expect(theme()).toBe('dark');

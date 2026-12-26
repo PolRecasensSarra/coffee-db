@@ -3,7 +3,7 @@ const answer = new URLSearchParams(location.hash.slice(1));
 history.replaceState(null, '', location.pathname);
 window.opener?.postMessage(
   {
-    type: 'remembrew-oauth',
+    type: 'brewari-oauth',
     state: answer.get('state'),
     accessToken: answer.get('access_token'),
     expiresIn: answer.get('expires_in'),

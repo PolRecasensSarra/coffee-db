@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const AUTHOR = ['-c', 'user.name=remembrew-bot', '-c', 'user.email=bot@remembrew.invalid'];
+const AUTHOR = ['-c', 'user.name=brewari-bot', '-c', 'user.email=bot@brewari.invalid'];
 
 function git(dir: string, args: readonly string[]): string {
   return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

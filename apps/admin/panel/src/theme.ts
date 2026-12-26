@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
-const KEY = 'remembrew-theme';
+const KEY = 'brewari-theme';
 const DARK = '(prefers-color-scheme: dark)';
 
 export function readChoice(): ThemeChoice {

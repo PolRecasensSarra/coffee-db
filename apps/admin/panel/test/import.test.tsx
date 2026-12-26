@@ -38,7 +38,7 @@ async function open(content: string, answers: Record<string, Partial<ImportCheck
   checking(client, answers);
   const view = start({ client });
   const user = userEvent.setup();
-  await user.upload(await screen.findByLabelText(/Remembrew backup/), new File([content], 'backup.json', { type: 'application/json' }));
+  await user.upload(await screen.findByLabelText(/Brewari backup/), new File([content], 'backup.json', { type: 'application/json' }));
   return { ...view, user, client };
 }
 
@@ -233,10 +233,10 @@ describe('the Import screen', () => {
 
   it('refuses a file that is not a backup, or too large', async () => {
     const { user } = await open('{}');
-    await screen.findByText('This is not a Remembrew backup.');
+    await screen.findByText('This is not a Brewari backup.');
     const huge = new File(['x'], 'big.json');
     Object.defineProperty(huge, 'size', { value: 201 * 1024 * 1024 });
-    await user.upload(screen.getByLabelText(/Remembrew backup/), huge);
+    await user.upload(screen.getByLabelText(/Brewari backup/), huge);
     await screen.findByText('The file is larger than 200 MB.');
   });
 

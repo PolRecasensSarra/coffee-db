@@ -96,7 +96,7 @@ export async function syncLibrary(c: Ctx, deps: ApiDeps) {
   }
   // Downloading still works in lockdown; only writing waits.
   if (items.length > 0 && (await isLockedDown(c.get('db'), deps.lockdown, now))) {
-    throw new ApiError(503, 'lockdown', 'Remembrew is read-only for a while. Try again later.');
+    throw new ApiError(503, 'lockdown', 'Brewari is read-only for a while. Try again later.');
   }
 
   const given = parseCursor(body.cursor);

@@ -13,7 +13,7 @@ export function Card({ step, title, intro, children }: { step?: string; title?: 
           <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-lg bg-brand-700 text-sm font-bold text-on-fill dark:bg-brand-600">
             R
           </span>
-          <h1 className="text-base font-semibold">Remembrew Coffee DB admin</h1>
+          <h1 className="text-base font-semibold">Brewari Coffee DB admin</h1>
         </div>
         {title === undefined ? null : (
           <div className="flex flex-col gap-1">
@@ -101,7 +101,7 @@ export function CodeForm({ onCode, onSignOut }: { onCode: (code: string) => Prom
     });
   };
   return (
-    <Card step="Step 2 of 2" title="Enter your code" intro="Open your authenticator app and type the 6-digit code for Remembrew.">
+    <Card step="Step 2 of 2" title="Enter your code" intro="Open your authenticator app and type the 6-digit code for Brewari.">
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <TextField
           label="6-digit code from your authenticator app"

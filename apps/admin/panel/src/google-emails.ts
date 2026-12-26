@@ -58,7 +58,7 @@ export function signInForEmails(clientId: string): Promise<number> {
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin) return;
       const data = event.data as { type?: unknown; state?: unknown; accessToken?: unknown; expiresIn?: unknown } | null;
-      if (data?.type !== 'remembrew-oauth' || data.state !== state) return;
+      if (data?.type !== 'brewari-oauth' || data.state !== state) return;
       stopWaiting();
       const seconds = Number(data.expiresIn);
       if (typeof data.accessToken !== 'string' || data.accessToken === '' || !(seconds > 0)) return reject(new Error(NOT_ALLOWED));
@@ -67,7 +67,7 @@ export function signInForEmails(clientId: string): Promise<number> {
     };
     stopWaiting = () => window.removeEventListener('message', receive);
     window.addEventListener('message', receive);
-    if (window.open(url, 'remembrew-oauth', 'popup,width=500,height=600') === null) {
+    if (window.open(url, 'brewari-oauth', 'popup,width=500,height=600') === null) {
       stopWaiting();
       reject(new Error('The browser blocked the Google window. Allow pop-ups for this site and try again.'));
     }

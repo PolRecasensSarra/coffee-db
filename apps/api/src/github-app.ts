@@ -1,7 +1,7 @@
 import { base64UrlDecode, base64UrlEncode } from '@coffee-db/auth';
 
 /**
- * The cron starts workflows through the GitHub App "Remembrew Coffee DB cron"
+ * The cron starts workflows through the GitHub App "Brewari Coffee DB cron"
  * (plan 2.4): sign a JWT with the App's private key, swap it for a 1-hour
  * installation token limited to `actions: write` on coffee-db, then call
  * `workflow_dispatch`. Nothing here expires the way a personal token does.
@@ -14,7 +14,7 @@ export class GithubAppError extends Error {
 }
 
 const API = 'https://api.github.com';
-const USER_AGENT = 'remembrew-coffee-db-cron';
+const USER_AGENT = 'brewari-coffee-db-cron';
 // AlgorithmIdentifier for rsaEncryption with NULL parameters.
 const RSA_ALGORITHM_ID = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
 
