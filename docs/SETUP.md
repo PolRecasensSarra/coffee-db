@@ -11,9 +11,9 @@ live only in GitHub Environment secrets and Cloudflare Worker secrets.
 | D1 catalog (EU) | `coffee-db-dev` | `coffee-db-prod` |
 | D1 library (EU) | `library-dev` | `library-prod` |
 | D1 photos (EU) | `photos-dev` | `photos-prod` |
-| API | `https://coffee-db-api-dev.remembrew.workers.dev` | `https://coffee-db-api-prod.remembrew.workers.dev` |
-| Content | `https://coffee-db-content-dev.remembrew.workers.dev` | `https://coffee-db-content-prod.remembrew.workers.dev` |
-| Admin | `https://coffee-db-admin-dev.remembrew.workers.dev` | `https://coffee-db-admin-prod.remembrew.workers.dev` |
+| API | `https://coffee-db-api-dev.brewari.workers.dev` | `https://coffee-db-api-prod.brewari.workers.dev` |
+| Content | `https://coffee-db-content-dev.brewari.workers.dev` | `https://coffee-db-content-prod.brewari.workers.dev` |
+| Admin | `https://coffee-db-admin-dev.brewari.workers.dev` | `https://coffee-db-admin-prod.brewari.workers.dev` |
 | GitHub Environment | `dev` (branch `main`) | `prod` (`main`, tags `api-v*`, `web-v*`; required reviewer) |
 
 All on Firebase Spark and Cloudflare Workers Free, with no payment method.
@@ -53,7 +53,7 @@ private key lives only in the admin's password manager.
 
 ## Cloudflare
 
-- One Free account, 2FA, subdomain `remembrew.workers.dev`.
+- One Free account, 2FA, subdomain `brewari.workers.dev`.
 - D1 created with `wrangler d1 create <name> --jurisdiction=eu`.
 - D1 `photos-dev` and `photos-prod` (users' own photos), created like the others with `--jurisdiction=eu`.
 - API token `github-actions-coffee-db`: Account · Workers Scripts · Edit and

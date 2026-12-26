@@ -23,4 +23,4 @@ Single source of truth of the catalog (plan block 4.1).
    migration that updates it (a test checks they match).
 3. After merging, tag the commit `schema-vN` (N = `schemaVersion`). The app
    pins that tag: `dart run tool/sync_schema.dart schema-vN` in
-   `remembrew-app` copies the file and the test vectors and regenerates its Dart.
+   `brewari-app` copies the file and the test vectors and regenerates its Dart.
