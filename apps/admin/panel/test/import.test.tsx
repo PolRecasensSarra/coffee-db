@@ -1,9 +1,10 @@
 /** The Import screen (block 13) with a fake API: what is ticked, what is sent, stopping and repeating. */
+import { enumLabel } from '@coffee-db/core-ts';
 import type { ImportCheck, ImportItem } from '@coffee-db/data';
 import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CODE, PIXEL, PRIVATE, backup, coffee } from './fixtures/backup.ts';
+import { CODE, PIXEL, PRIVATE, backup, backupV5, coffee, coffeeV5 } from './fixtures/backup.ts';
 import { apiError, fakeClient, start, type FakeClient } from './fakes.tsx';
 
 let webpSize = 100;
@@ -169,11 +170,56 @@ describe('the Import screen', () => {
     const origin = { coffee_id: full.id, country_code: 'KE', region: 'Nyeri', altitude_min: 1500, altitude_max: 1700, process: 'washed', percent: 100 };
     const { user } = await open(backup([full], { coffee_origins: [origin] }));
     await screen.findByText('To upload: 0 new coffees, 0 photos');
-    expect(screen.getByText('Kenya · Nyeri · 1500–1700 masl · Washed · 100%')).toBeTruthy();
-    for (const text of [`Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) expect(within(screen.getByRole('main')).getByText(text)).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Photo of Full, large' })).toBeNull();
-    await user.click(screen.getByText('Details'));
+    const button = screen.getByRole('button', { name: 'Details', expanded: false });
+    await user.click(button);
     expect(await screen.findByRole('img', { name: 'Photo of Full, large' })).toBeTruthy();
+    for (const text of ['Origin · 100%', 'Kenya', 'Nyeri', '1500–1700 masl', 'Washed', `Ground · ${CODE}`, 'Light', 'Filter', 'Cherry', '86']) {
+      expect(within(screen.getByRole('main')).getByText(text)).toBeTruthy();
+    }
+    await user.click(button);
+    expect(screen.queryByText('Kenya')).toBeNull();
+  });
+
+  it('shows in "Details" the fields of a version 5 backup too', async () => {
+    const full = coffeeV5({
+      name: 'Full',
+      edition: 'Lot 12',
+      limited_edition: 1,
+      discontinued: 1,
+      is_decaf: 1,
+      decaf_method: 'swissWater',
+      importer: 'Example Importer',
+      certifications: '["organic"]',
+      description: 'From the roaster.',
+    });
+    const origin = { coffee_id: full.id, country_code: 'KE', washing_station: 'Gatomboya', process: 'washed', process_detail: '72 h', varieties: '["SL28"]' };
+    const second = { coffee_id: full.id, country_code: 'BR', position: 1, varieties: '[]' };
+    const packs = [
+      { coffee_id: full.id, form: 'wholeBean', weight_g: 250, barcode: CODE },
+      { coffee_id: full.id, form: 'ground', weight_g: 1000, barcode: null, position: 1 },
+    ];
+    const { user } = await open(backupV5([full], { coffee_origins: [origin, second], coffee_packages: packs }));
+    await screen.findByText('To upload: 0 new coffees, 0 photos');
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    for (const title of ['Origin 1', 'Origin 2', 'Packages']) expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+    const label = (name: Parameters<typeof enumLabel>[0], value: string) => enumLabel(name, value as never);
+    for (const [name, value] of [
+      ['250 g', `${label('form', 'wholeBean')} · ${CODE}`],
+      ['1000 g', label('form', 'ground')],
+      ['Edition', 'Lot 12'],
+      ['Limited edition', 'Yes'],
+      ['Discontinued', 'Yes'],
+      ['Washing station', 'Gatomboya'],
+      ['Varieties', 'SL28'],
+      ['Process', 'Washed · 72 h'],
+      ['Importer', 'Example Importer'],
+      ['Decaf method', label('decafMethod', 'swissWater')],
+      ['Certifications', label('certification', 'organic')],
+      ['Description', 'From the roaster.'],
+    ] as const) {
+      expect(screen.getByText(name, { selector: 'dt' }).nextElementSibling?.textContent).toBe(value);
+    }
   });
 
   it('checks 20 rows per request', async () => {

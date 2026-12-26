@@ -72,6 +72,13 @@ export function Import() {
   const [progress, setProgress] = useState<{ done: number; total: number }>();
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, Outcome>>(new Map());
   const [published, setPublished] = useState<string>();
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const toggleDetails = (key: string) =>
+    setOpened((now) => {
+      const next = new Set(now);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const stop = useRef(false);
 
   // Leaving the screen stops the upload.
@@ -85,6 +92,7 @@ export function Import() {
   const load = async (file: File) => {
     setRows(undefined);
     setOutcomes(new Map());
+    setOpened(new Set());
     setPublished(undefined);
     setMessage(undefined);
     if (file.size > MAX_FILE_BYTES) {
@@ -249,7 +257,7 @@ export function Import() {
               {published === undefined ? null : <span role="status">{published}</span>}
             </div>
           ) : null}
-          <div className={TABLE_BOX}>
+          <div className={`${TABLE_BOX} @container`}>
           <table className={`${TABLE} min-w-[56rem] [&_td]:align-top`}>
             <thead>
               <tr>
@@ -268,36 +276,57 @@ export function Import() {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.key} className={sends(row) ? 'bg-brand-50' : undefined}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Upload ${row.name}`}
-                      checked={row.upload}
-                      disabled={busy || !uploadable(row)}
-                      onChange={(event) => change(row.key, (now) => tickUpload(now, event.target.checked))}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`Photo of ${row.name}`}
-                      checked={row.withPhoto}
-                      disabled={busy || !canPhoto(row)}
-                      onChange={(event) => change(row.key, (now) => tickPhoto(now, event.target.checked))}
-                    />
-                  </td>
-                  <td>{row.photo === undefined ? '—' : <Thumbnail photo={row.photo} name={row.name} />}</td>
-                  <td className="font-medium">
-                    {row.name}
-                    {row.submission === undefined ? null : <Details coffee={row.submission} photo={row.photo} />}
-                  </td>
-                  <td>{row.roaster}</td>
-                  <td>{row.barcode}</td>
-                  <td>
-                    <Notes row={row} outcome={outcomes.get(row.key)} />
-                  </td>
-                </tr>
+                <Fragment key={row.key}>
+                  <tr className={`${sends(row) ? 'bg-brand-50' : ''} ${opened.has(row.key) ? '[&>td]:border-b-0!' : ''}`}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Upload ${row.name}`}
+                        checked={row.upload}
+                        disabled={busy || !uploadable(row)}
+                        onChange={(event) => change(row.key, (now) => tickUpload(now, event.target.checked))}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Photo of ${row.name}`}
+                        checked={row.withPhoto}
+                        disabled={busy || !canPhoto(row)}
+                        onChange={(event) => change(row.key, (now) => tickPhoto(now, event.target.checked))}
+                      />
+                    </td>
+                    <td>{row.photo === undefined ? '—' : <Thumbnail photo={row.photo} name={row.name} />}</td>
+                    <td className="font-medium">
+                      {row.name}
+                      {row.submission === undefined ? null : (
+                        <button
+                          type="button"
+                          aria-expanded={opened.has(row.key)}
+                          onClick={() => toggleDetails(row.key)}
+                          className="mt-0.5 -ml-0.5 flex cursor-pointer items-center gap-0.5 text-xs font-normal text-brand-700 hover:underline dark:text-brand-400"
+                        >
+                          <span className={`transition-transform [&_svg]:size-3.5 ${opened.has(row.key) ? 'rotate-90' : ''}`}>
+                            <Icon name="right" />
+                          </span>
+                          Details
+                        </button>
+                      )}
+                    </td>
+                    <td>{row.roaster}</td>
+                    <td>{row.barcode}</td>
+                    <td>
+                      <Notes row={row} outcome={outcomes.get(row.key)} />
+                    </td>
+                  </tr>
+                  {row.submission !== undefined && opened.has(row.key) ? (
+                    <tr className="bg-stone-50">
+                      <td colSpan={7} className="p-0!">
+                        <Details coffee={row.submission} photo={row.photo} />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -376,56 +405,88 @@ const label = (name: EnumName, value: string | undefined) => (value === undefine
 const country = (code: string) => catalog.countries.find((entry) => entry.code === code)?.name ?? code;
 const joined = (parts: readonly (string | undefined)[], by = ', ') => parts.filter((part) => part !== undefined && part !== '').join(by);
 
-function originText(origin: CoffeeSubmission['origins'][number]): string {
-  const { altitudeMin: low, altitudeMax: high } = origin;
-  return joined(
-    [
-      country(origin.countryCode),
-      origin.region,
-      origin.producer,
-      low === undefined && high === undefined ? undefined : `${joined([low?.toString(), high?.toString()], '–')} masl`,
-      joined(origin.varieties),
-      origin.harvest,
-      label('process', origin.process),
-      origin.percent === undefined ? undefined : `${origin.percent}%`,
-    ],
-    ' · ',
+type Field = [string, string | undefined];
+
+function Fields({ title, fields }: { title: string; fields: Field[] }) {
+  const shown = fields.filter(([, value]) => value !== undefined && value !== '');
+  return shown.length === 0 ? null : (
+    <section className="min-w-0 break-inside-avoid pb-5">
+      <h4 className="mb-2 text-xs font-semibold text-stone-900">{title}</h4>
+      <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+        {shown.map(([name, value], i) => (
+          <Fragment key={i}>
+            <dt className="text-stone-500">{name}</dt>
+            <dd className="wrap-break-word whitespace-pre-line text-stone-900">{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </section>
   );
 }
 
-/** Everything that would be uploaded for one row, to check it before ticking. */
-function Details({ coffee, photo }: { coffee: CoffeeSubmission; photo: BackupPhoto | undefined }) {
-  // The picture is only drawn once opened.
-  const [open, setOpen] = useState(false);
-  const fields: [string, string | undefined][] = [
-    ['Package', joined(coffee.packages.map((p) => joined([label('form', p.form), p.barcode], ' · ')))],
-    ['Composition', label('composition', coffee.composition)],
-    ['Origins', joined(coffee.origins.map(originText), ' | ')],
-    ['Roast', label('roastLevel', coffee.roastLevel)],
-    ['Best for', joined(coffee.bestFor.map((value) => label('bestFor', value)))],
-    ['Species', label('species', coffee.species)],
-    ['Arabica', coffee.arabicaPercent === undefined ? undefined : `${coffee.arabicaPercent}%`],
-    ['Decaf', coffee.isDecaf ? 'Yes' : undefined],
-    ['Specialty', coffee.isSpecialty ? 'Yes' : undefined],
-    ['SCA score', coffee.scaScore?.toString()],
-    ['Roaster notes', joined(coffee.roasterNotes)],
-    ['Product link', coffee.productUrl],
+function originFields(origin: CoffeeSubmission['origins'][number]): Field[] {
+  const { altitudeMin: low, altitudeMax: high } = origin;
+  return [
+    ['Country', country(origin.countryCode)],
+    ['Region', origin.region],
+    ['Producer', origin.producer],
+    ['Washing station', origin.washingStation],
+    ['Altitude', low === undefined && high === undefined ? undefined : `${joined([low?.toString(), high?.toString()], '–')} masl`],
+    ['Varieties', joined(origin.varieties)],
+    ['Harvest', origin.harvest],
+    ['Process', joined([label('process', origin.process), origin.processDetail], ' · ')],
   ];
+}
+
+/** Everything that would be uploaded for one row, to check it before ticking: across the whole table, under the row. */
+function Details({ coffee, photo }: { coffee: CoffeeSubmission; photo: BackupPhoto | undefined }) {
+  const many = coffee.origins.length > 1;
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-xs font-normal text-brand-700 hover:underline dark:text-brand-400">Details</summary>
-      <dl className="mt-2 grid max-w-sm grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-stone-50 p-2.5 text-xs font-normal">
-        {fields.map(([name, value]) =>
-          value === undefined || value === '' ? null : (
-            <Fragment key={name}>
-              <dt className="text-stone-500">{name}</dt>
-              <dd className="break-all">{value}</dd>
-            </Fragment>
-          ),
+    <div className="sticky left-0 w-[100cqw]">
+      <div className="flex flex-col gap-5 border-t border-stone-100 px-4 py-5 text-[0.8125rem] leading-5 @3xl:flex-row @3xl:gap-7">
+        {photo === undefined ? null : (
+          <div className="shrink-0 [&_img]:mt-0 [&_img]:max-h-64 [&_img]:w-44">
+            <Thumbnail photo={photo} name={`${coffee.name}, large`} large />
+          </div>
         )}
-      </dl>
-      {open && photo !== undefined ? <Thumbnail photo={photo} name={`${coffee.name}, large`} large /> : null}
-    </details>
+        <div className="-mb-5 min-w-0 flex-1">
+          <div className="gap-8 @2xl:columns-2">
+            <Fields
+              title="Coffee"
+              fields={[
+                ['Edition', coffee.edition],
+                ['Limited edition', coffee.limitedEdition ? 'Yes' : undefined],
+                ['Discontinued', coffee.discontinued ? 'Yes' : undefined],
+                ['Composition', label('composition', coffee.composition)],
+                ['Roast', label('roastLevel', coffee.roastLevel)],
+                ['Best for', joined(coffee.bestFor.map((value) => label('bestFor', value)))],
+                ['Species', label('species', coffee.species)],
+                ['Arabica', coffee.arabicaPercent === undefined ? undefined : `${coffee.arabicaPercent}%`],
+                ['Decaf', coffee.isDecaf ? 'Yes' : undefined],
+                ['Decaf method', label('decafMethod', coffee.decafMethod)],
+                ['Specialty', coffee.isSpecialty ? 'Yes' : undefined],
+                ['SCA score', coffee.scaScore?.toString()],
+                ['Roaster notes', joined(coffee.roasterNotes)],
+                ['Certifications', joined(coffee.certifications.map((value) => label('certification', value)))],
+                ['Importer', coffee.importer],
+              ]}
+            />
+            {coffee.origins.map((origin, i) => (
+              <Fields
+                key={i}
+                title={joined([many ? `Origin ${i + 1}` : 'Origin', origin.percent === undefined ? undefined : `${origin.percent}%`], ' · ')}
+                fields={originFields(origin)}
+              />
+            ))}
+            <Fields
+              title={coffee.packages.length > 1 ? 'Packages' : 'Package'}
+              fields={coffee.packages.map((p) => [p.weightG === undefined ? '—' : `${p.weightG} g`, joined([label('form', p.form), p.barcode], ' · ')])}
+            />
+          </div>
+          <Fields title="From the roaster" fields={[['Description', coffee.description], ['Product link', coffee.productUrl]]} />
+        </div>
+      </div>
+    </div>
   );
 }
 
