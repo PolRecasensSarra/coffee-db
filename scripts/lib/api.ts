@@ -14,7 +14,8 @@ export interface ApiState {
   publishCursor: Cursor;
   lastChangeAt: number | null;
   lastPublishAt: number | null;
-  backupsHead: string | null;
+  /** Tags of the backups the last daily run left stored. */
+  backups: string[];
   schemaVersion: number | null;
 }
 

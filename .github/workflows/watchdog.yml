@@ -1,6 +1,6 @@
 name: Watchdog
 
-# Block 19: checks prod from outside, without the API's cron, the GitHub App or
+# Block 19: checks prod from outside, without the API's cron, its GitHub App or
 # our Gmail. When a scheduled run fails, GitHub itself emails whoever last
 # edited the `cron` line below. docs/RUNBOOK.md has what to do.
 on:
@@ -29,18 +29,23 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
 
-      - name: Get the backups
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The App "Brewari backups" is installed on that repository only.
+      - name: Get a token for the backups
+        id: store
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          repository: PolRecasensSarra/coffee-db-backups
-          ref: prod
-          path: backups
-          ssh-key: ${{ secrets.BACKUPS_DEPLOY_KEY }}
-          fetch-depth: 1
-          persist-credentials: false
+          client-id: ${{ vars.BACKUPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BACKUPS_APP_PRIVATE_KEY }}
+          owner: PolRecasensSarra
+          repositories: coffee-db-backup-store
+          # Write, or GitHub does not list the backups that never finished.
+          permission-contents: write
 
-      - name: The last backup is recent
-        run: node scripts/watchdog.ts --backups backups
+      - name: The last backup is recent and the old ones are gone
+        env:
+          BACKUPS_REPOSITORY: PolRecasensSarra/coffee-db-backup-store
+          BACKUPS_TOKEN: ${{ steps.store.outputs.token }}
+        run: node scripts/watchdog.ts
 
       # Also when the backup is old: both answers help.
       - name: Without a token the API answers 401

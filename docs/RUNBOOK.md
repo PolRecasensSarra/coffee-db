@@ -64,17 +64,19 @@ photos only live there**, so restore the branch rather than starting over.
 
 ## Backups
 
-`daily.yml` keeps one commit a day per environment in `coffee-db-backups`:
+`daily.yml` stores one release a day per environment in
+`coffee-db-backup-store`, named `prod-2026-12-28-030412` (UTC):
 `catalog.json.gz.age`, `library-NNN.json.gz.age`, `auth.json.gz.age`
-(compressed, then encrypted; older days are `.json.age`, not compressed) and a readable
-`manifest.json` (date, counts, sizes, checksums). Git history is the daily
-series.
+(compressed, then encrypted) and a readable `manifest.json` (date, counts,
+sizes, checksums).
 
-Users' photos (D1 `photos-*`) are not in the daily backup: too large for Git. D1 Time Travel (7 days on Free) is their only extra copy.
+**Each backup is deleted for good when it turns 30 days old**, right after a
+new one is stored: the privacy policy promises it, so do not keep copies
+elsewhere. They are releases and not commits because GitHub keeps old commits
+reachable even after a force-push. If the backups stop, nothing is deleted
+until they work again; `watchdog.yml` fails every day meanwhile.
 
-Once a year, remove what is older than a year (rewrite the branch with
-`git filter-repo` or start it again from the last commit, then force-push). The
-next run raises `backup_history` once: that is expected.
+Users' photos (D1 `photos-*`) are not in the daily backup: they are too large. D1 Time Travel (7 days on Free) is their only extra copy.
 
 To restore passwords you also need the **password hash parameters** of each
 Firebase project (console → Authentication → Users → ⋮). Keep them in the
@@ -85,9 +87,11 @@ password manager: they are not in the backups.
 For `dev` and `prod`; the example is `prod`. It overwrites both databases. If
 the damage is less than 7 days old, use Time Travel instead (next section).
 
-1. Clone `coffee-db-backups`, branch `prod` (or the commit of the day you want).
+1. Choose a day in the releases of `coffee-db-backup-store` and download its files
+   to an empty folder outside any repository:
+   `gh release download <name> --repo PolRecasensSarra/coffee-db-backup-store --dir <folder>`.
 2. Save the age private key to a file outside any repository.
-3. `node scripts/restore.ts --env prod --from <clone> --identity <key file>`.
+3. `node scripts/restore.ts --env prod --from <folder> --identity <key file>`.
    It applies nothing: it prints the commands of the next steps. The backup
    must come from the same environment.
 4. Close writing: `gh workflow run lockdown.yml -f environment=prod -f enabled=on`.
@@ -101,7 +105,7 @@ the damage is less than 7 days old, use Time Travel instead (next section).
    reopening.
 9. Run `publish.yml` with `mode=rebuild`.
 10. Reopen writing: the same workflow with `enabled=off`.
-11. Delete the key file and the folder with the plain files.
+11. Delete the key file, the downloaded backup and the folder with the plain files.
 
 If something is wrong after step 6, go back with the bookmarks (next section).
 
@@ -159,13 +163,15 @@ Afterwards read the logs of that service for the days it was exposed.
 |---|---|
 | Cloudflare token | Cloudflare → API tokens → Roll; `CLOUDFLARE_API_TOKEN` in `dev`, `prod` and `prod-jobs` |
 | GitHub App key | The App's settings: new key, delete the old one; `GITHUB_APP_PRIVATE_KEY` of `coffee-db-api` |
-| Deploy keys | Settings → Deploy keys of the private repository: delete, add a new one; `ASSETS_DEPLOY_KEY` or `BACKUPS_DEPLOY_KEY` |
+| Deploy key | Settings → Deploy keys of `coffee-db-assets`: delete, add a new one; `ASSETS_DEPLOY_KEY` in `dev`, `prod` and `prod-jobs` |
+| Key of the App "Brewari backups" | The App's settings: new key, delete the old one; `BACKUPS_APP_PRIVATE_KEY` in `dev` and `prod-jobs` |
 | Gmail app password | Google account → App passwords: delete, make another; `node scripts/email-secrets.mjs` |
 | `UNSUBSCRIBE_SECRET` | `node scripts/unsubscribe-secret.mjs prod`; the links of emails already sent stop working |
 | `age` private key | New key pair; `AGE_RECIPIENT` in `dev` and `prod-jobs` |
 
 The old backups still open with the old `age` key. If someone may have both the
-key and the repository, consider removing them from its history (see "Backups").
+key and the repository, delete those releases: `gh release delete <name> --cleanup-tag`.
+The next run raises `backup_history` once: that is expected.
 
 ### Takedown (rights, GDPR)
 
@@ -198,8 +204,9 @@ key and the repository, consider removing them from its history (see "Backups").
 ## Watchdog
 
 `watchdog.yml` runs every day at 07:23 UTC. It fails when the last backup of
-prod is over 20 hours old or the API does not answer 401 without a token. It
-needs neither the cron, the GitHub App nor our Gmail: GitHub itself emails
+prod is over 20 hours old, when one over 30 days was not deleted, or when the
+API does not answer 401 without a token. It needs neither the cron, its GitHub
+App nor our Gmail: GitHub itself emails
 [whoever last edited the `cron` line](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
 
 GitHub [disables the schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)
@@ -219,7 +226,7 @@ Each one appears at most once a day in the panel.
 | `files_80` | 16,000 of 20,000 static files | See "Limits" below |
 | `catalog_size` | The compressed catalog is over 15 MB | Plan to split the full file |
 | `backup_failed` | A backup run failed (the alert comes the same day) or never finished (after 26 hours) | Open the last `daily.yml` run |
-| `backup_history` | An earlier backup commit is no longer in the branch | If you did not rewrite it, check who has the deploy key and replace it |
+| `backup_history` | A backup of the last 30 days is no longer stored | If you did not delete it, replace the key of the App "Brewari backups" (table in "A secret leaked") |
 | `reconcile_blocked` | Auth answered too few accounts; none was deleted from D1 | Check the accounts in the Firebase console |
 | `auth_hashes_missing` | The backup has no password hashes | Give the service account `firebaseauth.configs.getHashConfig` with a custom role |
 | `signup_spike` | Many accounts created in a day | Check them; if it is abuse, run `lockdown.yml` |

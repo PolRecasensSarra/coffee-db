@@ -62,7 +62,7 @@ from its own workflow (`workflows` in `src/routes.ts`), among the ones
   table, by primary key) and `POST accounts/reconcile` (uids gone from Auth:
   same as `DELETE /v1/me` in D1; `done: false` = call again).
 - `publish.yml` and `daily.yml`: `GET state` (version, cursor, last change and
-  publication, `backups_head`) and `POST jobs/report` (how the job ended, and
+  publication, `backups` still stored) and `POST jobs/report` (how the job ended, and
   its alerts).
 - `lockdown.yml`: `POST lockdown` (`{ enabled }`, with an audit row).
 

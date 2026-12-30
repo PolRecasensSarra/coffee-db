@@ -335,7 +335,7 @@ const META_KEYS = [
   'cron',
   'health',
   'alerts',
-  'backups_head',
+  'backups',
   'last_publish_run_at',
   'job.publish',
   'job.rebuild',

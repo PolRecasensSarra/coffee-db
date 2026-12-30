@@ -391,19 +391,19 @@ describe('POST /v1/internal/lockdown', () => {
 
 describe('GET /v1/internal/state', () => {
   it('says where the publication and the backups are', async () => {
-    await sql("DELETE FROM meta WHERE key IN ('catalog_version','publish_cursor','last_change_at','last_publish_at','backups_head')");
+    await sql("DELETE FROM meta WHERE key IN ('catalog_version','publish_cursor','last_change_at','last_publish_at','backups')");
     expect(await ok(await as('publish.yml', 'GET', '/v1/internal/state'))).toMatchObject({
       catalogVersion: 0,
       publishCursor: { coffees: '', roasters: '' },
       lastChangeAt: null,
       lastPublishAt: null,
-      backupsHead: null,
+      backups: [],
     });
-    for (const [key, value] of [['catalog_version', '3'], ['publish_cursor', '{"coffees":"a","roasters":""}'], ['backups_head', 'abc'], ['last_change_at', '5'], ['last_publish_at', '4']]) {
+    for (const [key, value] of [['catalog_version', '3'], ['publish_cursor', '{"coffees":"a","roasters":""}'], ['backups', '["prod-2026-12-28-030412"]'], ['last_change_at', '5'], ['last_publish_at', '4']]) {
       await sql('INSERT INTO meta (key, value, updated_at) VALUES (?, ?, 1)', key, value);
     }
     const state = await ok<{ schemaVersion: number }>(await as('daily.yml', 'GET', '/v1/internal/state'));
-    expect(state).toMatchObject({ catalogVersion: 3, publishCursor: { coffees: 'a', roasters: '' }, lastChangeAt: 5, lastPublishAt: 4, backupsHead: 'abc' });
+    expect(state).toMatchObject({ catalogVersion: 3, publishCursor: { coffees: 'a', roasters: '' }, lastChangeAt: 5, lastPublishAt: 4, backups: ['prod-2026-12-28-030412'] });
     expect(state.schemaVersion).toBeGreaterThan(0);
   });
 
@@ -416,8 +416,8 @@ describe('POST /v1/internal/jobs/report', () => {
   const alertRows = async (code: string) => (await row<{ n: number }>('SELECT count(*) AS n FROM events WHERE type = ?', `alert.${code}`))?.n;
 
   it('keeps how the job ended and raises each alert once a day', async () => {
-    const head = 'a'.repeat(40);
-    const body = { job: 'daily', startedAt: 10, ok: true, backupsHead: head, files: 3, counts: { 'catalog.coffees': 2 }, alerts: ['backup_history', 'signup_spike', 'signup_spike'] };
+    const backups = ['prod-2026-12-27-030409', 'prod-2026-12-28-030412'];
+    const body = { job: 'daily', startedAt: 10, ok: true, backups, files: 3, counts: { 'catalog.coffees': 2 }, alerts: ['backup_history', 'signup_spike', 'signup_spike'] };
     await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', body));
     expect(JSON.parse((await row<{ value: string }>("SELECT value FROM meta WHERE key = 'job.daily'"))?.value ?? '{}')).toEqual({
       startedAt: 10,
@@ -426,7 +426,7 @@ describe('POST /v1/internal/jobs/report', () => {
       files: 3,
       counts: { 'catalog.coffees': 2 },
     });
-    expect(await row("SELECT value FROM meta WHERE key = 'backups_head'")).toEqual({ value: head });
+    expect(await row("SELECT value FROM meta WHERE key = 'backups'")).toEqual({ value: JSON.stringify(backups) });
     await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', body));
     expect(await alertRows('backup_history')).toBe(1);
     expect(await alertRows('signup_spike')).toBe(1);
@@ -442,22 +442,22 @@ describe('POST /v1/internal/jobs/report', () => {
     await ok(await as('publish.yml', 'POST', '/v1/internal/jobs/report', { job: 'rebuild', startedAt: 1, ok: false }));
     await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', { job: 'daily', startedAt: 1, ok: true }));
     expect(await alertRows('backup_failed')).toBe(before);
-    const failed = { job: 'daily', startedAt: 1, ok: false, backupsHead: 'c'.repeat(40), alerts: ['auth_hashes_missing'] };
+    const failed = { job: 'daily', startedAt: 1, ok: false, alerts: ['auth_hashes_missing'] };
     await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', failed));
     await ok(await as('daily.yml', 'POST', '/v1/internal/jobs/report', failed));
     expect(await alertRows('backup_failed')).toBe(before + 1);
     expect(await alertRows('auth_hashes_missing')).toBe(1);
   });
 
-  it('only the daily backup moves backups_head', async () => {
-    await ok(await as('publish.yml', 'POST', '/v1/internal/jobs/report', { job: 'publish', startedAt: 1, ok: false, backupsHead: 'b'.repeat(40) }));
-    expect(await row('SELECT value FROM meta WHERE value = ?', 'b'.repeat(40))).toBeNull();
+  it('only the daily backup changes the list of backups', async () => {
+    await ok(await as('publish.yml', 'POST', '/v1/internal/jobs/report', { job: 'publish', startedAt: 1, ok: false, backups: ['dev-2020-01-01-000000'] }));
+    expect(await row('SELECT value FROM meta WHERE value = ?', '["dev-2020-01-01-000000"]')).toBeNull();
   });
 
   it.each([
     [{ job: 'other', startedAt: 1, ok: true }],
     [{ job: 'daily', startedAt: 1, ok: true, alerts: ['made_up'] }],
-    [{ job: 'daily', startedAt: 1, ok: true, backupsHead: 'main' }],
+    [{ job: 'daily', startedAt: 1, ok: true, backups: ['main'] }],
     [{ job: 'daily', startedAt: 1, ok: true, extra: 1 }],
   ])('400 for %j', async (body) => {
     expect((await as('daily.yml', 'POST', '/v1/internal/jobs/report', body)).status).toBe(400);

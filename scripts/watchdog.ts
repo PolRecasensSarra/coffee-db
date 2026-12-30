@@ -1,11 +1,12 @@
-/** node scripts/watchdog.ts --backups <checkout of coffee-db-backups> */
-import { join } from 'node:path';
-import { parseArgs } from 'node:util';
+/** node scripts/watchdog.ts: is the last backup of prod recent, and are the old ones gone? */
 import { need } from './lib/args.ts';
-import type { Manifest } from './lib/backup.ts';
-import { readJson } from './lib/files.ts';
-import { backupAge } from './lib/watchdog.ts';
+import { createStore } from './lib/backup-store.ts';
+import { checkBackups } from './lib/watchdog.ts';
 
-const { values } = parseArgs({ options: { backups: { type: 'string' } } });
-const hours = backupAge(readJson<Manifest>(join(need(values.backups, '--backups'), 'manifest.json')), Date.now());
-console.log(`The last backup is ${hours} hours old.`);
+const store = createStore({
+  env: 'prod',
+  repository: need(process.env.BACKUPS_REPOSITORY, 'BACKUPS_REPOSITORY'),
+  token: need(process.env.BACKUPS_TOKEN, 'BACKUPS_TOKEN'),
+});
+const { hours, days } = checkBackups(await store.list(), Date.now());
+console.log(`The last backup is ${hours} hours old and the first one ${days} days.`);

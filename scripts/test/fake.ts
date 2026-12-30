@@ -56,7 +56,7 @@ export class FakeApi implements Api {
     publishCursor: { coffees: '', roasters: '' },
     lastChangeAt: null,
     lastPublishAt: null,
-    backupsHead: null,
+    backups: [],
     schemaVersion: 6,
   };
 
