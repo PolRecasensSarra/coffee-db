@@ -4,11 +4,19 @@ import { describe, expect, it } from 'vitest';
 const workflow = (name: string) => readFileSync(`${import.meta.dirname}/../../../.github/workflows/${name}`, 'utf8').replaceAll('\r\n', '\n');
 
 describe('daily.yml and lockdown.yml (block 7)', () => {
-  it('backs up with the full history, in prod without a reviewer', () => {
+  it('stores the backup after making it, in prod without a reviewer', () => {
     const text = workflow('daily.yml');
-    expect(text).toContain('fetch-depth: 0');
     expect(text).toContain("inputs.environment == 'prod' && 'prod-jobs' || 'dev'");
-    expect(text.indexOf('scripts/backup-commit.ts')).toBeGreaterThan(text.indexOf('scripts/backup.ts '));
+    expect(text.indexOf('scripts/backup-publish.ts')).toBeGreaterThan(text.indexOf('scripts/backup.ts '));
+  });
+
+  it('reaches the backups with the App of that repository only', () => {
+    for (const name of ['daily.yml', 'watchdog.yml']) {
+      const text = workflow(name);
+      expect(text).toContain('repositories: coffee-db-backup-store\n');
+      expect(text).toContain('private-key: ${{ secrets.BACKUPS_APP_PRIVATE_KEY }}\n');
+      expect(text).toContain('BACKUPS_REPOSITORY: PolRecasensSarra/coffee-db-backup-store\n');
+    }
   });
 
   it('asks for the approval of prod to switch lockdown', () => {

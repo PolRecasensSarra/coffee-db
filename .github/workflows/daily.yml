@@ -1,8 +1,8 @@
 name: Daily backup
 
 # Block 7: copies every table and Auth account, encrypted, into
-# coffee-db-backups (one branch per environment), removes from D1 the accounts
-# that no longer exist in Auth and raises alerts. Started by the API's cron
+# a release of coffee-db-backup-store, deletes the ones over 30 days, removes
+# from D1 the accounts that no longer exist in Auth and raises alerts. Started by the API's cron
 # once a day, or by hand. docs/RUNBOOK.md has the restore procedure.
 on:
   workflow_dispatch:
@@ -69,25 +69,27 @@ jobs:
           token_format: access_token
           create_credentials_file: false
 
-      # Full history: the backup checks that no earlier commit was rewritten.
-      - name: Get the backups
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The App "Brewari backups" is installed on that repository only.
+      - name: Get a token for the backups
+        id: store
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          repository: PolRecasensSarra/coffee-db-backups
-          path: backups
-          ssh-key: ${{ secrets.BACKUPS_DEPLOY_KEY }}
-          fetch-depth: 0
-          persist-credentials: true
+          client-id: ${{ vars.BACKUPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BACKUPS_APP_PRIVATE_KEY }}
+          owner: PolRecasensSarra
+          repositories: coffee-db-backup-store
+          permission-contents: write
 
       - name: Back up
         env:
           ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           AGE_RECIPIENT: ${{ vars.AGE_RECIPIENT }}
+          BACKUPS_REPOSITORY: PolRecasensSarra/coffee-db-backup-store
+          BACKUPS_TOKEN: ${{ steps.store.outputs.token }}
         run: |
-          node scripts/assets-checkout.ts --dir backups --env "$TARGET" --create --history
           node scripts/backup.ts --env "$TARGET" --out backups
-          node scripts/backup-commit.ts --env "$TARGET" --out backups
+          node scripts/backup-publish.ts --env "$TARGET" --out backups
 
       - name: Report the failure
         if: failure() || cancelled()

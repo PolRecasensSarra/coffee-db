@@ -6,12 +6,12 @@ admin tools Pol runs on his PC:
 - `publish.ts`, `publish-complete.ts` and the small steps around them: the
   `publish.yml` workflow (format in [docs/DATA.md](../docs/DATA.md), procedures
   in [docs/RUNBOOK.md](../docs/RUNBOOK.md)).
-- `backup.ts`, `backup-commit.ts`: the `daily.yml` workflow (encrypted backup,
-  deleted accounts, alerts).
+- `backup.ts`, `backup-publish.ts`: the `daily.yml` workflow (encrypted backup,
+  deletion of the ones over 30 days, deleted accounts, alerts).
 - `restore.ts --env dev|prod --from <folder> --identity <age key file>`: turns a
   backup into SQL and an accounts file; applies nothing.
-- `watchdog.ts --backups <folder>`: the `watchdog.yml` workflow (is the last
-  backup of prod recent?).
+- `watchdog.ts`: the `watchdog.yml` workflow (is the last backup of prod recent,
+  and are the old ones gone?).
 - `admin-totp.mjs dev|prod`: the admin panel's 6-digit second factor (block 3).
 - `email-secrets.mjs`: the Gmail account, app password and admin address of
   the email notices, stored in GitHub (block 8).

@@ -1,21 +1,21 @@
 /**
  * The daily backup (block 7): every table and every account, compressed and
- * encrypted with age, one file per thing and overwritten each day (git keeps the days). Only
- * the manifest is readable, and it holds counts and sizes, never data.
+ * encrypted with age, one file per thing, in an empty folder that
+ * `backup-store.ts` then uploads. Only the manifest is readable, and it holds
+ * counts and sizes, never data.
  */
 import { join } from 'node:path';
 import { RESTORE_TABLES, type BackupRow, type RestoreDb } from '@coffee-db/db/restore';
 import { Encrypter } from 'age-encryption';
-import type { Api, ApiState } from './api.ts';
+import type { Api } from './api.ts';
 import { goneAccounts, hashesMissing, listAuthUsers, signupSpike, type AuthUser } from './auth.ts';
-import { jsonGz, listFiles, prune, sha256, writeFile } from './files.ts';
-import { isAncestor } from './git.ts';
+import { jsonGz, sha256, writeFile } from './files.ts';
 
-/** Library part before compressing and encrypting: GitHub refuses files over 100 MB. */
+/** Library part before compressing and encrypting: small enough to encrypt and upload in memory. */
 export const PART_BYTES = 40 * 1024 * 1024;
 const RECONCILE_BATCH = 50;
 
-export type BackupAlert = 'backup_history' | 'reconcile_blocked' | 'auth_hashes_missing' | 'signup_spike';
+export type BackupAlert = 'reconcile_blocked' | 'auth_hashes_missing' | 'signup_spike';
 
 export interface Manifest {
   createdAt: number;
@@ -33,7 +33,7 @@ export interface BackupResult {
 export interface BackupOptions {
   api: Api;
   env: 'dev' | 'prod';
-  /** Checkout of coffee-db-backups, on the environment's branch, with history. */
+  /** A folder for this backup only. */
   out: string;
   /** `age1…`: only its private key, kept by the admin, opens the files. */
   recipient: string;
@@ -88,10 +88,6 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
   const counts: Record<string, number> = {};
   const alerts: BackupAlert[] = [];
 
-  const remote = await api.get<ApiState>('/v1/internal/state');
-  // The last backup must still be in the history of the branch.
-  if (remote.backupsHead !== null && !isAncestor(out, remote.backupsHead)) alerts.push('backup_history');
-
   // D1 first, Auth afterwards: a new account is in Auth before it is in D1.
   const dumps: Record<RestoreDb, Record<string, BackupRow[]>> = { catalog: {}, library: {} };
   for (const db of ['catalog', 'library'] as const) {
@@ -120,9 +116,6 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
   await write('auth.json.gz.age', { users });
   const manifest: Manifest = { createdAt: startedAt, env: options.env, files, counts };
   writeFile(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  // Parts left from a bigger day; the repository's own files stay.
-  const written = new Set(files.map((file) => file.name));
-  prune(out, new Set(listFiles(out).filter((name) => !name.endsWith('.age') || written.has(name))));
 
   await reconcile(api, dumps, users, alerts, counts);
   log(`backup: ${files.length} files, ${users.length} accounts, alerts: ${alerts.join(',') || 'none'}`);

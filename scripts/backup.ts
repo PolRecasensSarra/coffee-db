@@ -1,5 +1,5 @@
 /**
- * node scripts/backup.ts --env dev|prod --out <checkout of coffee-db-backups>
+ * node scripts/backup.ts --env dev|prod --out <empty folder>
  * Writes the encrypted files and `backup-result.json`.
  */
 import { writeFileSync } from 'node:fs';

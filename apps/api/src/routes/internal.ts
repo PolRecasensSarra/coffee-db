@@ -158,7 +158,7 @@ export async function publishComplete(c: Ctx, deps: ApiDeps) {
   return c.json({ version: body.version, repeated: body.version === current });
 }
 
-const STATE_KEYS = ['catalog_version', 'publish_cursor', 'last_change_at', 'last_publish_at', 'backups_head', 'schema_version'];
+const STATE_KEYS = ['catalog_version', 'publish_cursor', 'last_change_at', 'last_publish_at', 'backups', 'schema_version'];
 
 /** GET /v1/internal/state: where the publication and the backups are. */
 export async function state(c: Ctx) {
@@ -166,12 +166,13 @@ export async function state(c: Ctx) {
   const meta = new Map(rows.map((row) => [row.key, row.value]));
   const number = (key: string) => (meta.has(key) ? Number(meta.get(key)) : null);
   const cursor = meta.get('publish_cursor');
+  const backups = meta.get('backups');
   return c.json({
     catalogVersion: number('catalog_version') ?? 0,
     publishCursor: cursor === undefined ? { coffees: '', roasters: '' } : (JSON.parse(cursor) as unknown),
     lastChangeAt: number('last_change_at'),
     lastPublishAt: number('last_publish_at'),
-    backupsHead: meta.get('backups_head') ?? null,
+    backups: backups === undefined ? [] : (JSON.parse(backups) as unknown),
     schemaVersion: number('schema_version'),
   });
 }
@@ -183,8 +184,8 @@ const reportSchema = z.strictObject({
   alerts: z.array(z.enum(ALERT_CODES)).max(ALERT_CODES.length).optional(),
   files: z.int().min(0).optional(),
   fullBytes: z.int().min(0).optional(),
-  /** The commit the daily backup just pushed. */
-  backupsHead: z.string().regex(/^[0-9a-f]{40}$/).optional(),
+  /** The backups stored after the daily run: `<env>-<date>-<time>`. */
+  backups: z.array(z.string().regex(/^(dev|prod)-\d{4}-\d{2}-\d{2}-\d{6}$/)).max(500).optional(),
   counts: z.record(z.string().regex(/^[A-Za-z0-9_.]{1,60}$/), z.int().min(0)).optional(),
 });
 
@@ -194,11 +195,11 @@ const reportSchema = z.strictObject({
  * the other jobs are tried again by the cron. One batch, repeatable.
  */
 export async function jobReport(c: Ctx, deps: ApiDeps) {
-  const { job, startedAt, ok, alerts, files, fullBytes, backupsHead, counts } = await readJson(c, reportSchema);
+  const { job, startedAt, ok, alerts, files, fullBytes, backups, counts } = await readJson(c, reportSchema);
   const now = deps.now();
   const report = { startedAt, finishedAt: now, ok, files, fullBytes, counts };
   const writes: Query[] = [{ sql: INTERNAL_WRITES.putMeta, params: [`job.${job}`, JSON.stringify(report), now] }];
-  if (backupsHead !== undefined && job === 'daily') writes.push({ sql: INTERNAL_WRITES.putMeta, params: ['backups_head', backupsHead, now] });
+  if (backups !== undefined && job === 'daily') writes.push({ sql: INTERNAL_WRITES.putMeta, params: ['backups', JSON.stringify(backups), now] });
   const codes = [...new Set([...(alerts ?? []), ...(job === 'daily' && !ok ? (['backup_failed'] as const) : [])])];
   if (codes.length > 0) {
     const day = utcDayKey(now);

@@ -162,7 +162,7 @@ export const ALERT_HELP: Record<AlertCode, string> = {
   files_80: 'The content Worker has 16,000 of 20,000 static files. See "Limits" in the runbook.',
   catalog_size: 'The compressed catalog is over 15 MB. Plan to split the full file.',
   backup_failed: 'A backup run failed. Open the last daily.yml run.',
-  backup_history: 'An earlier backup commit is no longer in the branch. If you did not rewrite it, replace the deploy key.',
+  backup_history: 'A backup of the last 30 days is no longer stored. If you did not delete it, replace the key of the GitHub App "Brewari backups".',
   reconcile_blocked: 'Auth answered too few accounts and none was deleted. Check the accounts in the Firebase console.',
   auth_hashes_missing: 'The backup has no password hashes. Give the service account firebaseauth.configs.getHashConfig.',
   signup_spike: 'Many accounts were created in a day. Check them; if it is abuse, run lockdown.yml.',

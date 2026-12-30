@@ -23,7 +23,7 @@ All on Firebase Spark and Cloudflare Workers Free, with no payment method.
 approval). It has the variables of `prod` the jobs use (`API_URL`,
 `CONTENT_URL`, `FIREBASE_PROJECT_ID`, `GCP_WORKLOAD_PROVIDER`, `GCP_SA_EMAIL`)
 and `AGE_RECIPIENT`, and the secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts:
-Edit), `CLOUDFLARE_ACCOUNT_ID`, `ASSETS_DEPLOY_KEY` and `BACKUPS_DEPLOY_KEY`.
+Edit), `CLOUDFLARE_ACCOUNT_ID`, `ASSETS_DEPLOY_KEY` and `BACKUPS_APP_PRIVATE_KEY`.
 
 ## Private repositories
 
@@ -31,8 +31,13 @@ Edit), `CLOUDFLARE_ACCOUNT_ID`, `ASSETS_DEPLOY_KEY` and `BACKUPS_DEPLOY_KEY`.
 workflows use a deploy key of that repository only (with write access), stored
 as the secret `ASSETS_DEPLOY_KEY` of `dev`, `prod` and `prod-jobs`.
 
-`coffee-db-backups` works the same way with `BACKUPS_DEPLOY_KEY` in `dev` and
-`prod-jobs`. Its files are encrypted with [age](https://age-encryption.org):
+`coffee-db-backup-store` holds the backups, one release a day per environment,
+deleted after 30 days. The workflows use the GitHub App "Brewari backups"
+(Contents: read and write, no webhook), installed on that repository only: a
+deploy key cannot touch releases, and a personal token expires. Its client id
+is the variable `BACKUPS_APP_CLIENT_ID` and its private key the secret
+`BACKUPS_APP_PRIVATE_KEY`, both in `dev` and `prod-jobs`. It is not the cron's
+App, whose key is in the API Worker and must not reach the backups. The files are encrypted with [age](https://age-encryption.org):
 the public key is the variable `AGE_RECIPIENT` (`dev`, `prod-jobs`), and the
 private key lives only in the admin's password manager.
 
