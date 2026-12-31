@@ -9,10 +9,10 @@
   },
   "dependencies": {
     "@coffee-db/core-ts": "workspace:*",
-    "firebase": "^13.4.0"
+    "firebase": "^13.5.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
