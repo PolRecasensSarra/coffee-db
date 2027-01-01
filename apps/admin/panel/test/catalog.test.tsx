@@ -199,6 +199,45 @@ describe('catalog batch actions and CSV (block A5)', () => {
   });
 });
 
+describe('bringing back several coffees', () => {
+  const two = { ...coffee, id: A.replace(/1$/, '2'), name: 'Peru' };
+
+  async function tick(status: 'approved' | 'deleted' | 'rejected' | 'merged') {
+    window.location.hash = `#/catalog?status=${status}`;
+    const client = fakeClient();
+    client.searchCoffees.mockResolvedValue({ items: [coffee, two].map((item) => ({ ...item, status })), cursor: null, more: false, total: 2 });
+    client.health.mockResolvedValue({ meta: {}, settings: {} } as never);
+    start({ client });
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select all loaded' }));
+    return { client, bar: within(screen.getByRole('toolbar', { name: 'Selected coffees' })) };
+  }
+
+  it.each([
+    ['deleted', ['Restore']],
+    ['rejected', ['Restore']],
+    ['approved', ['Discontinue', 'Change roaster', 'Delete']],
+    ['merged', ['Discontinue', 'Change roaster', 'Delete']],
+  ] as const)('the bar of %s ones', async (status, shown) => {
+    const { bar } = await tick(status);
+    expect(bar.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((name) => name !== 'Clear selection')).toEqual(shown);
+  });
+
+  it.each([
+    [[] as string[], '2 coffees restored.'],
+    [['4006381333931'], '2 coffees restored. Some barcodes now belong to another coffee.'],
+  ])('restores them after confirming', async (barcodesTaken, said) => {
+    const { client, bar } = await tick('deleted');
+    client.restoreCoffees.mockResolvedValue({ ids: [], status: 'approved', updatedAt: 2, barcodesTaken });
+    await userEvent.click(bar.getByRole('button', { name: 'Restore' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Restore 2 coffees?' }));
+    dialog.getByText('They go back to the catalog as approved.');
+    await userEvent.click(dialog.getByRole('button', { name: 'Restore' }));
+    await screen.findByText(said);
+    expect(client.restoreCoffees).toHaveBeenCalledWith([coffee.id, two.id]);
+    expect(screen.queryByRole('toolbar')).toBeNull();
+  });
+});
+
 describe('catalog selection bar', () => {
   const at = (n: number, discontinued: boolean): CoffeeListItem => ({ ...coffee, id: `${A.slice(0, -3)}${String(100 + n)}`, name: `Lot ${n}`, discontinued });
 

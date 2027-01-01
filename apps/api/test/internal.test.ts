@@ -413,7 +413,16 @@ describe('GET /v1/internal/state', () => {
     for (const [n, action, at] of [[1, 'roaster_delete', 99], [2, 'roaster_delete', 100], [3, 'roaster_edit', 101]] as const) {
       await sql("INSERT INTO audit_log (id, admin_uid, action, roaster_id, created_at) VALUES (?, 'a', ?, ?, ?)", id(n), action, id(n), at);
     }
-    expect(await ok(await as('publish.yml', 'GET', '/v1/internal/state'))).toMatchObject({ deletedRoasters: [id(2)] });
+    expect(await ok(await as('publish.yml', 'GET', '/v1/internal/state'))).toMatchObject({ deletedRoasters: [id(2)], deletedCoffees: [] });
+  });
+
+  it('lists the coffees deleted forever since the last publication', async () => {
+    await sql("INSERT INTO meta (key, value, updated_at) VALUES ('last_publish_at', '100', 1) ON CONFLICT (key) DO UPDATE SET value = '100'");
+    const id = (n: number) => `0199dddd-0000-7000-8000-00000000000${n}`;
+    for (const [n, action, at] of [[1, 'coffee_erase', 99], [2, 'coffee_erase', 100], [3, 'coffee_delete', 101]] as const) {
+      await sql("INSERT INTO audit_log (id, admin_uid, action, coffee_id, created_at) VALUES (?, 'a', ?, ?, ?)", id(n), action, id(n), at);
+    }
+    expect(await ok(await as('publish.yml', 'GET', '/v1/internal/state'))).toMatchObject({ deletedCoffees: [id(2)] });
   });
 
   it('refuses other workflows', async () => {

@@ -1,5 +1,5 @@
 /** Block A1: the strip about unpublished changes, the floating messages and leaving with unsaved changes. */
-import type { CoffeeDetail, Health } from '@coffee-db/data';
+import type { CoffeeDetail, Health, RoasterDetail } from '@coffee-db/data';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -241,6 +241,140 @@ describe('leaving a coffee with unsaved changes', () => {
     await userEvent.click(screen.getByRole('button', { name: /Reject/ }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Duplicate' }));
     await screen.findByText('Rejected.');
+    expect(screen.queryByText('Leave without saving?')).toBeNull();
+  });
+});
+
+describe('leaving a new coffee', () => {
+  const id = '0199aaaa-0000-7000-8000-000000000001';
+  async function openNew() {
+    const client = fakeClient();
+    client.searchRoasters.mockResolvedValue({ items: [] });
+    client.getCoffee.mockReturnValue(new Promise(() => undefined));
+    window.location.hash = '#/new';
+    start({ client });
+    await screen.findByRole('heading', { name: 'New coffee' });
+    return { client };
+  }
+  const leave = () => userEvent.click(screen.getByRole('link', { name: 'Audit' }));
+
+  it('asks with something written; Stay keeps it and Leave goes', async () => {
+    await openNew();
+    await userEvent.type(screen.getByLabelText('Edition'), 'Lot 2');
+    await leave();
+    const dialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+    within(dialog).getByText('This coffee has not been created yet.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    expect(window.location.hash).toBe('#/new');
+    expect(screen.getByLabelText<HTMLInputElement>('Edition').value).toBe('Lot 2');
+    await leave();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+  });
+
+  it('asks with only a photo chosen, and not once it is taken away', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:photo');
+    URL.revokeObjectURL = vi.fn();
+    await openNew();
+    await userEvent.upload(screen.getByLabelText('Front photo'), new File(['x'], 'bag.webp', { type: 'image/webp' }));
+    await leave();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove front photo' }));
+    await leave();
+    await screen.findByRole('heading', { name: 'Audit' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('asks nothing after creating it, and still does when that fails', async () => {
+    const { client } = await openNew();
+    client.createCoffee.mockRejectedValueOnce(apiError('try_again', 503));
+    client.createCoffee.mockResolvedValue({ id, status: 'approved', updatedAt: 1 });
+    await userEvent.type(screen.getByLabelText('Name'), 'Kenya');
+    await userEvent.type(screen.getByLabelText('Roaster'), 'Nomad');
+    const create = () => userEvent.click(screen.getAllByRole('button', { name: 'Create coffee' })[0]!);
+    await create();
+    await screen.findByText('The database is busy. Try again.');
+    await leave();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }));
+    await create();
+    await waitFor(() => expect(window.location.hash).toBe(`#/coffee/${id}`));
+    expect(screen.queryByText('Leave without saving?')).toBeNull();
+  });
+});
+
+describe('leaving a roaster', () => {
+  const id = '0199aaaa-0000-7000-8000-000000000001';
+  const roaster: RoasterDetail = {
+    id, name: 'Nomad', countryCode: 'ES', website: 'https://nomad.example', status: 'approved', isNew: false, coffeeStates: [], mergedInto: null, coffeeCount: 0,
+    createdAt: 1, updatedAt: 40, stats: { approved: 0, withPhoto: 0, withSca: 0 }, photoPermission: 'yes', photoPermissionAt: Date.UTC(2026, 11, 13, 9),
+  };
+
+  async function openRoaster() {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue(roaster);
+    client.searchCoffees.mockResolvedValue({ items: [], cursor: null, more: false, total: 0 });
+    window.location.hash = `#/roasters/${id}`;
+    start({ client });
+    await screen.findByLabelText('Website (https)');
+    return { client };
+  }
+  const leave = () => userEvent.click(screen.getByRole('link', { name: 'Audit' }));
+  const name = () => screen.getByLabelText<HTMLInputElement>('Name');
+
+  it('asks with a field changed; Stay keeps it, and typing it back or Leave go', async () => {
+    await openRoaster();
+    await userEvent.type(name(), ' X');
+    await leave();
+    const dialog = await screen.findByRole('dialog', { name: 'Leave without saving?' });
+    within(dialog).getByText('Your changes to this roaster will be lost.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    expect(name().value).toBe('Nomad X');
+    await leave();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+  });
+
+  it('asks with only the photo permission or its date changed, not when it is back as it was', async () => {
+    await openRoaster();
+    await userEvent.click(screen.getByRole('radio', { name: 'No' }));
+    await leave();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    fireEvent.change(screen.getByLabelText('Granted on'), { target: { value: '2026-12-14' } });
+    await leave();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }));
+    fireEvent.change(screen.getByLabelText('Granted on'), { target: { value: '2026-12-13' } });
+    await leave();
+    await screen.findByRole('heading', { name: 'Audit' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps asking when saving fails, and not once it is saved', async () => {
+    const { client } = await openRoaster();
+    client.updateRoaster.mockRejectedValueOnce(apiError('try_again', 503));
+    client.updateRoaster.mockResolvedValue({ id, updatedAt: 41 });
+    await userEvent.type(name(), ' X');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('The database is busy. Try again.');
+    await leave();
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stay' }));
+    client.getRoaster.mockResolvedValue({ ...roaster, name: 'Nomad X', updatedAt: 41 });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    await leave();
+    await screen.findByRole('heading', { name: 'Audit' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('does not ask after deleting it', async () => {
+    const { client } = await openRoaster();
+    client.deleteRoaster.mockResolvedValue({ id, deleted: true });
+    client.listRoasters.mockResolvedValue({ items: [], cursor: null, more: false });
+    await userEvent.type(name(), ' X');
+    await userEvent.click(screen.getByRole('button', { name: 'Delete roaster' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await screen.findByText('Roaster deleted.');
+    await waitFor(() => expect(window.location.hash).toBe('#/roasters'));
     expect(screen.queryByText('Leave without saving?')).toBeNull();
   });
 });

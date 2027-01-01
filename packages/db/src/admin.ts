@@ -104,7 +104,7 @@ export const ADMIN_QUERIES = {
   /** Up to 50 coffees by id, with their roaster's status. Param: JSON array of ids. */
   coffeesByIds:
     'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, c.discontinued, ' +
-    'c.has_front_photo, c.has_back_photo, r.status AS roaster_status ' +
+    'c.has_front_photo, c.has_back_photo, c.dedupe_key, r.status AS roaster_status ' +
     'FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id IN (SELECT value FROM json_each(?)) LIMIT 50',
   /** Import check (block 13): which of these ids exist. Param: JSON array of at most 20 ids. */
   importIds: 'SELECT id, name, status, created_via FROM coffees WHERE id IN (SELECT value FROM json_each(?)) LIMIT 20',
@@ -128,8 +128,8 @@ export const ADMIN_QUERIES = {
   /** Those of one coffee. Param: coffee id. */
   notDuplicatesOf: 'SELECT first_id, second_id FROM not_duplicates WHERE first_id = ?1 OR second_id = ?1 LIMIT 500',
   barcodesOfCoffee: 'SELECT barcode FROM barcodes WHERE coffee_id = ? ORDER BY barcode LIMIT 20',
-  /** Who holds each of these codes now. Param: JSON array of codes. */
-  barcodeOwners: 'SELECT barcode, coffee_id FROM barcodes WHERE barcode IN (SELECT value FROM json_each(?)) ORDER BY barcode LIMIT 20',
+  /** Who holds each of these codes now. Param: JSON array of codes (50 coffees × 10 at most). */
+  barcodeOwners: 'SELECT barcode, coffee_id FROM barcodes WHERE barcode IN (SELECT value FROM json_each(?)) ORDER BY barcode LIMIT 500',
   /** Counters by prefix, e.g. every `coffees.<status>`. Params: from, to (exclusive). */
   statsRange: 'SELECT key, value FROM stats WHERE key >= ? AND key < ? ORDER BY key LIMIT 50',
   /** Param: JSON array of keys. */
@@ -224,8 +224,8 @@ export const ADMIN_WRITES = {
     'AND id IN (SELECT roaster_id FROM coffees WHERE id IN (SELECT value FROM json_each(?1)))',
   /** Rejecting and deleting free the barcodes. Param: JSON ids. */
   deleteBarcodesOf: 'DELETE FROM barcodes WHERE coffee_id IN (SELECT value FROM json_each(?1))',
-  /** Restoring takes back the codes nobody took meanwhile. Params: coffee id, JSON codes. */
-  insertBarcodesIgnore: 'INSERT OR IGNORE INTO barcodes (barcode, coffee_id) SELECT j.value, ?1 FROM json_each(?2) j',
+  /** Restoring takes back the codes nobody took meanwhile. Param: JSON {"code": coffee id}. */
+  insertBarcodesIgnore: 'INSERT OR IGNORE INTO barcodes (barcode, coffee_id) SELECT j.key, j.value FROM json_each(?1) j',
   /**
    * Counters up or down in one statement, never below zero (block 7
    * recounts if they drift). Params: JSON {"key": delta}, now.
@@ -320,6 +320,23 @@ export const ADMIN_WRITES = {
   deleteMergedRoasters: 'DELETE FROM roasters WHERE merged_into = ?1',
   /** The last one, If-Match. Params: id, expected updated_at. */
   deleteRoaster: "DELETE FROM roasters WHERE id = ?1 AND updated_at = ?2 AND status <> 'merged'",
+  /*
+   * Deleting one coffee for good, in this order in one batch(), the counters
+   * first. Params of each: coffee id, and now where it says ?2.
+   */
+  uncountCoffeeReports:
+    "UPDATE stats SET value = max(value - (SELECT count(*) FROM reports WHERE coffee_id = ?1 AND status = 'open'), 0), updated_at = ?2 WHERE key = 'reports.open'",
+  uncountCoffeeSuggestions:
+    "UPDATE stats SET value = max(value - (SELECT count(*) FROM suggestions WHERE coffee_id = ?1 AND status = 'open'), 0), updated_at = ?2 WHERE key = 'suggestions.open'",
+  /** The coffees merged into it stay, as deleted: what they pointed at is gone. */
+  countMergedInto:
+    "INSERT INTO stats (key, value, updated_at) SELECT 'coffees.deleted', count(*), ?2 FROM coffees WHERE merged_into = ?1 " +
+    'ON CONFLICT (key) DO UPDATE SET value = stats.value + excluded.value, updated_at = excluded.updated_at',
+  uncountMergedInto:
+    "UPDATE stats SET value = max(value - (SELECT count(*) FROM coffees WHERE merged_into = ?1), 0), updated_at = ?2 WHERE key = 'coffees.merged'",
+  orphanMergedInto: "UPDATE coffees SET status = 'deleted', merged_into = NULL, updated_at = ?2 WHERE merged_into = ?1",
+  /** The last one, If-Match; its parts, reports and the rest go with it (cascade). Params: id, expected updated_at. */
+  eraseCoffee: "DELETE FROM coffees WHERE id = ?1 AND updated_at = ?2 AND status = 'deleted'",
   /** Params: id, into, now, expected updated_at. */
   mergeRoaster:
     "UPDATE roasters SET status = 'merged', merged_into = ?2, coffee_count = 0, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4 AND status <> 'merged'",

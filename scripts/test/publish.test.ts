@@ -294,6 +294,31 @@ describe('photos of a coffee that leaves the catalog', () => {
     expect([kept(), backs()]).toEqual([[], []]);
   });
 
+  it('go for good with a coffee deleted forever, also in a rebuild', async () => {
+    for (const mode of ['publish', 'rebuild'] as const) {
+      api = new FakeApi();
+      assets = folder();
+      await published();
+      change(1, { status: 'deleted' });
+      await publishAll();
+      expect(kept()).toHaveLength(2);
+      api.coffees.delete(id(1));
+      api.state.deletedCoffees = [id(1)];
+      await publishAll(mode);
+      expect([img(), kept(), backs()]).toEqual([[], [], []]);
+      expect(readFileSync(join(assets, 'private', 'state.json'), 'utf8')).not.toContain(id(1));
+    }
+  });
+
+  it('leave with a coffee deleted forever before it was ever taken out', async () => {
+    await published();
+    api.coffees.delete(id(1));
+    api.state.deletedCoffees = [id(1)];
+    await publishAll();
+    expect(patchFileSchema.parse(readGz(assets, 'patches/1-2.json.gz')).removals).toEqual([id(1)]);
+    expect([img(), kept(), backs()]).toEqual([[], [], []]);
+  });
+
   it('work over a state saved before they were kept, and a repeated run changes no file', async () => {
     const before = await published();
     const path = join(assets, 'private', 'state.json');
@@ -380,6 +405,20 @@ describe('photos after a merge', () => {
     change(3, taken);
     await publishAll();
     expect(entry(3)?.photo).toEqual(before);
+  });
+
+  it.each([['before', true], ['in the same publication as', false]])('stay when the first one is deleted forever, %s the one that took them', async (_name, apart) => {
+    const before = await published();
+    change(1, { status: 'merged', merged_into: id(2) });
+    change(2, taken);
+    if (apart) await publishAll();
+    api.coffees.delete(id(1));
+    api.state.deletedCoffees = [id(1)];
+    await publishAll();
+    expect(entry(1)).toBeUndefined();
+    expect(entry(2)?.photo).toEqual(before);
+    expect(existsSync(join(assets, before.front))).toBe(true);
+    expect(backs()).toHaveLength(1);
   });
 
   it('a new photo of the coffee that stays replaces the one it took', async () => {

@@ -385,6 +385,8 @@ describe('coffees gone but still published', () => {
     const { gone, goneRoasters } = await left();
     expect(gone.sort()).toEqual([merged.id, deleted.id].sort());
     expect(goneRoasters).toEqual([roaster]);
+    await json(await h.call('POST', `/v1/admin/coffees/${deleted.id}/erase`, { ifMatch: h.clock.now }), 200);
+    expect((await left()).gone.sort()).toEqual([merged.id, deleted.id].sort());
     await sql("DELETE FROM meta WHERE key = 'last_publish_at'");
   });
 });
@@ -607,7 +609,7 @@ describe('state changes', () => {
     const body = await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/restore`, { ifMatch: after }), 200);
     expect(body).toMatchObject({ status: 'approved', barcodesTaken: [ean(9)] });
     expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(9))).toEqual({ coffee_id: other.id });
-    expect(h.lastLog().queries).toBeLessThanOrEqual(12);
+    expect(h.lastLog().queries).toBeLessThanOrEqual(13);
   });
 
   it('only from the right state (409), and 404 for an unknown coffee', async () => {
@@ -749,6 +751,93 @@ describe('POST /v1/admin/coffees/batch-edit and delete-batch (block A5)', () => 
     await json(await del([a.id, b.id]), 200);
     expect((await coffeeRow(a.id))?.status).toBe('deleted');
     expect((await coffeeRow(b.id))?.status).toBe('deleted');
+  });
+});
+
+describe('POST /v1/admin/coffees/restore-batch', () => {
+  const restore = (ids: string[]) => h.call('POST', '/v1/admin/coffees/restore-batch', { json: { ids } });
+  const gone = async (status: string, code?: string, change: { roaster?: string; name?: string } = {}) => {
+    const coffee = await coffeeFixture({ status, ...change, ...(code === undefined ? {} : { barcode: code }) });
+    if (code !== undefined) await sql('DELETE FROM barcodes WHERE coffee_id = ?', coffee.id);
+    return coffee;
+  };
+  const holder = async (code: string) => (await row<{ coffee_id: string }>('SELECT coffee_id FROM barcodes WHERE barcode = ?', code))?.coffee_id;
+  const statuses = async (...ids: string[]) => Promise.all(ids.map(async (id) => (await row<{ status: string }>('SELECT status FROM coffees WHERE id = ?', id))?.status));
+
+  it('brings back deleted and rejected ones with their codes, and says which were taken', async () => {
+    const [a, b, c, d] = [await gone('deleted', ean(40)), await gone('rejected', ean(41)), await gone('deleted', ean(42)), await gone('deleted', ean(40))];
+    const other = await coffeeFixture({ status: 'approved', barcode: ean(42) });
+    for (const key of ['coffees.deleted', 'coffees.rejected', 'coffees.approved']) await sql('INSERT INTO stats (key, value, updated_at) VALUES (?, 10, 1) ON CONFLICT (key) DO UPDATE SET value = 10', key);
+    const ids = [d.id, c.id, b.id, a.id];
+    const body = await json<{ barcodesTaken: string[] }>(await restore(ids), 200);
+    expect(body).toMatchObject({ ids, status: 'approved' });
+    expect(body.barcodesTaken.sort()).toEqual([ean(40), ean(42)].sort());
+    expect(h.lastLog().queries).toBe(13);
+    expect(await statuses(...ids)).toEqual(['approved', 'approved', 'approved', 'approved']);
+    // Two of them had the same one: the first chosen gets it.
+    expect([await holder(ean(40)), await holder(ean(41)), await holder(ean(42))]).toEqual([d.id, b.id, other.id]);
+    expect([await stat('coffees.deleted'), await stat('coffees.rejected'), await stat('coffees.approved')]).toEqual([7, 9, 14]);
+    expect((await auditsFor(b.id)).map((x) => x.action)).toEqual(['coffee_restore']);
+  });
+
+  it('changes nothing when one would be a duplicate, or is not gone', async () => {
+    const roaster = await roasterFixture();
+    const fine = await gone('deleted');
+    const twin = await gone('deleted', undefined, { roaster, name: 'Same one' });
+    const again = await gone('rejected', undefined, { roaster, name: 'Same one' });
+    expect(await json(await restore([fine.id, twin.id, again.id]), 409)).toMatchObject({ error: 'duplicate', existing: { name: 'Same one' } });
+    const live = await coffeeFixture({ status: 'approved', roaster, name: 'Same one' });
+    const existing = { existing: { id: live.id, name: 'Same one' } };
+    expect(await json(await restore([fine.id, twin.id]), 409)).toMatchObject({ error: 'duplicate', ...existing });
+    expect(await json(await h.call('POST', `/v1/admin/coffees/${twin.id}/restore`, { ifMatch: twin.updatedAt }), 409)).toMatchObject({ error: 'duplicate', ...existing });
+    expect(await json(await restore([fine.id, live.id]), 409)).toMatchObject({ error: 'wrong_status' });
+    expect(await statuses(fine.id, twin.id, again.id)).toEqual(['deleted', 'deleted', 'rejected']);
+  });
+
+  it('restores 50, each with a code, within its query limit', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 50; i++) ids.push((await gone('deleted', ean(100 + i))).id);
+    expect(await json(await restore(ids), 200)).toMatchObject({ barcodesTaken: [] });
+    expect(await rows('SELECT barcode FROM barcodes WHERE coffee_id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))).toHaveLength(50);
+  });
+});
+
+describe('POST /v1/admin/coffees/{id}/erase', () => {
+  it('erases a deleted coffee with all it has, and moves the counters', async () => {
+    const keys = ['coffees.deleted', 'coffees.merged', 'coffees.approved', 'reports.open', 'suggestions.open'];
+    for (const key of keys) await sql('INSERT INTO stats (key, value, updated_at) VALUES (?, 10, 1) ON CONFLICT (key) DO UPDATE SET value = 10', key);
+    const coffee = await coffeeFixture({ status: 'deleted', name: 'Goner' });
+    const other = await coffeeFixture({ status: 'approved' });
+    const merged = await coffeeFixture({ status: 'deleted', roaster: other.roaster });
+    await sql("UPDATE coffees SET status = 'merged', merged_into = ? WHERE id = ?", coffee.id, merged.id);
+    await sql("INSERT INTO pending_photos (coffee_id, side, webp) VALUES (?, 'front', ?)", coffee.id, webp());
+    for (const [target, status] of [[coffee, 'open'], [merged, 'open'], [other, 'open']] as const) {
+      await sql("INSERT INTO reports (id, coffee_id, reason, created_at, status) VALUES (?, ?, 'other', 1, ?)", target.id, target.id, status);
+      await sql("INSERT INTO suggestions (id, coffee_id, changes, base, status, created_at, updated_at) VALUES (?, ?, '{}', '{}', ?, 1, 1)", target.id, target.id, status);
+    }
+    await sql("INSERT INTO reports (id, coffee_id, reason, created_by, created_at, status) VALUES (?, ?, 'other', NULL, 1, 'resolved')", newUuidV7(5), coffee.id);
+
+    await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/erase`, { ifMatch: 1 }), 409);
+    expect(await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/erase`, { ifMatch: coffee.updatedAt }), 200)).toEqual({ id: coffee.id, erased: true });
+    expect(h.lastLog().queries).toBe(12);
+
+    expect(await row('SELECT id FROM coffees WHERE id = ?', coffee.id)).toBeNull();
+    for (const table of ['coffee_origins', 'coffee_packages', 'pending_photos', 'reports', 'suggestions']) {
+      expect(await rows(`SELECT coffee_id FROM ${table} WHERE coffee_id = ?`, coffee.id)).toEqual([]);
+    }
+    expect(await row('SELECT status, merged_into, updated_at FROM coffees WHERE id = ?', merged.id)).toEqual({ status: 'deleted', merged_into: null, updated_at: h.clock.now });
+    expect(await Promise.all(keys.map(stat))).toEqual([10, 9, 10, 9, 9]);
+    expect(await row('SELECT coffee_count FROM roasters WHERE id = ?', coffee.roaster)).toEqual({ coffee_count: 0 });
+    const audit = await row<{ before: string }>("SELECT before FROM audit_log WHERE coffee_id = ? AND action = 'coffee_erase'", coffee.id);
+    expect(JSON.parse(String(audit?.before))).toEqual({ name: 'Goner' });
+  });
+
+  it('only from deleted', async () => {
+    for (const status of ['pending', 'approved', 'rejected']) {
+      const coffee = await coffeeFixture({ status });
+      expect(await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/erase`, { ifMatch: coffee.updatedAt }), 409)).toMatchObject({ error: 'wrong_status' });
+      expect(await row('SELECT status FROM coffees WHERE id = ?', coffee.id)).toEqual({ status });
+    }
   });
 });
 

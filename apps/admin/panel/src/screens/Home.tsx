@@ -163,6 +163,7 @@ const ACTION_ICONS: Record<string, [IconName, string]> = {
   coffee_reject: ['ban', RED],
   coffee_delete: ['ban', RED],
   user_ban: ['ban', RED],
+  coffee_erase: ['ban', RED],
   roaster_delete: ['ban', RED],
   suggestion_reject: ['ban', RED],
   lockdown_on: ['warning', AMBER],

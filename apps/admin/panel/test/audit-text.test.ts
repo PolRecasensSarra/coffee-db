@@ -36,6 +36,7 @@ describe('describeAudit', () => {
     ['coffee_approve', {}, 'You approved Guji'],
     ['coffee_reject', { after: { reason: 'No photo' } }, 'You rejected Guji: No photo'],
     ['coffee_delete', {}, 'You deleted Guji'],
+    ['coffee_erase', { coffeeName: null, before: { name: 'Gone' } }, 'You deleted Gone forever'],
     ['coffee_restore', {}, 'You restored Guji'],
     ['coffee_merge', { after: { into: 'c2' } }, 'You merged Guji into another coffee'],
     ['coffee_not_duplicate', { after: { other: 'c2' } }, 'You marked Guji and another coffee as not duplicates'],

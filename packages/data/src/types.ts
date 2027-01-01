@@ -23,7 +23,7 @@ export interface Page<T> {
 export interface NotDuplicates {
   /** Pairs marked as different coffees. */
   pairs: CoffeePair[];
-  /** Coffees merged or deleted since the last publication. */
+  /** Coffees merged or deleted (also forever) since the last publication. */
   gone: string[];
   /** Roasters deleted since then, with all their coffees. */
   goneRoasters: string[];

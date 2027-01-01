@@ -59,6 +59,7 @@ interface BriefRow {
   discontinued: number;
   has_front_photo: number;
   has_back_photo: number;
+  dedupe_key: string;
   roaster_status: string;
 }
 export interface RoasterRow {
@@ -285,14 +286,15 @@ export async function getBarcode(c: AdminCtx) {
  * roasters that are gone but still published.
  */
 export async function listNotDuplicates(c: AdminCtx) {
-  const [pairs, gone, goneRoasters] = (await c.get('db').batch([
+  const [pairs, gone, goneRoasters, erased] = (await c.get('db').batch([
     { sql: ADMIN_QUERIES.notDuplicates, params: [] },
     { sql: ADMIN_QUERIES.goneSincePublish, params: [] },
     { sql: INTERNAL_QUERIES.deletedRoasters, params: [] },
-  ])) as unknown as [{ first_id: string; second_id: string }[], { id: string }[], { roaster_id: string }[]];
+    { sql: INTERNAL_QUERIES.erasedCoffees, params: [] },
+  ])) as unknown as [{ first_id: string; second_id: string }[], { id: string }[], { roaster_id: string }[], { coffee_id: string }[]];
   return c.json({
     pairs: pairs.map((row) => ({ first: row.first_id, second: row.second_id })),
-    gone: gone.map((row) => row.id),
+    gone: [...gone.map((row) => row.id), ...erased.map((row) => row.coffee_id)],
     goneRoasters: goneRoasters.map((row) => row.roaster_id),
   });
 }
@@ -592,8 +594,8 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
   const now = deps.nowMs();
   const db = c.get('db');
   const reads: Query[] = [{ sql: ADMIN_QUERIES.coffeesByIds, params: [JSON.stringify(ids)] }];
-  if (change === 'restore') reads.push({ sql: CATALOG_QUERIES.coffeePackages, params: [ids[0] as string] });
-  const [rows, packages] = (await db.batch(reads)) as unknown as [BriefRow[], { barcode: string | null }[] | undefined];
+  if (change === 'restore') reads.push({ sql: INTERNAL_QUERIES.packagesOf, params: [JSON.stringify(ids)] });
+  const [rows, packages] = (await db.batch(reads)) as unknown as [BriefRow[], { coffee_id: string; barcode: string | null }[] | undefined];
 
   const missing = ids.filter((id) => !rows.some((row) => row.id === id));
   if (missing.length > 0) {
@@ -603,6 +605,8 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
   const wrong = rows.filter((row) => !rule.from.includes(row.status));
   if (wrong.length > 0) throw new AdminError(409, 'wrong_status', { coffees: wrong.map((row) => ({ id: row.id, status: row.status })) });
   if (expected !== null && rows[0]?.updated_at !== expected) throw conflict({ updatedAt: rows[0]?.updated_at });
+
+  if (change === 'restore') await refuseTwins(c, rows.map((row) => ({ id: row.id, name: row.name, dedupeKey: row.dedupe_key })));
 
   const admin = c.get('token').uid;
   const json = JSON.stringify(ids);
@@ -624,14 +628,22 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
   // Codes another coffee took meanwhile stay with it, and the panel is told.
   let barcodesTaken: string[] | undefined;
   if (change === 'restore') {
-    const id = ids[0] as string;
-    const codes = [...new Set((packages ?? []).flatMap((p) => (p.barcode !== null && isCatalogBarcode(p.barcode) ? [p.barcode] : [])))];
-    barcodesTaken = [];
-    if (codes.length > 0) {
-      const owners = await db.all<{ barcode: string; coffee_id: string }>({ sql: ADMIN_QUERIES.barcodeOwners, params: [JSON.stringify(codes)] });
-      barcodesTaken = owners.filter((owner) => owner.coffee_id !== id).map((owner) => owner.barcode);
-      writes.push({ sql: ADMIN_WRITES.insertBarcodesIgnore, params: [id, JSON.stringify(codes)] });
+    /** Of two restored together with the same code, the first one gets it. */
+    const holders = new Map<string, string>();
+    const taken = new Set<string>();
+    for (const id of ids) {
+      for (const { coffee_id, barcode } of packages ?? []) {
+        if (coffee_id !== id || barcode === null || !isCatalogBarcode(barcode)) continue;
+        if (!holders.has(barcode)) holders.set(barcode, id);
+        else if (holders.get(barcode) !== id) taken.add(barcode);
+      }
     }
+    if (holders.size > 0) {
+      const owners = await db.all<{ barcode: string; coffee_id: string }>({ sql: ADMIN_QUERIES.barcodeOwners, params: [JSON.stringify([...holders.keys()])] });
+      for (const owner of owners) if (owner.coffee_id !== holders.get(owner.barcode)) taken.add(owner.barcode);
+      writes.push({ sql: ADMIN_WRITES.insertBarcodesIgnore, params: [JSON.stringify(Object.fromEntries(holders))] });
+    }
+    barcodesTaken = [...taken];
   }
   writes.push(
     ...tail(c, now, {
@@ -673,6 +685,40 @@ export async function deleteBatch(c: AdminCtx, deps: AdminDeps) {
   return changeStatus(c, deps, 'delete', await batchIds(c), null);
 }
 
+/** POST /v1/admin/coffees/restore-batch: several deleted or rejected coffees back into the catalog; all, or none. */
+export async function restoreBatch(c: AdminCtx, deps: AdminDeps) {
+  return changeStatus(c, deps, 'restore', await batchIds(c), null);
+}
+
+/**
+ * POST /v1/admin/coffees/{id}/erase (If-Match): a deleted coffee, for good.
+ * As with a roaster, publication learns it from the audit row.
+ */
+export async function eraseCoffee(c: AdminCtx, deps: AdminDeps) {
+  const id = idParam(c);
+  const expected = ifMatch(c);
+  const coffee = await c.get('db').first<BriefRow>({ sql: ADMIN_QUERIES.coffeesByIds, params: [JSON.stringify([id])] });
+  if (coffee === null) throw notFound();
+  if (coffee.status !== 'deleted') throw new AdminError(409, 'wrong_status', { status: coffee.status });
+  if (coffee.updated_at !== expected) throw conflict({ updatedAt: coffee.updated_at });
+  const now = deps.nowMs();
+  await write(c, [
+    { sql: ADMIN_WRITES.uncountCoffeeReports, params: [id, now] },
+    { sql: ADMIN_WRITES.uncountCoffeeSuggestions, params: [id, now] },
+    { sql: ADMIN_WRITES.countMergedInto, params: [id, now] },
+    { sql: ADMIN_WRITES.uncountMergedInto, params: [id, now] },
+    { sql: ADMIN_WRITES.orphanMergedInto, params: [id, now] },
+    { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [coffee.roaster_id, -1, now] },
+    ...guarded({ sql: ADMIN_WRITES.eraseCoffee, params: [id, expected] }),
+    ...tail(c, now, {
+      audits: [{ action: 'coffee_erase', coffee: id, roaster: coffee.roaster_id, before: { name: coffee.name } }],
+      stats: { [STAT_KEYS.coffees('deleted')]: -1 },
+      catalogChanged: true,
+    }),
+  ]);
+  return c.json({ id, erased: true });
+}
+
 const batchEditSchema = batchSchema
   .extend({ discontinued: z.boolean().optional(), roaster: uuidV7Schema.optional() })
   .refine((body) => (body.discontinued === undefined) !== (body.roaster === undefined), { path: ['discontinued'] });
@@ -681,6 +727,19 @@ interface TwinRow {
   id: string;
   name: string;
   dedupe_key: string;
+}
+
+/**
+ * 409 when one of these, in the catalog with this dedupe key, would be the
+ * same coffee as another one that is there, or as another of them.
+ */
+async function refuseTwins(c: AdminCtx, coffees: readonly { id: string; name: string; dedupeKey: string }[]): Promise<void> {
+  if (coffees.length === 0) return;
+  const twins = await c.get('db').all<TwinRow>({ sql: ADMIN_QUERIES.importTwins, params: [JSON.stringify(coffees.map((coffee) => coffee.dedupeKey))] });
+  const clash: { id: string; name: string } | undefined =
+    twins.find((twin) => !coffees.some((coffee) => coffee.id === twin.id)) ??
+    coffees.find((coffee, i) => coffees.findIndex((other) => other.dedupeKey === coffee.dedupeKey) !== i);
+  if (clash !== undefined) throw new AdminError(409, 'duplicate', { existing: { id: clash.id, name: clash.name } });
 }
 
 /**
@@ -696,15 +755,8 @@ async function moveWrites(c: AdminCtx, rows: readonly BriefRow[], target: Roaste
   });
   // Only pending and approved coffees are kept unique.
   const live = new Set(rows.filter((row) => row.status === 'pending' || row.status === 'approved').map((row) => row.id));
-  const keys = moved.filter((m) => live.has(m.id));
-  if (keys.length > 0) {
-    const twins = await c.get('db').all<TwinRow>({ sql: ADMIN_QUERIES.importTwins, params: [JSON.stringify(keys.map((m) => m.dedupeKey))] });
-    let clash: { id: string; name: string } | undefined = twins.find((twin) => !rows.some((row) => row.id === twin.id));
-    // Or two of the chosen ones would be the same coffee there.
-    const twice = keys.find((m, i) => keys.findIndex((other) => other.dedupeKey === m.dedupeKey) !== i);
-    if (clash === undefined && twice !== undefined) clash = rows.find((row) => row.id === twice.id);
-    if (clash !== undefined) throw new AdminError(409, 'duplicate', { existing: { id: clash.id, name: clash.name } });
-  }
+  const name = new Map(rows.map((row) => [row.id, row.name]));
+  await refuseTwins(c, moved.filter((m) => live.has(m.id)).map((m) => ({ ...m, name: name.get(m.id) as string })));
   const deltas: Record<string, number> = { [target.id]: rows.length };
   for (const row of rows) deltas[row.roaster_id] = (deltas[row.roaster_id] ?? 0) - 1;
   const approved = rows.filter((row) => row.status === 'approved').map((row) => row.id);

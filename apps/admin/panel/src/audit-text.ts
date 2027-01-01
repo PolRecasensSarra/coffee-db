@@ -20,6 +20,7 @@ export const ACTIONS = [
   ['coffee_approve', 'Coffee approved'],
   ['coffee_reject', 'Coffee rejected'],
   ['coffee_delete', 'Coffee deleted'],
+  ['coffee_erase', 'Coffee deleted forever'],
   ['coffee_restore', 'Coffee restored'],
   ['coffee_merge', 'Coffee merged'],
   ['coffee_not_duplicate', 'Marked not a duplicate'],
@@ -195,6 +196,8 @@ export function describeAudit(row: AuditRow, me: string): Described {
       return say('rejected ', coffee, reason);
     case 'coffee_delete':
       return say('deleted ', coffee, reason);
+    case 'coffee_erase':
+      return say(`deleted ${typeof before.name === 'string' ? before.name : 'a coffee'} forever`);
     case 'coffee_restore':
       return say('restored ', coffee, reason);
     case 'coffee_merge':
@@ -257,7 +260,8 @@ function stamp(ms: number): string {
 /** What the row is about, and its id, for a line of the copy. */
 function subject(row: AuditRow): [string, string] {
   if (row.coffeeId !== null) {
-    const name = row.coffeeName ?? 'a coffee that no longer exists';
+    const old = row.action === 'coffee_erase' ? object(row.before).name : undefined;
+    const name = row.coffeeName ?? (typeof old === 'string' ? old : 'a coffee that no longer exists');
     return [row.roasterName === null ? name : `${name} (${row.roasterName})`, `coffee=${row.coffeeId}`];
   }
   if (row.roasterId !== null) {

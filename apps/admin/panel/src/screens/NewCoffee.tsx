@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useAction } from '../action.ts';
 import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
 import { Icon } from '../icons.tsx';
+import { useLeaveGuard } from '../leave-guard.tsx';
 import { usePanel } from '../panel.ts';
 import { PhotoDrop } from '../photo-drop.tsx';
 import { useFindRoasters } from '../roaster-picker.tsx';
@@ -25,6 +26,8 @@ export function NewCoffee() {
   const [refused, setRefused] = useState<string[]>([]);
   const [files, setFiles] = useState<Partial<Record<PhotoSide, File>>>({});
   const [photoError, setPhotoError] = useState<string>();
+  const [dirty, setDirty] = useState(false);
+  const guard = useLeaveGuard(dirty || Object.values(files).some((file) => file !== undefined), { text: 'This coffee has not been created yet.' });
   const findRoasters = useFindRoasters();
   const { busy, message, run } = useAction((error) => {
     setDuplicate(duplicateOf(error));
@@ -77,6 +80,7 @@ export function NewCoffee() {
             defaultValues={{ id }}
             errors={refused}
             findRoasters={findRoasters}
+            onDirtyChange={setDirty}
             hiddenFields={['discontinued']}
             onSubmit={(coffee) => {
               if (busy) return;
@@ -85,6 +89,7 @@ export function NewCoffee() {
               run(async () => {
                 const saved = await client.createCoffee(coffee);
                 await sendPhotos(saved.id, saved.updatedAt);
+                guard.release();
                 go('coffee', saved.id);
               });
             }}
@@ -101,6 +106,7 @@ export function NewCoffee() {
           <div className="sm:hidden">{create}</div>
         </div>
       </div>
+      {guard.dialog}
     </>
   );
 }

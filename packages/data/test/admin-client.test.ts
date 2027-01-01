@@ -44,6 +44,8 @@ const ROUTES: Case[] = [
   ['remove', (c) => c.remove('c1', 3), 'POST', '/v1/admin/coffees/c1/delete', { ifMatch: '3' }],
   ['restore', (c) => c.restore('c1', 4), 'POST', '/v1/admin/coffees/c1/restore', { ifMatch: '4' }],
   ['approveBatch', (c) => c.approveBatch(['a', 'b']), 'POST', '/v1/admin/coffees/approve-batch', { body: { ids: ['a', 'b'] } }],
+  ['restoreCoffees', (c) => c.restoreCoffees(['a', 'b']), 'POST', '/v1/admin/coffees/restore-batch', { body: { ids: ['a', 'b'] } }],
+  ['eraseCoffee', (c) => c.eraseCoffee('c1', 5), 'POST', '/v1/admin/coffees/c1/erase', { ifMatch: '5' }],
   [
     'mergeCoffee',
     (c) => c.mergeCoffee('c1', 5, { into: 'c2', intoUpdatedAt: 6 }),

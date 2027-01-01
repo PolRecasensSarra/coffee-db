@@ -40,6 +40,10 @@ export const INTERNAL_QUERIES = {
   deletedRoasters:
     "SELECT roaster_id FROM audit_log WHERE action = 'roaster_delete' " +
     "AND created_at >= COALESCE((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'last_publish_at'), 0) LIMIT 1000",
+  /** The same for coffees deleted forever, one by one. */
+  erasedCoffees:
+    "SELECT coffee_id FROM audit_log WHERE action = 'coffee_erase' " +
+    "AND created_at >= COALESCE((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'last_publish_at'), 0) LIMIT 1000",
   metaByKey: 'SELECT key, value, updated_at FROM meta WHERE key = ? LIMIT 1',
 } as const;
 

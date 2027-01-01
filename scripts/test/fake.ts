@@ -57,6 +57,7 @@ export class FakeApi implements Api {
     lastChangeAt: null,
     lastPublishAt: null,
     deletedRoasters: [],
+    deletedCoffees: [],
     backups: [],
     schemaVersion: 6,
   };
