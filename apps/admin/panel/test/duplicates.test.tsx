@@ -213,6 +213,36 @@ describe('Duplicates screen', () => {
     expect(screen.getByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
   });
 
+  it('says so when it cannot be undone and the screen was left', async () => {
+    const { client, user } = open();
+    client.removeNotDuplicate.mockRejectedValue(apiError('internal', 500));
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await user.click(await screen.findByRole('button', { name: 'Not a duplicate' }));
+    await user.click(screen.getByRole('link', { name: 'Audit' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(/internal/)).toBeTruthy();
+  });
+
+  it('keeps the pair undone when an older answer that still had it comes later', async () => {
+    const { client, user } = open();
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await user.click(await screen.findByRole('button', { name: 'Not a duplicate' }));
+    await user.click(screen.getByRole('link', { name: 'Audit' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+    const old = { pairs: [{ first: id(1), second: id(2) }], gone: [], goneRoasters: [] };
+    let answer: (next: typeof old) => void = () => undefined;
+    client.notDuplicates.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const asked = client.notDuplicates.mock.calls.length;
+    await user.click(screen.getByRole('link', { name: 'Duplicates' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await screen.findByText('Scanned 4 coffees: 1 possible duplicate.');
+    answer(old);
+    await waitFor(() => expect(client.notDuplicates).toHaveBeenCalledTimes(asked + 2));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screen.getByText('Scanned 4 coffees: 1 possible duplicate.')).toBeTruthy();
+  });
+
   it('keeps the row and says so when it cannot be saved', async () => {
     const { client, user } = open();
     client.addNotDuplicate.mockRejectedValue(apiError('not_found', 404));

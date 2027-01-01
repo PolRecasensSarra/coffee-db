@@ -225,6 +225,28 @@ describe('floating messages', () => {
     expect(screen.queryByText('Marked.')).toBeNull();
   });
 
+  it('never pushes out one with Undo, whatever comes after', () => {
+    vi.useFakeTimers();
+    const Many = () => {
+      const toast = useToast();
+      return (
+        <>
+          <button onClick={() => toast('Marked.', () => undefined)}>Mark</button>
+          <button onClick={() => toast('Saved.')}>Save</button>
+        </>
+      );
+    };
+    render(
+      <ToastProvider>
+        <Many />
+      </ToastProvider>,
+    );
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'Mark' }));
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getAllByText('Marked.')).toHaveLength(4);
+    expect(screen.getAllByText('Saved.')).toHaveLength(3);
+  });
+
   it('shows three at most, and a click closes one', () => {
     const send = setup();
     for (let i = 0; i < 4; i++) send();

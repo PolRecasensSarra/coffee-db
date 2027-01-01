@@ -4,6 +4,7 @@ import { Icon } from './icons.tsx';
 
 const SHOWN_MS = 3000;
 const UNDO_MS = 8000;
+/** Of those without `undo`: one that can be taken back is never pushed out before its time. */
 const MAX_SHOWN = 3;
 
 /** With `undo`, a button that takes it back; it stays longer. */
@@ -22,7 +23,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const next = useRef(0);
   const show = useCallback<Show>((text, undo) => {
     const id = next.current++;
-    setToasts((now) => [...now, { id, text, undo }].slice(-MAX_SHOWN));
+    setToasts((now) => {
+      const all = [...now, { id, text, undo }];
+      const plain = all.filter((toast) => toast.undo === undefined).slice(-MAX_SHOWN);
+      return all.filter((toast) => toast.undo !== undefined || plain.includes(toast));
+    });
   }, []);
   const close = useCallback((id: number) => setToasts((now) => now.filter((toast) => toast.id !== id)), []);
   return (

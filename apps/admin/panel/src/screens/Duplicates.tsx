@@ -23,7 +23,19 @@ interface Scan {
 const last = new WeakMap<AdminClient, Scan>();
 
 /** The screen as it is open now: "Undo" may come after leaving it and coming back. */
-let paint: ((result: ScanResult) => void) | undefined;
+let open: { paint: (result: ScanResult) => void; fail: (message: string) => void } | undefined;
+
+/** How many marks were taken back: a list asked for before the last one may still have it. */
+let takenBack = 0;
+
+/** The pairs marked and the coffees gone, as they are after the last "Undo". */
+async function readLeft(client: AdminClient): Promise<NotDuplicates> {
+  for (;;) {
+    const before = takenBack;
+    const left = await client.notDuplicates();
+    if (before === takenBack) return left;
+  }
+}
 
 /** Shows the pairs again with something of the last scan changed; the files are not read again. */
 function update(client: AdminClient, change: (scan: Scan) => Partial<Scan>) {
@@ -32,7 +44,7 @@ function update(client: AdminClient, change: (scan: Scan) => Partial<Scan>) {
   const scan = { ...old, ...change(old) };
   const result = resultOf(scan.published, { ...scan.left, pairs: [...scan.left.pairs, ...scan.different] });
   last.set(client, { ...scan, result });
-  paint?.(result);
+  open?.paint(result);
 }
 
 const WHY = { name: 'similar name', components: 'same origin and process' } as const;
@@ -102,16 +114,16 @@ export function Duplicates() {
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set<string>());
   const [failed, setFailed] = useState<string>();
   useEffect(() => {
-    paint = setResult;
+    open = { paint: setResult, fail: setFailed };
     return () => {
-      paint = undefined;
+      open = undefined;
     };
   }, []);
   // Coming back, perhaps after merging or deleting one: the same files, without what is gone now.
   useEffect(() => {
     const published = last.get(client)?.published;
     if (published === undefined) return;
-    client.notDuplicates().then(
+    readLeft(client).then(
       (left) => {
         // Unless a new scan was made meanwhile.
         if (last.get(client)?.published === published) update(client, () => ({ left }));
@@ -125,10 +137,11 @@ export function Duplicates() {
   const back = (pair: DuplicatePair) => {
     client.removeNotDuplicate(pair.first.id, pair.second.id).then(
       () => {
+        takenBack++;
         const others = (pairs: CoffeePair[]) => pairs.filter((other) => pairKey(other.first, other.second) !== keyOf(pair));
         update(client, ({ left, different }) => ({ left: { ...left, pairs: others(left.pairs) }, different: others(different) }));
       },
-      (error: unknown) => setFailed(handle(error)),
+      (error: unknown) => (open === undefined ? toast : open.fail)(handle(error)),
     );
   };
   const different = (pair: DuplicatePair) => {
@@ -149,7 +162,8 @@ export function Duplicates() {
   const scan = () => {
     setFailed(undefined);
     run(async () => {
-      const [published, left] = await Promise.all([readPublished(client), client.notDuplicates()]);
+      const published = await readPublished(client);
+      const left = await readLeft(client);
       const found = resultOf(published, left);
       last.set(client, { published, left, different: [], result: found });
       setResult(found);

@@ -59,11 +59,16 @@ export function useLoad<T>(load: () => Promise<T>, key = '', initial?: T): Loade
     };
     // Only `key` and `reload` ask again.
   }, [key, version]);
+  // An answer for the list shown before ("Load more", then another filter) is not for this one.
+  const shown = useRef(key);
+  shown.current = key;
   const current = state.key === key ? state : undefined;
   return {
     data: current?.data,
     error: current?.error,
     reload: () => setVersion((n) => n + 1),
-    set: (data) => setState({ key, data }),
+    set: (data) => {
+      if (shown.current === key) setState({ key, data });
+    },
   };
 }

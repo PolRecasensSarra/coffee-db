@@ -298,6 +298,25 @@ describe('roasters', () => {
     expect(screen.getAllByText('Photos allowed')).toHaveLength(1);
   });
 
+  it('keeps the new ones when more of the whole list arrives late', async () => {
+    const client = fakeClient();
+    const nomad = { id: A, name: 'Nomad', status: 'pending' as const, countryCode: null, website: null, coffeeCount: 1, photoPermission: null, isNew: true };
+    const hola = { ...nomad, id: B, name: 'Hola', isNew: false };
+    let late: (next: ReturnType<typeof page<typeof hola>>) => void = () => undefined;
+    client.listRoasters.mockImplementation((query) => {
+      if (query?.isNew === true) return Promise.resolve(page([nomad]));
+      return query?.cursor === undefined ? Promise.resolve(page([hola], 'more')) : new Promise((resolve) => (late = resolve));
+    });
+    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 1, reportsOpen: 0, submissionsToday: 0, suggestionsOpen: 0 });
+    open('#/roasters', client);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'New 1' }));
+    await screen.findByRole('link', { name: 'Nomad' });
+    await act(async () => late(page([{ ...hola, id: 'c', name: 'Zeta' }])));
+    expect(screen.getByRole('link', { name: 'Nomad' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Zeta' })).toBeNull();
+  });
+
   it('says when there are no new ones, without a number', async () => {
     const client = fakeClient();
     client.listRoasters.mockResolvedValue(page([]));
