@@ -10,8 +10,13 @@ interface RoasterRow extends Record<string, unknown> {
   id: string;
   name: string;
   status: string;
+  name_key: string;
   merged_into: string | null;
   coffee_count: number;
+  country_code: string | null;
+  website: string | null;
+  photo_permission: string | null;
+  photo_permission_at: number | null;
   updated_at: number;
 }
 
@@ -19,6 +24,8 @@ interface RoasterRow extends Record<string, unknown> {
 
 const roasterSearch = z.strictObject({
   q: z.string().min(1).max(120).optional(),
+  /** Only the new ones: pending, with a coffee in the queue. Not with `q`. */
+  new: z.enum(['1']).optional(),
   cursor: z.string().min(37).max(160).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
@@ -47,7 +54,8 @@ function withoutHalfTyped(typed: string): string | null {
 
 /**
  * GET /v1/admin/roasters?q=: roasters with this text anywhere in their name
- * (block A8). Without `q` (block 22): every roaster A to Z, 20 at a time, paged by `cursor`.
+ * (block A8). Without `q` (block 22): every roaster A to Z, or only the
+ * new ones (`new=1`), 20 at a time, paged by `cursor`.
  */
 export async function listRoasters(c: AdminCtx) {
   const query = readQuery(c, roasterSearch);
@@ -55,7 +63,7 @@ export async function listRoasters(c: AdminCtx) {
   if (query.q === undefined) {
     const [afterKey, afterId] = roasterCursor(query.cursor);
     const rows = await c.get('db').all<{ id: string; name: string; name_key: string; status: string }>({
-      sql: ADMIN_QUERIES.roastersPage,
+      sql: query.new === undefined ? ADMIN_QUERIES.roastersPage : ADMIN_QUERIES.newRoastersPage,
       params: [afterKey, afterId, limit + 1],
     });
     const items = rows.slice(0, limit);
@@ -64,6 +72,7 @@ export async function listRoasters(c: AdminCtx) {
     return c.json({ items: items.map((r) => view(r, ['name_key'])), cursor: more ? `${last.id}${last.name_key}` : null, more });
   }
   if (query.cursor !== undefined) throw badRequest(['cursor']);
+  if (query.new !== undefined) throw badRequest(['new']);
   const typed = normalizeText(query.q);
   const shorter = withoutHalfTyped(typed);
   // A name of generic words only ("coffee") has no name_key: look for what was typed.
@@ -75,7 +84,7 @@ export async function listRoasters(c: AdminCtx) {
     params: [text, shorter === null ? limit : 50],
   });
   const found = shorter === null ? rows : rows.filter((r) => roasterNameKey(r.name) === text || normalizeText(r.name).includes(typed));
-  return c.json({ items: found.slice(0, limit).map((r) => view(r)) });
+  return c.json({ items: found.slice(0, limit).map((r) => view(r, ['name_key'])) });
 }
 
 /** GET /v1/admin/roasters/{id}: the roaster, the numbers of its approved coffees and the states it has coffees in. */
@@ -106,7 +115,12 @@ const roasterSchema = z.strictObject({
   photoPermissionAt: z.int().min(0).nullable().optional(),
 });
 
-/** PUT /v1/admin/roasters/{id}: name, country, website and photo permission (If-Match). */
+/**
+ * PUT /v1/admin/roasters/{id}: name, country, website and photo permission
+ * (If-Match). A new name that another roaster already has answers 409
+ * `duplicate_name` with that one; a roaster that already had a twin can still
+ * be edited while it keeps its name.
+ */
 export async function editRoaster(c: AdminCtx, deps: AdminDeps) {
   const id = idParam(c);
   const expected = ifMatch(c);
@@ -114,14 +128,37 @@ export async function editRoaster(c: AdminCtx, deps: AdminDeps) {
   const nameKey = roasterNameKey(body.name);
   if (nameKey === '') throw badRequest(['name']);
   const permission = body.photoPermission ?? null;
-  const permissionAt = permission === null ? null : (body.photoPermissionAt ?? null);
+  const fields = {
+    name: body.name,
+    countryCode: body.countryCode ?? null,
+    website: body.website ?? null,
+    photoPermission: permission,
+    photoPermissionAt: permission === null ? null : (body.photoPermissionAt ?? null),
+  };
+  const db = c.get('db');
+  const roaster = await db.first<RoasterRow>({ sql: CATALOG_QUERIES.roasterById, params: [id] });
+  if (roaster === null) throw notFound();
+  if (roaster.status === 'merged') throw new AdminError(409, 'wrong_status');
+  if (roaster.updated_at !== expected) throw conflict({ updatedAt: roaster.updated_at });
+  if (nameKey !== roaster.name_key) {
+    const named = await db.all<{ id: string; name: string }>({ sql: ADMIN_QUERIES.importRoasters, params: [JSON.stringify([nameKey])] });
+    const twin = named.find((other) => other.id !== id);
+    if (twin !== undefined) throw new AdminError(409, 'duplicate_name', { existing: { id: twin.id, name: twin.name } });
+  }
+  const before = {
+    name: roaster.name,
+    countryCode: roaster.country_code,
+    website: roaster.website,
+    photoPermission: roaster.photo_permission,
+    photoPermissionAt: roaster.photo_permission_at,
+  };
   const now = deps.nowMs();
   await write(c, [
     ...guarded({
       sql: ADMIN_WRITES.updateRoaster,
-      params: [id, body.name, nameKey, body.countryCode ?? null, body.website ?? null, permission, permissionAt, now, expected],
+      params: [id, fields.name, nameKey, fields.countryCode, fields.website, fields.photoPermission, fields.photoPermissionAt, now, expected],
     }),
-    ...tail(c, now, { audits: [{ action: 'roaster_edit', roaster: id, after: body }], catalogChanged: true }),
+    ...tail(c, now, { audits: [{ action: 'roaster_edit', roaster: id, before, after: fields }], catalogChanged: true }),
   ]);
   return c.json({ id, updatedAt: now });
 }

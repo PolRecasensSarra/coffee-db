@@ -6,6 +6,8 @@ import { photoProblem } from '../src/upload.tsx';
 import { apiError, fakeClient, start, type FakeClient } from './fakes.tsx';
 import { date } from '../src/format.ts';
 import { toWebp } from '../src/import/webp.ts';
+import { ALERTS } from '../src/screens/System.tsx';
+import { ALERT_CODES } from '@coffee-db/db/jobs';
 
 vi.mock('../src/import/webp.ts', async (original) => ({ ...(await original()), toWebp: vi.fn() }));
 
@@ -237,7 +239,7 @@ describe('replacing a photo', () => {
 describe('roasters', () => {
   it('searches only when asked', async () => {
     const client = fakeClient();
-    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'pending', countryCode: null, website: null, coffeeCount: 0, isNew: true }] });
+    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'pending', countryCode: null, website: null, coffeeCount: 0, photoPermission: null, isNew: true }] });
     open('#/roasters', client);
     await screen.findByRole('heading', { name: 'Roasters' });
     await click('Search');
@@ -251,8 +253,8 @@ describe('roasters', () => {
   it('lists every roaster A to Z on opening, loads more, and comes back after a search', async () => {
     const client = fakeClient();
     client.listRoasters
-      .mockResolvedValueOnce({ items: [{ id: A, name: 'Alpha', status: 'approved', countryCode: null, website: null, coffeeCount: 0, isNew: false }], cursor: 'next', more: true })
-      .mockResolvedValueOnce({ items: [{ id: B, name: 'Beta', status: 'pending', countryCode: null, website: null, coffeeCount: 0, isNew: true }], cursor: null, more: false })
+      .mockResolvedValueOnce({ items: [{ id: A, name: 'Alpha', status: 'approved', countryCode: null, website: null, coffeeCount: 0, photoPermission: null, isNew: false }], cursor: 'next', more: true })
+      .mockResolvedValueOnce({ items: [{ id: B, name: 'Beta', status: 'pending', countryCode: null, website: null, coffeeCount: 0, photoPermission: null, isNew: true }], cursor: null, more: false })
       .mockResolvedValueOnce({ items: [], cursor: null, more: false });
     client.searchRoasters.mockResolvedValue({ items: [] });
     open('#/roasters', client);
@@ -270,6 +272,60 @@ describe('roasters', () => {
     expect(client.listRoasters).toHaveBeenCalledTimes(3);
   });
 
+  it('lists the new ones from the link, with how many there are, and back to all', async () => {
+    const client = fakeClient();
+    const nomad = { id: A, name: 'Nomad', status: 'pending' as const, countryCode: null, website: null, coffeeCount: 1, photoPermission: 'yes' as const, isNew: true };
+    client.listRoasters.mockImplementation((query) =>
+      Promise.resolve(page(query?.isNew === true ? [nomad] : [nomad, { ...nomad, id: B, name: 'Hola', photoPermission: 'pending', isNew: false }])),
+    );
+    client.searchRoasters.mockResolvedValue({ items: [nomad] });
+    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 1, reportsOpen: 0, submissionsToday: 0, suggestionsOpen: 0 });
+    open('#/roasters?show=new', client);
+    await screen.findByRole('link', { name: 'Nomad' });
+    expect(client.listRoasters).toHaveBeenLastCalledWith({ isNew: true });
+    expect((await screen.findByRole('radio', { name: 'New 1' })).getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(screen.getByRole('radio', { name: 'All' }));
+    const hola = (await screen.findByRole('link', { name: 'Hola' })).closest('tr') as HTMLElement;
+    expect(window.location.hash).toBe('#/roasters');
+    expect(client.listRoasters).toHaveBeenLastCalledWith({});
+    // The camera only with a yes, also in what a search finds.
+    expect(within(hola).queryByText('Photos allowed')).toBeNull();
+    expect(screen.getAllByText('Photos allowed')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('radio', { name: 'New 1' }));
+    expect(window.location.hash).toBe('#/roasters?show=new');
+    await type('Name contains', 'no');
+    await waitFor(() => expect(screen.queryByRole('radio', { name: 'All' })).toBeNull());
+    expect(screen.getAllByText('Photos allowed')).toHaveLength(1);
+  });
+
+  it('keeps the new ones when more of the whole list arrives late', async () => {
+    const client = fakeClient();
+    const nomad = { id: A, name: 'Nomad', status: 'pending' as const, countryCode: null, website: null, coffeeCount: 1, photoPermission: null, isNew: true };
+    const hola = { ...nomad, id: B, name: 'Hola', isNew: false };
+    let late: (next: ReturnType<typeof page<typeof hola>>) => void = () => undefined;
+    client.listRoasters.mockImplementation((query) => {
+      if (query?.isNew === true) return Promise.resolve(page([nomad]));
+      return query?.cursor === undefined ? Promise.resolve(page([hola], 'more')) : new Promise((resolve) => (late = resolve));
+    });
+    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 1, reportsOpen: 0, submissionsToday: 0, suggestionsOpen: 0 });
+    open('#/roasters', client);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'New 1' }));
+    await screen.findByRole('link', { name: 'Nomad' });
+    await act(async () => late(page([{ ...hola, id: 'c', name: 'Zeta' }])));
+    expect(screen.getByRole('link', { name: 'Nomad' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Zeta' })).toBeNull();
+  });
+
+  it('says when there are no new ones, without a number', async () => {
+    const client = fakeClient();
+    client.listRoasters.mockResolvedValue(page([]));
+    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 0, reportsOpen: 0, submissionsToday: 0, suggestionsOpen: 0 });
+    open('#/roasters?show=new', client);
+    await screen.findByText('No new roasters.');
+    expect(screen.getByRole('radio', { name: 'New' })).toBeTruthy();
+  });
+
   it('shows why the A-to-Z list failed', async () => {
     const client = fakeClient();
     client.listRoasters.mockRejectedValue(apiError('internal', 500));
@@ -279,7 +335,7 @@ describe('roasters', () => {
 
   it('shows the country, the website domain and the coffee count in the table', async () => {
     const client = fakeClient();
-    client.listRoasters.mockResolvedValue(page([{ id: A, name: 'Nomad', status: 'approved', countryCode: 'ES', website: 'https://www.nomad.example/shop', coffeeCount: 3, isNew: false }]));
+    client.listRoasters.mockResolvedValue(page([{ id: A, name: 'Nomad', status: 'approved', countryCode: 'ES', website: 'https://www.nomad.example/shop', coffeeCount: 3, photoPermission: null, isNew: false }]));
     open('#/roasters', client);
     const cells = within((await screen.findByRole('link', { name: 'Nomad' })).closest('tr') as HTMLElement);
     cells.getByText('Spain');
@@ -395,6 +451,30 @@ describe('roasters', () => {
     );
   });
 
+  it('warns under the name when another roaster has it, until another is typed or it is sent again', async () => {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue(roaster);
+    client.updateRoaster.mockRejectedValueOnce(apiError('duplicate_name', 409, { existing: { id: B, name: 'Hola Coffee' } }));
+    client.updateRoaster.mockRejectedValueOnce(apiError('duplicate_name', 409, { existing: { id: B, name: 'Hola Coffee' } }));
+    open(`#/roasters/${A}`, client);
+    await userEvent.type(await screen.findByLabelText('Name'), ' 2');
+    await click('Save');
+    const link = await screen.findByRole('link', { name: 'Hola Coffee' });
+    expect(link.getAttribute('href')).toBe(`#/roasters/${B}`);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert').textContent).toBe('Hola Coffee already exists. Use another name, or merge them below.');
+    expect(screen.queryByText(/duplicate_name/)).toBeNull();
+    await userEvent.type(screen.getByLabelText('Name'), '3');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/duplicate_name/)).toBeNull();
+    await click('Save');
+    await screen.findByRole('link', { name: 'Hola Coffee' });
+    expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('Nomad 23');
+    await click('Save');
+    await screen.findByText('Saved.');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it("shows the roaster's numbers, and saves the photo permission with today's date", async () => {
     const client = fakeClient();
     client.getRoaster.mockResolvedValue({ ...roaster, stats: { approved: 20, withPhoto: 12, withSca: 5 } });
@@ -416,7 +496,7 @@ describe('roasters', () => {
   it('merges into another one after confirming, and explains a repeated coffee', async () => {
     const client = fakeClient();
     client.getRoaster.mockImplementation((id) => Promise.resolve({ ...roaster, id }));
-    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'approved', countryCode: null, website: null, coffeeCount: 0, isNew: false }, { id: B, name: 'Nomad Coffee', status: 'approved', countryCode: null, website: null, coffeeCount: 0, isNew: false }] });
+    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'approved', countryCode: null, website: null, coffeeCount: 0, photoPermission: null, isNew: false }, { id: B, name: 'Nomad Coffee', status: 'approved', countryCode: null, website: null, coffeeCount: 0, photoPermission: null, isNew: false }] });
     client.mergeRoaster.mockRejectedValueOnce(apiError('duplicate', 409));
     open(`#/roasters/${A}`, client);
     await screen.findByText('3 coffees');
@@ -619,6 +699,31 @@ describe('system', () => {
     expect(client.health).toHaveBeenCalledTimes(2);
   });
 
+  it('has words for every alert', () => {
+    expect(Object.keys(ALERTS).sort()).toEqual([...ALERT_CODES].sort());
+  });
+
+  it('shows the alerts of the last 7 days, newest first, and nothing else of them', async () => {
+    const client = fakeClient();
+    client.stats.mockResolvedValue({ coffees: {}, roastersPending: 0, reportsOpen: 0, submissionsToday: 0, suggestionsOpen: 0 });
+    const today = Date.UTC(2026, 11, 18) / 86_400_000;
+    const withAlerts = (value: string): Health => ({ ...health(), now: Date.UTC(2026, 11, 18, 20), meta: { alerts: { value, updatedAt: 1 } } });
+    client.health.mockResolvedValue(withAlerts(JSON.stringify({ quota: today - 6, files_80: today - 7, publish_conflict: today, digest: today, new_code: today - 1, odd: 'x' })));
+    open('#/system', client);
+    const list = (await screen.findByRole('heading', { name: 'Alerts' })).closest('section') as HTMLElement;
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Two coffees share a barcode or a name: the newer one is not published2026-12-18',
+      'new_code2026-12-17',
+      'Close to a daily limit of the free plan2026-12-12',
+    ]);
+    expect(screen.queryByText('alerts')).toBeNull();
+    for (const odd of ['{', 'null', '[]', '3']) {
+      client.health.mockResolvedValue(withAlerts(odd));
+      await click('Reload');
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Alerts' })).toBeNull());
+    }
+  });
+
   it('shows how many wait beside Queue and Reports in the menu, without changing the links', async () => {
     const client = fakeClient();
     client.stats.mockResolvedValue({ coffees: { pending: 3 }, roastersPending: 0, reportsOpen: 1500, submissionsToday: 0, suggestionsOpen: 0 });
@@ -648,8 +753,10 @@ describe('system', () => {
     const when = date(1_765_300_000_000);
     expect(await value('cron')).toBe(`ran ${when}`);
     expect(await value('health')).toBe('requests 1.2% · rowsWritten 71%');
-    expect(await value('job.publish')).toBe(`✓ ${when}`);
-    expect(await value('job.daily')).toBe(`✗ ${when}`);
+    expect(await value('job.publish')).toBe(`Done · ${when}`);
+    expect(await value('job.daily')).toBe(`Failed · ${when}`);
+    expect((await screen.findByText('job.daily')).nextElementSibling?.className).toContain('text-red-700');
+    expect((await screen.findByText('job.publish')).nextElementSibling?.className).not.toContain('text-red-700');
     expect(await value('job.rebuild')).toBe('not json');
   });
 
@@ -714,6 +821,16 @@ describe('audit', () => {
     await userEvent.selectOptions(screen.getByLabelText('Show'), 'all');
     await click('Apply');
     await waitFor(() => expect(client.audit).toHaveBeenLastCalledWith({}));
+  });
+
+  it('opens on the history of one coffee from its link', async () => {
+    const client = fakeClient();
+    client.audit.mockResolvedValue(page([row('coffee_approve', { coffeeId: A, coffeeName: 'Guji' })]));
+    open(`#/audit?coffee=${A}`, client);
+    await screen.findByRole('link', { name: 'Guji' });
+    expect(client.audit.mock.calls).toEqual([[{ coffee: A }]]);
+    expect(screen.getByLabelText<HTMLSelectElement>('Show').value).toBe('coffee');
+    expect(screen.getByLabelText<HTMLInputElement>('Coffee id').value).toBe(A);
   });
 
   it('tells each action in plain words with links to what it is about, and pages', async () => {

@@ -53,7 +53,7 @@ function home() {
       more: false,
     }),
   );
-  client.searchRoasters.mockResolvedValue({ items: [{ id: id(9), name: 'Nomad Coffee', countryCode: null, website: null, status: 'approved', coffeeCount: 4, isNew: false }] });
+  client.searchRoasters.mockResolvedValue({ items: [{ id: id(9), name: 'Nomad Coffee', countryCode: null, website: null, status: 'approved', coffeeCount: 4, photoPermission: null, isNew: false }] });
   // The page Enter leads to is not what is tested here.
   client.getRoaster.mockReturnValue(new Promise(() => undefined));
   return client;
@@ -74,6 +74,7 @@ describe('Home', () => {
     client.stats.mockResolvedValue({ coffees: { approved: 1 }, roastersPending: 0, reportsOpen: 2, submissionsToday: 0, suggestionsOpen: 3 });
     start({ client, atHome: true });
     const zero = await screen.findByRole('link', { name: /New roasters\s*0/ });
+    expect(zero.getAttribute('href')).toBe('#/roasters?show=new');
     expect(within(zero).getByText('0').className).toContain('text-stone-300');
     expect(within(screen.getByRole('link', { name: /Proposed changes\s*3/ })).getByText('3').className).toContain('text-stone-900');
   });

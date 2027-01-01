@@ -8,6 +8,7 @@ import { asText, date } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { usePages } from '../pages.ts';
 import { usePanel } from '../panel.ts';
+import { useHashQuery } from '../router.ts';
 import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 
 type Kind = 'all' | 'coffee' | 'roaster' | 'admin' | 'action';
@@ -78,8 +79,10 @@ function Row({ row, me }: { row: AuditRow; me: string }) {
 
 export function Audit() {
   const { client, uid, env, toast } = usePanel();
-  const [choice, setChoice] = useState<Choice>(FIRST);
-  const [applied, setApplied] = useState<{ choice: Choice; query: AuditFilter; round: number }>({ choice: FIRST, query: {}, round: 0 });
+  // "History" on a coffee's page opens it on that coffee.
+  const coffee = useHashQuery().get('coffee');
+  const [choice, setChoice] = useState<Choice>(coffee === null ? FIRST : { ...FIRST, kind: 'coffee', text: coffee });
+  const [applied, setApplied] = useState<{ choice: Choice; query: AuditFilter; round: number }>({ choice, query: queryOf(choice), round: 0 });
   const [refused, setRefused] = useState(false);
   const list = usePages<AuditRow>((cursor) => client.audit({ ...applied.query, ...(cursor === undefined ? {} : { cursor }) }), `${applied.round}`);
 

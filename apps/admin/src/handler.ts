@@ -52,6 +52,7 @@ import {
   putPhoto,
   deletePhoto,
   restoreBatch,
+  removeNotDuplicate,
 } from './routes/coffees.ts';
 import { getPublishedFile } from './routes/export.ts';
 import { checkImport } from './routes/import.ts';
@@ -265,6 +266,7 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'GET /v1/admin/coffees/:id': (c) => getCoffee(c),
   'GET /v1/admin/not-duplicates': (c) => listNotDuplicates(c),
   'POST /v1/admin/not-duplicates': addNotDuplicate,
+  'DELETE /v1/admin/not-duplicates': removeNotDuplicate,
   'GET /v1/admin/barcodes/:code': (c) => getBarcode(c),
   'PUT /v1/admin/coffees/:id': editCoffee,
   'POST /v1/admin/coffees/:id/approve': changeOne('approve'),

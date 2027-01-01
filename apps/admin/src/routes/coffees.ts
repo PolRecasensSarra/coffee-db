@@ -319,6 +319,19 @@ export async function addNotDuplicate(c: AdminCtx, deps: AdminDeps) {
   return c.json({ first, second });
 }
 
+/** DELETE /v1/admin/not-duplicates: takes that back. Repeating it changes nothing. */
+export async function removeNotDuplicate(c: AdminCtx, deps: AdminDeps) {
+  const body = await readJson(c, notDuplicateSchema);
+  if (body.first === body.second) throw badRequest(['second']);
+  const [first, second] = [body.first, body.second].sort() as [string, string];
+  const now = deps.nowMs();
+  await write(c, [
+    { sql: ADMIN_WRITES.removeNotDuplicate, params: [first, second] },
+    ...tail(c, now, { audits: [{ action: 'coffee_not_duplicate_undo', coffee: first, after: { other: second } }] }),
+  ]);
+  return c.json({ first, second });
+}
+
 /** GET /v1/admin/coffees/{id}: the whole card, its open reports and its similar coffees, recomputed now. */
 export async function getCoffee(c: AdminCtx) {
   const id = idParam(c);

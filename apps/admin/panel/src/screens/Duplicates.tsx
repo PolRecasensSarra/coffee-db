@@ -1,5 +1,5 @@
 /** Possible duplicates in the whole published catalog; nothing is read until asked for. */
-import type { AdminClient, CoffeePair } from '@coffee-db/data';
+import type { AdminClient, CoffeePair, NotDuplicates } from '@coffee-db/data';
 import { Badge, Button, Checkbox, Empty, Notice, PageHeader } from '@coffee-db/ui';
 import { useEffect, useState } from 'react';
 import { useAction } from '../action.ts';
@@ -12,13 +12,40 @@ import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui
 interface Scan {
   /** The files as read: coming back to the screen does not read them again. */
   published: Published;
-  /** Marked here as different since they were read. */
+  /** What the files still have and is not shown, as last asked. */
+  left: NotDuplicates;
+  /** Marked here as different since the files were read. */
   different: CoffeePair[];
   result: ScanResult;
 }
 
 /** The last scan, shown again on coming back to the screen. */
 const last = new WeakMap<AdminClient, Scan>();
+
+/** The screen as it is open now: "Undo" may come after leaving it and coming back. */
+let open: { paint: (result: ScanResult) => void; fail: (message: string) => void } | undefined;
+
+/** How many marks were taken back: a list asked for before the last one may still have it. */
+let takenBack = 0;
+
+/** The pairs marked and the coffees gone, as they are after the last "Undo". */
+async function readLeft(client: AdminClient): Promise<NotDuplicates> {
+  for (;;) {
+    const before = takenBack;
+    const left = await client.notDuplicates();
+    if (before === takenBack) return left;
+  }
+}
+
+/** Shows the pairs again with something of the last scan changed; the files are not read again. */
+function update(client: AdminClient, change: (scan: Scan) => Partial<Scan>) {
+  const old = last.get(client);
+  if (old === undefined) return;
+  const scan = { ...old, ...change(old) };
+  const result = resultOf(scan.published, { ...scan.left, pairs: [...scan.left.pairs, ...scan.different] });
+  last.set(client, { ...scan, result });
+  open?.paint(result);
+}
 
 const WHY = { name: 'similar name', components: 'same origin and process' } as const;
 
@@ -80,30 +107,43 @@ function Pairs({ pairs, saving, onDifferent }: PairsProps) {
 }
 
 export function Duplicates() {
-  const { client, handle } = usePanel();
+  const { client, toast, handle } = usePanel();
   const { busy, message, run } = useAction();
   const [result, setResult] = useState(() => last.get(client)?.result);
   const [alsoComponents, setAlsoComponents] = useState(false);
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set<string>());
   const [failed, setFailed] = useState<string>();
+  useEffect(() => {
+    open = { paint: setResult, fail: setFailed };
+    return () => {
+      open = undefined;
+    };
+  }, []);
   // Coming back, perhaps after merging or deleting one: the same files, without what is gone now.
   useEffect(() => {
     const published = last.get(client)?.published;
     if (published === undefined) return;
-    client.notDuplicates().then(
+    readLeft(client).then(
       (left) => {
-        const scan = last.get(client);
-        // A new scan was made meanwhile.
-        if (scan?.published !== published) return;
-        const next = resultOf(published, { ...left, pairs: [...left.pairs, ...scan.different] });
-        last.set(client, { ...scan, result: next });
-        setResult(next);
+        // Unless a new scan was made meanwhile.
+        if (last.get(client)?.published === published) update(client, () => ({ left }));
       },
       // What was there stays.
       () => undefined,
     );
   }, [client]);
 
+  /** Takes back "Not a duplicate": the pair shows again, where it was. */
+  const back = (pair: DuplicatePair) => {
+    client.removeNotDuplicate(pair.first.id, pair.second.id).then(
+      () => {
+        takenBack++;
+        const others = (pairs: CoffeePair[]) => pairs.filter((other) => pairKey(other.first, other.second) !== keyOf(pair));
+        update(client, ({ left, different }) => ({ left: { ...left, pairs: others(left.pairs) }, different: others(different) }));
+      },
+      (error: unknown) => (open === undefined ? toast : open.fail)(handle(error)),
+    );
+  };
   const different = (pair: DuplicatePair) => {
     const key = keyOf(pair);
     setFailed(undefined);
@@ -112,11 +152,8 @@ export function Duplicates() {
       .addNotDuplicate(pair.first.id, pair.second.id)
       .then(
         () => {
-          const current = last.get(client);
-          if (current === undefined) return;
-          const next = { ...current.result, pairs: current.result.pairs.filter((other) => keyOf(other) !== key) };
-          last.set(client, { ...current, different: [...current.different, { first: pair.first.id, second: pair.second.id }], result: next });
-          setResult(next);
+          update(client, (scan) => ({ different: [...scan.different, { first: pair.first.id, second: pair.second.id }] }));
+          toast('Marked as not a duplicate.', () => back(pair));
         },
         (error: unknown) => setFailed(handle(error)),
       )
@@ -125,9 +162,10 @@ export function Duplicates() {
   const scan = () => {
     setFailed(undefined);
     run(async () => {
-      const [published, left] = await Promise.all([readPublished(client), client.notDuplicates()]);
+      const published = await readPublished(client);
+      const left = await readLeft(client);
       const found = resultOf(published, left);
-      last.set(client, { published, different: [], result: found });
+      last.set(client, { published, left, different: [], result: found });
       setResult(found);
     });
   };

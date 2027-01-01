@@ -107,6 +107,16 @@ function Count({ value }: { value: number | undefined }) {
 /** The strip above every screen while users have not got the latest changes. */
 function PublishStrip({ state, busy, onPublish }: { state: PublishState; busy: boolean; onPublish: () => void }) {
   if (state === undefined) return null;
+  if (state === 'failed') {
+    return (
+      <div role="alert" className="flex items-center justify-center gap-3 border-b border-red-200 bg-red-50 px-4 py-1.5 text-sm text-red-800 dark:text-red-400">
+        <span>The last publication failed: users don't see your latest changes.</span>
+        <Button className="px-2.5 py-1 text-xs" disabled={busy} onClick={onPublish}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
   return (
     <div
       role="status"

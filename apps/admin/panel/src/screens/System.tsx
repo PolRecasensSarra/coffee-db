@@ -12,12 +12,47 @@ import { Loading } from '../ui.tsx';
 /** Shown even when the database has no value yet; any other key shows too. */
 const META = ['schema_version', 'catalog_version', 'last_change_at', 'last_publish_at'];
 
+/** The alerts of docs/RUNBOOK.md, in words. */
+export const ALERTS: Record<string, string> = {
+  quota: 'Close to a daily limit of the free plan',
+  publish_stuck: 'A publication started and never finished',
+  dispatch_failed: 'A publication could not be started',
+  publish_conflict: 'Two coffees share a barcode or a name: the newer one is not published',
+  files_80: 'Close to the limit of published files',
+  catalog_size: 'The catalog file is getting too big',
+  backup_failed: 'A backup failed',
+  backup_history: 'A backup of the last 30 days is missing',
+  reconcile_blocked: 'The clean-up of deleted accounts was stopped',
+  auth_hashes_missing: 'The backup has no passwords',
+  signup_spike: 'Many accounts were created in one day',
+  notify_failed: 'An email could not be sent for 3 days',
+};
+
+const DAY_MS = 86_400_000;
+const ALERT_DAYS = 7;
+
+/** `meta.alerts` holds the last day (since 1970, UTC) of each code, for ever: those of the last 7 days, newest first. */
+function recentAlerts(value: string | undefined, now: number): { code: string; day: string }[] {
+  let days: unknown;
+  try {
+    days = JSON.parse(value ?? '{}');
+  } catch {
+    return [];
+  }
+  if (typeof days !== 'object' || days === null) return [];
+  const today = Math.floor(now / DAY_MS);
+  return Object.entries(days)
+    .filter((entry): entry is [string, number] => entry[0] !== 'digest' && typeof entry[1] === 'number' && entry[1] > today - ALERT_DAYS && entry[1] <= today)
+    .sort((a, b) => b[1] - a[1])
+    .map(([code, day]) => ({ code, day: new Date(day * DAY_MS).toISOString().slice(0, 10) }));
+}
+
 /** The JSON the cron and the workflows write (block 7), in a few words; anything unexpected as it is. */
 function jsonText(key: string, value: string): string {
   try {
     const data = JSON.parse(value) as { lastRunAt?: number; finishedAt?: number; ok?: boolean; percent?: Record<string, number> };
     if (key === 'cron' && data.lastRunAt !== undefined) return `ran ${date(data.lastRunAt)}`;
-    if (key.startsWith('job.') && data.finishedAt !== undefined) return `${data.ok === true ? '✓' : '✗'} ${date(data.finishedAt)}`;
+    if (key.startsWith('job.') && data.finishedAt !== undefined) return `${data.ok === true ? 'Done' : 'Failed'} · ${date(data.finishedAt)}`;
     if (key === 'health' && data.percent !== undefined) {
       return Object.entries(data.percent)
         .map(([metric, percent]) => `${metric} ${percent}%`)
@@ -75,8 +110,10 @@ export function System() {
     ['Open reports', String(stats.reportsOpen)],
     ['Submissions today', String(stats.submissionsToday)],
   ];
+  const alerts = recentAlerts(current.meta.alerts?.value, current.now);
+  const keys = [...new Set([...META, ...Object.keys(current.meta)])].filter((key) => key !== 'alerts');
   const rows: [string, string][] = [
-    ...[...new Set([...META, ...Object.keys(current.meta)])].map((key): [string, string] => [key, metaText(key, current.meta[key]?.value)]),
+    ...keys.map((key): [string, string] => [key, metaText(key, current.meta[key]?.value)]),
     ['version', current.version ?? '—'],
     ['Publication requested', typeof requested === 'number' ? date(requested) : asText(requested)],
     ['Lockdown', locked === true ? 'ON' : 'off'],
@@ -109,12 +146,24 @@ export function System() {
             {rows.map(([name, value]) => (
               <div key={name} className="contents">
                 <dt className="border-b border-stone-100 py-2 pr-4 font-mono text-xs text-stone-600">{name}</dt>
-                <dd className="border-b border-stone-100 py-2 break-all">{value}</dd>
+                <dd className={`border-b border-stone-100 py-2 break-all ${name.startsWith('job.') && value.startsWith('Failed') ? 'font-medium text-red-700 dark:text-red-400' : ''}`}>{value}</dd>
               </div>
             ))}
           </dl>
         </Section>
         <div className="flex flex-col gap-5">
+          {alerts.length === 0 ? null : (
+            <Section title="Alerts">
+              <ul className="-mt-1 flex flex-col divide-y divide-stone-100 text-sm">
+                {alerts.map(({ code, day }) => (
+                  <li key={code} className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+                    <span>{ALERTS[code] ?? code}</span>
+                    <span className="shrink-0 text-xs leading-5 text-stone-500 tabular-nums">{day}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
           <Section title="Publication">
             <p className="-mt-2 text-sm text-stone-600">Publishes the catalog now instead of waiting for the next automatic run.</p>
             <Button variant="primary" className="self-start" disabled={busy} onClick={() => setConfirming('publish')}>

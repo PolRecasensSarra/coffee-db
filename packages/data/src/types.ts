@@ -204,7 +204,7 @@ export interface RoasterDetail extends Roaster {
   stats: { approved: number; withPhoto: number; withSca: number };
 }
 
-export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status' | 'countryCode' | 'website' | 'coffeeCount'> & { isNew: boolean };
+export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status' | 'countryCode' | 'website' | 'coffeeCount' | 'photoPermission'> & { isNew: boolean };
 
 export interface SimilarCoffee {
   id: string;
