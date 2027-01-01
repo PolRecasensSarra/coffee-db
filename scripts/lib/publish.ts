@@ -16,7 +16,7 @@ import {
 import type { Api, ApiState, Cursor, Page, PendingPhoto } from './api.ts';
 import { listFiles, prune, readJson, sha256, stableJson, writeFile, writeJsonGz } from './files.ts';
 import { encodePhoto } from './photos.ts';
-import { catalogOf, difference, emptyState, isEmpty, type CoffeeEntry, type KeptPhotos, type State } from './state.ts';
+import { catalogOf, difference, emptyState, isEmpty, type CoffeeEntry, type KeptPhotos, type PhotoOwners, type State } from './state.ts';
 
 /** Coffees of one version; the rest go in the next turn of the same run. */
 export const BATCH_COFFEES = 1500;
@@ -94,6 +94,28 @@ function copyPhoto(from: string, to: string): void {
 
 const photoFiles = (folder: string | undefined) => (folder === undefined ? [] : [`${folder}/front.webp`, `${folder}/thumb.webp`]);
 
+type Side = 'front' | 'back';
+type Photos = PhotoOwners & { photo?: string; back?: string };
+/** The photo of one side, and whose it was if it came with a merge. */
+interface SidePhoto {
+  file: string;
+  of: string | undefined;
+}
+
+function sideOf(photos: Photos | undefined, side: Side): SidePhoto | undefined {
+  const [file, of] = side === 'front' ? [photos?.photo, photos?.photoOf] : [photos?.back, photos?.backOf];
+  return file === undefined ? undefined : { file, of };
+}
+
+function photosOf(front: SidePhoto | undefined, back: SidePhoto | undefined): Photos {
+  return {
+    ...(front === undefined ? {} : { photo: front.file }),
+    ...(front?.of === undefined ? {} : { photoOf: front.of }),
+    ...(back === undefined ? {} : { back: back.file }),
+    ...(back?.of === undefined ? {} : { backOf: back.of }),
+  };
+}
+
 /** `roaster-coffee-1a2b3c4d`: words for people, the end of the id so it is unique. */
 export function slugOf(roasterName: string, name: string, id: string): string {
   const words = normalizeText(`${roasterName} ${name}`)
@@ -166,10 +188,7 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
       const photos: Omit<KeptPhotos, 'roasterId'> | undefined =
         gone === undefined
           ? state.kept[id]
-          : {
-              ...(gone.photo === undefined || row.has_front_photo !== 1 ? {} : { photo: gone.photo }),
-              ...(gone.back === undefined || row.has_back_photo !== 1 ? {} : { back: gone.back }),
-            };
+          : photosOf(row.has_front_photo === 1 ? sideOf(gone, 'front') : undefined, row.has_back_photo === 1 ? sideOf(gone, 'back') : undefined);
       if (photos?.photo !== undefined || photos?.back !== undefined) state.kept[id] = { ...photos, roasterId: String(row.roaster_id) };
     }
     delete state.coffees[id];
@@ -183,6 +202,14 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     for (const photo of items) pending.set(photo.id, { ...pending.get(photo.id), [photo.side]: photo.webp });
   }
 
+  /** The published photo of a coffee merged into another: its own, or in one that had already taken it (its roaster may be gone). */
+  const photoFrom = (owner: string, side: Side): string | undefined => {
+    const own = sideOf(state.coffees[owner], side) ?? sideOf(old.coffees[owner], side) ?? sideOf(state.kept[owner], side);
+    if (own !== undefined) return own.file;
+    const heirs = [...Object.values(old.coffees), ...Object.values(state.kept)].map((entry) => sideOf(entry, side));
+    return heirs.find((heir) => heir?.of === owner)?.file;
+  };
+
   const slugs: PublishResult['slugs'] = [];
   const photos: PublishResult['photos'] = [];
   let refused = 0;
@@ -193,8 +220,17 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     // Back in the catalog: its photos waited for it.
     const kept = state.kept[id];
     delete state.kept[id];
-    let photo = row.has_front_photo === 1 ? (before?.photo ?? kept?.photo) : undefined;
-    let back = row.has_back_photo === 1 ? (before?.back ?? kept?.back) : undefined;
+    const known = (side: Side): SidePhoto | undefined => {
+      if (row[`has_${side}_photo`] !== 1) return undefined;
+      const own = sideOf(before, side) ?? sideOf(kept, side);
+      const owner = row[`${side}_photo_of`];
+      // Only the first time: from then on the photo is this coffee's, whatever happens to the other one.
+      if (typeof owner !== 'string' || owner === own?.of) return own;
+      const file = photoFrom(owner, side) ?? own?.file;
+      return file === undefined ? undefined : { file, of: owner };
+    };
+    let front = known('front');
+    let back = known('back');
     for (const side of ['front', 'back'] as const) {
       const base64 = pending.get(id)?.[side];
       if (base64 === undefined) continue;
@@ -205,24 +241,25 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
       }
       const hash = sha256(encoded.main).slice(0, 10);
       if (side === 'front') {
-        photo = `${id}-${hash}`;
+        const photo = `${id}-${hash}`;
+        front = { file: photo, of: undefined };
         writeFile(join(assets, 'img', photo, 'front.webp'), encoded.main);
         writeFile(join(assets, 'img', photo, 'thumb.webp'), encoded.thumb);
       } else {
-        back = `${id}-${hash}.webp`;
-        writeFile(join(assets, 'private', 'back', back), encoded.main);
+        const file = `${id}-${hash}.webp`;
+        back = { file, of: undefined };
+        writeFile(join(assets, 'private', 'back', file), encoded.main);
       }
       photos.push({ id, side });
     }
     const slug = typeof row.slug === 'string' ? row.slug : (before?.data.slug ?? slugOf(names.get(String(row.roaster_id)) ?? '', String(row.name), id));
     if (typeof row.slug !== 'string') slugs.push({ id, slug });
-    const paths = photo === undefined ? undefined : { front: `/img/${photo}/front.webp`, thumb: `/img/${photo}/thumb.webp` };
+    const paths = front === undefined ? undefined : { front: `/img/${front.file}/front.webp`, thumb: `/img/${front.file}/thumb.webp` };
     state.coffees[id] = {
       data: toPublishedCoffee(row as CoffeeRow, slug, paths),
       dedupeKey: String(row.dedupe_key),
       barcodes: (row.barcodes as string[] | undefined) ?? [],
-      ...(photo === undefined ? {} : { photo }),
-      ...(back === undefined ? {} : { back }),
+      ...photosOf(front, back),
     };
   }
   // After the coffees: one may have moved to another roaster before its own was deleted.

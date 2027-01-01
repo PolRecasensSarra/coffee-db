@@ -103,7 +103,8 @@ export const ADMIN_QUERIES = {
     'WHERE last_submit_at IS NOT NULL AND (last_submit_at, uid) < (?, ?) ORDER BY last_submit_at DESC, uid DESC LIMIT ?',
   /** Up to 50 coffees by id, with their roaster's status. Param: JSON array of ids. */
   coffeesByIds:
-    'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, c.discontinued, r.status AS roaster_status ' +
+    'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, c.discontinued, ' +
+    'c.has_front_photo, c.has_back_photo, r.status AS roaster_status ' +
     'FROM coffees c JOIN roasters r ON r.id = c.roaster_id WHERE c.id IN (SELECT value FROM json_each(?)) LIMIT 50',
   /** Import check (block 13): which of these ids exist. Param: JSON array of at most 20 ids. */
   importIds: 'SELECT id, name, status, created_via FROM coffees WHERE id IN (SELECT value FROM json_each(?)) LIMIT 20',
@@ -165,6 +166,12 @@ export const ADMIN_QUERIES = {
   coffeeListAddedOld: listPage('created_at', 'ASC'),
   coffeeListCount: `SELECT COUNT(*) AS n FROM coffees c WHERE ${LIST_WHERE} LIMIT 1`,
 } as const;
+
+/** Params: the coffee that goes, the one that stays. */
+const inheritPhoto = (side: 'front' | 'back') =>
+  `UPDATE coffees SET has_${side}_photo = 1, ${side}_photo_of = CASE ` +
+  `WHEN EXISTS (SELECT 1 FROM pending_photos WHERE coffee_id = ?1 AND side = '${side}') THEN NULL ` +
+  `ELSE (SELECT COALESCE(s.${side}_photo_of, s.id) FROM coffees s WHERE s.id = ?1) END WHERE id = ?2`;
 
 export const ADMIN_WRITES = {
   /** The admin saved the coffee, so the admin has already looked at what the automatic filter found (card 5gjteBLj). Param: id. */
@@ -337,12 +344,26 @@ export const ADMIN_WRITES = {
   /** Params: coffee id, side, now, expected updated_at. */
   markPhoto:
     "UPDATE coffees SET has_front_photo = CASE WHEN ?2 = 'front' THEN 1 ELSE has_front_photo END, " +
-    "has_back_photo = CASE WHEN ?2 = 'back' THEN 1 ELSE has_back_photo END, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4",
+    "has_back_photo = CASE WHEN ?2 = 'back' THEN 1 ELSE has_back_photo END, " +
+    "front_photo_of = CASE WHEN ?2 = 'front' THEN NULL ELSE front_photo_of END, " +
+    "back_photo_of = CASE WHEN ?2 = 'back' THEN NULL ELSE back_photo_of END, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4",
   /** Params: coffee id, side, now, expected updated_at. The publication drops the published photo (block A10). */
   unmarkPhoto:
     "UPDATE coffees SET has_front_photo = CASE WHEN ?2 = 'front' THEN 0 ELSE has_front_photo END, " +
-    "has_back_photo = CASE WHEN ?2 = 'back' THEN 0 ELSE has_back_photo END, updated_at = ?3 " +
+    "has_back_photo = CASE WHEN ?2 = 'back' THEN 0 ELSE has_back_photo END, " +
+    "front_photo_of = CASE WHEN ?2 = 'front' THEN NULL ELSE front_photo_of END, " +
+    "back_photo_of = CASE WHEN ?2 = 'back' THEN NULL ELSE back_photo_of END, updated_at = ?3 " +
     "WHERE id = ?1 AND updated_at = ?4 AND status IN ('pending', 'approved')",
+  /**
+   * A merge where the coffee that stays takes a photo of the other one. A
+   * photo not published yet is moved (movePendingPhoto, after deleting the
+   * one it replaces); of a published one only its owner is noted, as the
+   * photo lives in coffee-db-assets.
+   */
+  inheritFrontPhoto: inheritPhoto('front'),
+  inheritBackPhoto: inheritPhoto('back'),
+  /** Params: from coffee, to coffee, side. */
+  movePendingPhoto: 'UPDATE pending_photos SET coffee_id = ?2 WHERE coffee_id = ?1 AND side = ?3',
   /** Params: coffee id, side. */
   deletePendingPhoto: 'DELETE FROM pending_photos WHERE coffee_id = ?1 AND side = ?2',
 } as const;

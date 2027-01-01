@@ -21,6 +21,7 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       productUrl: null,
       hasFrontPhoto: false,
       hasBackPhoto: false,
+      frontPhotoOf: null,
       edition: null,
       limitedEdition: false,
       discontinued: false,
@@ -279,13 +280,31 @@ describe('review', () => {
     expect(client.remove).toHaveBeenLastCalledWith(A, 100);
   });
 
+  it('asks before restoring a rejected coffee, as that approves it', async () => {
+    const client = fakeClient();
+    client.restore.mockResolvedValue({ ids: [A], status: 'approved', updatedAt: 2, barcodesTaken: [] });
+    open({ [A]: detail(A, { status: 'rejected' }) }, client);
+    await ready();
+    await userEvent.click(button('Restore'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Restore “Coffee 1”?' })).toBeTruthy();
+    expect(dialog.textContent).toContain('It was rejected. Restoring it approves it and puts it in the catalog.');
+    await confirm('Cancel');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(client.restore).not.toHaveBeenCalled();
+    await userEvent.click(button('Restore'));
+    await confirm('Restore');
+    await screen.findByText('Restored.');
+    expect(client.restore).toHaveBeenCalledWith(A, 100);
+  });
+
   it.each([
     [[] as string[], 'Restored.'],
     [['4006381333931'], 'Restored. These barcodes now belong to another coffee: 4006381333931'],
-  ])('restores and reports the barcodes it could not take back', async (barcodesTaken, text) => {
+  ])('restores a deleted coffee at once and reports the barcodes it could not take back', async (barcodesTaken, text) => {
     const client = fakeClient();
     client.restore.mockResolvedValue({ ids: [A], status: 'approved', updatedAt: 2, barcodesTaken });
-    open({ [A]: detail(A, { status: 'rejected' }) }, client);
+    open({ [A]: detail(A, { status: 'deleted' }) }, client);
     await ready();
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     await userEvent.click(button('Restore'));
@@ -354,6 +373,38 @@ describe('review', () => {
         ],
       }),
     });
+  });
+
+  it.each([
+    ['This one', { frontPhoto: 'from' }],
+    ['Other', {}],
+  ])('asks which photo stays when both have one: %s', async (choice, sent) => {
+    const client = fakeClient();
+    client.getPhoto.mockResolvedValue(new Blob(['x']));
+    client.mergeCoffee.mockResolvedValue({ id: A, status: 'merged', mergedInto: B, updatedAt: 3 });
+    const same = { name: 'Same', hasFrontPhoto: true };
+    open({ [A]: detail(A, same, { similar: [similar(B)] }), [B]: detail(B, { ...same, updatedAt: 500 }) }, client);
+    await ready();
+    await userEvent.click(button('Compare'));
+    await screen.findByRole('table');
+    await userEvent.click(button('Merge with…'));
+    const photo = within(screen.getByRole('dialog')).getByRole('group', { name: 'Photo' });
+    expect((within(photo).getByRole('radio', { name: /Other/ }) as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(within(photo).getByRole('radio', { name: new RegExp(choice) }));
+    await confirm('Merge');
+    await screen.findByText('Merged.');
+    expect(client.mergeCoffee).toHaveBeenCalledWith(A, 100, { into: B, intoUpdatedAt: 500, ...sent });
+  });
+
+  it('does not ask about the photo when only one has it', async () => {
+    const client = fakeClient();
+    client.getPhoto.mockResolvedValue(new Blob(['x']));
+    open({ [A]: detail(A, { hasFrontPhoto: true }, { similar: [similar(B)] }), [B]: detail(B) }, client);
+    await ready();
+    await userEvent.click(button('Compare'));
+    await screen.findByRole('table');
+    await userEvent.click(button('Merge with…'));
+    expect(within(screen.getByRole('dialog')).queryByRole('group', { name: 'Photo' })).toBeNull();
   });
 
   it('can compare with any coffee by id', async () => {

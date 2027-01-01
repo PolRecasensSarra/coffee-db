@@ -45,6 +45,7 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       productUrl: null,
       hasFrontPhoto: false,
       hasBackPhoto: false,
+      frontPhotoOf: null,
       edition: null,
       limitedEdition: false,
       discontinued: false,

@@ -45,6 +45,7 @@ it in its history. When it must disappear (legal request, personal data):
    [git-filter-repo](https://github.com/newren/git-filter-repo), remove its
    paths from the environment's branch:
    `git filter-repo --refs prod --invert-paths --path img/<coffee>-<hash>/ --path private/kept/<coffee>-<hash>/ --path private/back/<coffee>-<hash>.webp`
+   After a merge, the photo keeps the name of the coffee it came from.
 3. `git push --force origin prod`.
 4. Run `publish.yml` again.
 
