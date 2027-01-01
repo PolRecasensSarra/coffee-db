@@ -95,7 +95,6 @@ describe('a new coffee', () => {
     });
     expect(await count('events', "coffee_id = ? AND type = 'coffee_submitted' AND uid = ?", coffee.id, USER_UID)).toBe(1);
     expect(await row("SELECT value FROM meta WHERE key = 'last_change_at'")).toEqual({ value: String(START) });
-    expect((await row<{ value: number }>("SELECT value FROM stats WHERE key = 'roasters.pending'"))?.value).toBeGreaterThanOrEqual(1);
     expect(h.lastLog().queries).toBeLessThanOrEqual(25);
   });
 

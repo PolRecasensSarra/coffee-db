@@ -78,17 +78,24 @@ export async function listRoasters(c: AdminCtx) {
   return c.json({ items: found.slice(0, limit).map((r) => view(r)) });
 }
 
-/** GET /v1/admin/roasters/{id}: the roaster and the numbers of its approved coffees. */
+/** GET /v1/admin/roasters/{id}: the roaster, the numbers of its approved coffees and the states it has coffees in. */
 export async function getRoaster(c: AdminCtx) {
   const id = idParam(c);
-  const [roasters, stats] = (await c.get('db').batch([
+  const [roasters, stats, states] = (await c.get('db').batch([
     { sql: CATALOG_QUERIES.roasterById, params: [id] },
     { sql: ADMIN_QUERIES.roasterCoffeeStats, params: [id] },
-  ])) as unknown as [RoasterRow[], [{ total: number; with_photo: number; with_sca: number }]];
+    { sql: ADMIN_QUERIES.roasterCoffeeStates, params: [id] },
+  ])) as unknown as [RoasterRow[], [{ total: number; with_photo: number; with_sca: number }], { status: string }[]];
   const row = roasters[0];
   if (row === undefined) throw notFound();
   const { total, with_photo, with_sca } = stats[0];
-  return c.json({ ...view(row), stats: { approved: total, withPhoto: with_photo, withSca: with_sca } });
+  const coffeeStates = states.map((state) => state.status);
+  return c.json({
+    ...view(row),
+    isNew: row.status === 'pending' && coffeeStates.includes('pending'),
+    coffeeStates,
+    stats: { approved: total, withPhoto: with_photo, withSca: with_sca },
+  });
 }
 
 const roasterSchema = z.strictObject({
@@ -149,7 +156,6 @@ export async function mergeRoaster(c: AdminCtx, deps: AdminDeps) {
     { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [into, source.coffee_count, now] },
     ...tail(c, now, {
       audits: [{ action: 'roaster_merge', roaster: id, before: { status: source.status }, after: { into } }],
-      stats: { [STAT_KEYS.roastersPending]: source.status === 'pending' ? -1 : 0 },
       catalogChanged: true,
     }),
   ]);
@@ -181,7 +187,6 @@ export async function deleteRoaster(c: AdminCtx, deps: AdminDeps) {
     ...guarded({ sql: ADMIN_WRITES.deleteRoaster, params: [id, expected] }),
     ...tail(c, now, {
       audits: [{ action: 'roaster_delete', roaster: id, before: { name: roaster.name, status: roaster.status } }],
-      stats: { [STAT_KEYS.roastersPending]: roaster.status === 'pending' ? -1 : 0 },
       catalogChanged: true,
     }),
   ]);
@@ -295,7 +300,7 @@ export async function getStats(c: AdminCtx, deps: AdminDeps) {
   const today = STAT_KEYS.submissionsOn(utcDayKey(deps.nowMs()));
   const [coffees, roasters, reports, submissions, suggestions] = (await c.get('db').batch([
     { sql: ADMIN_QUERIES.statsRange, params: ['coffees.', 'coffees/'] },
-    { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.roastersPending] },
+    { sql: ADMIN_QUERIES.newRoasters, params: [] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.reportsOpen] },
     { sql: CATALOG_QUERIES.stat, params: [today] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.suggestionsOpen] },

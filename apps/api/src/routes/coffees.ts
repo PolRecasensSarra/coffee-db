@@ -219,7 +219,6 @@ export async function postCoffee(c: Ctx, now: number) {
   const appId = c.get('appId');
   const createdVia = appId !== null && appId.includes(':web:') ? 'web' : 'app';
   const stats: Record<string, number> = { [STAT_KEYS.coffees('pending')]: 1, [STAT_KEYS.submissionsOn(today)]: 1 };
-  if (roaster.isNew) stats[STAT_KEYS.roastersPending] = 1;
   const bool = (value: boolean) => (value ? 1 : 0);
   const writes: Query[] = [
     { sql: CATALOG_WRITES.ensureUser, params: [uid, now] },

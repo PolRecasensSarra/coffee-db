@@ -53,7 +53,7 @@ function home() {
       more: false,
     }),
   );
-  client.searchRoasters.mockResolvedValue({ items: [{ id: id(9), name: 'Nomad Coffee', countryCode: null, website: null, status: 'approved', coffeeCount: 4 }] });
+  client.searchRoasters.mockResolvedValue({ items: [{ id: id(9), name: 'Nomad Coffee', countryCode: null, website: null, status: 'approved', coffeeCount: 4, isNew: false }] });
   // The page Enter leads to is not what is tested here.
   client.getRoaster.mockReturnValue(new Promise(() => undefined));
   return client;

@@ -182,11 +182,15 @@ export type PhotoPermission = 'yes' | 'no' | 'pending';
 
 /** A roaster as its own page reads it. */
 export interface RoasterDetail extends Roaster {
+  /** Pending, with a coffee in the queue. */
+  isNew: boolean;
+  /** The states it has coffees in. */
+  coffeeStates: CoffeeStatus[];
   /** The approved coffees, and how many of them have a front photo and an SCA score. */
   stats: { approved: number; withPhoto: number; withSca: number };
 }
 
-export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status' | 'countryCode' | 'website' | 'coffeeCount'>;
+export type RoasterListItem = Pick<Roaster, 'id' | 'name' | 'status' | 'countryCode' | 'website' | 'coffeeCount'> & { isNew: boolean };
 
 export interface SimilarCoffee {
   id: string;

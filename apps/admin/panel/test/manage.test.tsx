@@ -29,6 +29,8 @@ const roaster: RoasterDetail = {
   countryCode: 'ES',
   website: 'https://nomad.example',
   status: 'pending',
+  isNew: true,
+  coffeeStates: ['approved', 'pending'],
   mergedInto: null,
   coffeeCount: 3,
   createdAt: 1,
@@ -234,7 +236,7 @@ describe('replacing a photo', () => {
 describe('roasters', () => {
   it('searches only when asked', async () => {
     const client = fakeClient();
-    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'pending', countryCode: null, website: null, coffeeCount: 0 }] });
+    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'pending', countryCode: null, website: null, coffeeCount: 0, isNew: true }] });
     open('#/roasters', client);
     await screen.findByRole('heading', { name: 'Roasters' });
     await click('Search');
@@ -248,8 +250,8 @@ describe('roasters', () => {
   it('lists every roaster A to Z on opening, loads more, and comes back after a search', async () => {
     const client = fakeClient();
     client.listRoasters
-      .mockResolvedValueOnce({ items: [{ id: A, name: 'Alpha', status: 'approved', countryCode: null, website: null, coffeeCount: 0 }], cursor: 'next', more: true })
-      .mockResolvedValueOnce({ items: [{ id: B, name: 'Beta', status: 'pending', countryCode: null, website: null, coffeeCount: 0 }], cursor: null, more: false })
+      .mockResolvedValueOnce({ items: [{ id: A, name: 'Alpha', status: 'approved', countryCode: null, website: null, coffeeCount: 0, isNew: false }], cursor: 'next', more: true })
+      .mockResolvedValueOnce({ items: [{ id: B, name: 'Beta', status: 'pending', countryCode: null, website: null, coffeeCount: 0, isNew: true }], cursor: null, more: false })
       .mockResolvedValueOnce({ items: [], cursor: null, more: false });
     client.searchRoasters.mockResolvedValue({ items: [] });
     open('#/roasters', client);
@@ -276,7 +278,7 @@ describe('roasters', () => {
 
   it('shows the country, the website domain and the coffee count in the table', async () => {
     const client = fakeClient();
-    client.listRoasters.mockResolvedValue(page([{ id: A, name: 'Nomad', status: 'approved', countryCode: 'ES', website: 'https://www.nomad.example/shop', coffeeCount: 3 }]));
+    client.listRoasters.mockResolvedValue(page([{ id: A, name: 'Nomad', status: 'approved', countryCode: 'ES', website: 'https://www.nomad.example/shop', coffeeCount: 3, isNew: false }]));
     open('#/roasters', client);
     const cells = within((await screen.findByRole('link', { name: 'Nomad' })).closest('tr') as HTMLElement);
     cells.getByText('Spain');
@@ -310,6 +312,16 @@ describe('roasters', () => {
     open(`#/roasters/${A}`, client);
     await screen.findByRole('heading', { name: 'Nomad' });
     expect(screen.queryByRole('button', { name: 'Delete roaster' })).toBeNull();
+  });
+
+  it('opens on a state with coffees, and shows no badge on a pending roaster with nothing in the queue', async () => {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue({ ...roaster, isNew: false, coffeeStates: ['deleted', 'rejected'] });
+    client.searchCoffees.mockResolvedValue(page([]));
+    open(`#/roasters/${A}`, client);
+    await screen.findByText('No rejected coffees.');
+    expect(client.searchCoffees).toHaveBeenCalledWith({ status: 'rejected', roaster: A });
+    expect(screen.queryByText('pending', { selector: 'span' })).toBeNull();
   });
 
   it("lists the roaster's coffees A to Z in a state, without repeating the roaster, and loads more", async () => {
@@ -373,7 +385,7 @@ describe('roasters', () => {
   it('merges into another one after confirming, and explains a repeated coffee', async () => {
     const client = fakeClient();
     client.getRoaster.mockImplementation((id) => Promise.resolve({ ...roaster, id }));
-    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'approved', countryCode: null, website: null, coffeeCount: 0 }, { id: B, name: 'Nomad Coffee', status: 'approved', countryCode: null, website: null, coffeeCount: 0 }] });
+    client.searchRoasters.mockResolvedValue({ items: [{ id: A, name: 'Nomad', status: 'approved', countryCode: null, website: null, coffeeCount: 0, isNew: false }, { id: B, name: 'Nomad Coffee', status: 'approved', countryCode: null, website: null, coffeeCount: 0, isNew: false }] });
     client.mergeRoaster.mockRejectedValueOnce(apiError('duplicate', 409));
     open(`#/roasters/${A}`, client);
     await screen.findByText('3 coffees');

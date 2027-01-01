@@ -48,6 +48,9 @@ function auditList(filter: string): string {
   );
 }
 
+/** A pending roaster with a coffee in the queue (see newRoasters). */
+const IS_NEW = "status = 'pending' AND EXISTS (SELECT 1 FROM coffees c WHERE c.roaster_id = roasters.id AND c.status = 'pending') AS is_new";
+
 export const ADMIN_QUERIES = {
   /** When each approved coffee was added, oldest first (Home, block A14). Params: created_at from. */
   approvedAddedSince: "SELECT created_at FROM coffees WHERE status = 'approved' AND created_at >= ? ORDER BY created_at LIMIT 10000",
@@ -63,24 +66,34 @@ export const ADMIN_QUERIES = {
     "WHERE s.status = 'open' AND (s.created_at, s.id) > (?, ?) ORDER BY s.created_at, s.id LIMIT ?",
   suggestionById: 'SELECT * FROM suggestions WHERE id = ? LIMIT 1',
   /**
+   * New roasters: pending ones with a coffee in the queue. Counted, not kept in
+   * `stats`: one whose coffees were all rejected or deleted stays pending, but
+   * waits for nobody. Reads only the pending roasters (index roasters_pending).
+   */
+  newRoasters:
+    "SELECT COUNT(*) AS value FROM roasters r WHERE r.status = 'pending' " +
+    "AND EXISTS (SELECT 1 FROM coffees c WHERE c.roaster_id = r.id AND c.status = 'pending') LIMIT 1",
+  /**
    * Roasters A to Z (block 22), merged ones left out, paged by (name_key, id).
    * Params: after name_key, after id, limit.
    */
   roastersPage:
-    'SELECT id, name, name_key, status, country_code, website, coffee_count FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ' +
+    `SELECT id, name, name_key, status, country_code, website, coffee_count, ${IS_NEW} FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ` +
     'ORDER BY name_key, id LIMIT ?',
   /**
    * Roasters with the text anywhere in their name (block A8), read along the
    * name index (every name_key is above ''). Params: text, limit.
    */
   roastersWithText:
-    "SELECT id, name, status, country_code, website, coffee_count FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 " +
+    `SELECT id, name, status, country_code, website, coffee_count, ${IS_NEW} FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 ` +
     'AND merged_into IS NULL ORDER BY name_key LIMIT ?',
   /** A roaster's approved coffees: how many, with a front photo and with an SCA score (block A9). Param: roaster id. */
   roasterCoffeeStats:
     'SELECT COUNT(*) AS total, COALESCE(SUM(has_front_photo), 0) AS with_photo, ' +
     'COALESCE(SUM(sca_score IS NOT NULL), 0) AS with_sca ' +
     "FROM coffees WHERE roaster_id = ? AND status = 'approved' LIMIT 1",
+  /** The states a roaster has coffees in. Param: roaster id. */
+  roasterCoffeeStates: 'SELECT DISTINCT status FROM coffees WHERE roaster_id = ? LIMIT 5',
   /** Whether a roaster has any coffee, in any state, or another one merged into it. Param: roaster id. */
   roasterHasCoffees: 'SELECT id FROM coffees WHERE roaster_id = ? LIMIT 1',
   roasterHasMerged: 'SELECT id FROM roasters WHERE merged_into = ? LIMIT 1',

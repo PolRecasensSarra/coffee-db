@@ -141,7 +141,7 @@ function Jump({ pages, counts, onClose }: Props) {
       lead: <Square icon="store" />,
       main: marked(roaster.name, q),
       sub: country === undefined ? coffees : `${country} · ${coffees}`,
-      end: roaster.status === 'pending' ? <Badge tone="amber">New</Badge> : undefined,
+      end: roaster.isNew ? <Badge tone="amber">New</Badge> : undefined,
       run: to('roasters', roaster.id),
     });
   }

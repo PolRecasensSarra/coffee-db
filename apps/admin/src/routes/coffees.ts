@@ -90,7 +90,7 @@ export async function getQueue(c: AdminCtx, deps: AdminDeps) {
     { sql: ADMIN_QUERIES.pendingPage, params: [after[0], after[1], limit] },
     { sql: ADMIN_QUERIES.suggestionsPage, params: [after[0], after[1], limit] },
     { sql: ADMIN_QUERIES.statsRange, params: ['coffees.', 'coffees/'] },
-    { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.roastersPending] },
+    { sql: ADMIN_QUERIES.newRoasters, params: [] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.reportsOpen] },
     { sql: CATALOG_QUERIES.stat, params: [STAT_KEYS.suggestionsOpen] },
   ])) as unknown as [
@@ -599,8 +599,6 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
   ];
   if (Object.keys(pending).length > 0) writes.push({ sql: ADMIN_WRITES.releasePending, params: [JSON.stringify(pending), change === 'approve' ? 1 : 0] });
   if (rule.to === 'approved') {
-    const roasters = new Set(rows.filter((row) => row.roaster_status === 'pending').map((row) => row.roaster_id));
-    stats[STAT_KEYS.roastersPending] = -roasters.size;
     writes.push({ sql: ADMIN_WRITES.approveRoastersOf, params: [json, now] });
   }
   if (change === 'reject') writes.push({ sql: ADMIN_WRITES.deleteBarcodesOf, params: [json] });
