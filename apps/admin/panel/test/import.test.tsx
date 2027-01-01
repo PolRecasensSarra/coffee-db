@@ -112,6 +112,8 @@ describe('the Import screen', () => {
     const sent = JSON.stringify([client.checkImport.mock.calls, client.importCoffee.mock.calls]);
     for (const secret of [...PRIVATE, PIXEL]) expect(sent).not.toContain(secret);
     expect(screen.getAllByText('✔ created')).toHaveLength(3);
+    // The counters and the strip ask again once for the whole upload, not once per row.
+    await waitFor(() => expect(client.health).toHaveBeenCalledTimes(2));
     // Everything ticked is in: there is nothing left to send.
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Upload selected' }).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Publish now' }));

@@ -19,6 +19,16 @@ export interface Page<T> {
 }
 
 /** Two coffees the admin said are different; `first` is the lower id. */
+/** What the Duplicates screen leaves out of the published catalog. */
+export interface NotDuplicates {
+  /** Pairs marked as different coffees. */
+  pairs: CoffeePair[];
+  /** Coffees merged or deleted since the last publication. */
+  gone: string[];
+  /** Roasters deleted since then, with all their coffees. */
+  goneRoasters: string[];
+}
+
 export interface CoffeePair {
   first: string;
   second: string;

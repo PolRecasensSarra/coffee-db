@@ -37,11 +37,14 @@ text, and photos only from roasters that said yes.
 A photo that is no longer published is deleted from the branch, but git keeps
 it in its history. When it must disappear (legal request, personal data):
 
-1. Publish first, so the current commit no longer has it.
+1. Take it out of the catalog with "Remove front photo" (or back) in the panel,
+   **before** deleting the coffee: the photo of a deleted coffee stays in
+   `private/kept/`, in case it is restored. Then publish, so the current commit
+   no longer has it.
 2. Clone `coffee-db-assets` and, with
    [git-filter-repo](https://github.com/newren/git-filter-repo), remove its
    paths from the environment's branch:
-   `git filter-repo --refs prod --invert-paths --path img/<coffee>-<hash>/ --path private/back/<coffee>-<hash>.webp`
+   `git filter-repo --refs prod --invert-paths --path img/<coffee>-<hash>/ --path private/kept/<coffee>-<hash>/ --path private/back/<coffee>-<hash>.webp`
 3. `git push --force origin prod`.
 4. Run `publish.yml` again.
 

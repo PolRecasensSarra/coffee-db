@@ -1,6 +1,6 @@
 /** Block A11: possible duplicates across the published catalog. */
 import { coffeesFileSchema, roastersFileSchema, type PublishedCoffee } from '@coffee-db/core-ts';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { findDuplicatePairs } from '../src/duplicates.ts';
@@ -81,7 +81,7 @@ function open(different: { first: string; second: string }[] = []) {
   };
   const client = fakeClient();
   client.publishedFile.mockImplementation(async (path: string) => files[path]!);
-  client.notDuplicates.mockResolvedValue({ pairs: different });
+  client.notDuplicates.mockResolvedValue({ pairs: different, gone: [], goneRoasters: [] });
   start({ client });
   return { client, user: userEvent.setup() };
 }
@@ -114,6 +114,37 @@ describe('Duplicates screen', () => {
     expect(await screen.findByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
   });
 
+  it.each([
+    ['a coffee', { gone: [id(2)], goneRoasters: [] }, 'Scanned 3 coffees: 0 possible duplicates.'],
+    ['a whole roaster', { gone: [], goneRoasters: [id(8)] }, 'Scanned 1 coffee: 0 possible duplicates.'],
+  ])('leaves out %s that is gone but still published', async (_name, left, text) => {
+    const { client, user } = open();
+    client.notDuplicates.mockResolvedValue({ pairs: [], ...left });
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it('looks again on coming back at what is gone, without reading the files again', async () => {
+    const { client, user } = open();
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await screen.findByText('Scanned 4 coffees: 1 possible duplicate.');
+    const read = client.publishedFile.mock.calls.length;
+    const away = async () => {
+      await user.click(screen.getByRole('link', { name: 'Audit' }));
+      await screen.findByRole('heading', { name: 'Audit' });
+      await user.click(screen.getByRole('link', { name: 'Duplicates' }));
+    };
+    // If it cannot be asked, what was there stays.
+    client.notDuplicates.mockRejectedValueOnce(apiError('internal', 500));
+    await away();
+    await screen.findByText('Scanned 4 coffees: 1 possible duplicate.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    client.notDuplicates.mockResolvedValue({ pairs: [], gone: [id(2)], goneRoasters: [] });
+    await away();
+    expect(await screen.findByText('Scanned 3 coffees: 0 possible duplicates.')).toBeTruthy();
+    expect(client.publishedFile).toHaveBeenCalledTimes(read);
+  });
+
   it('keeps both links and the Not a duplicate button in a row', async () => {
     const { user } = open();
     await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
@@ -130,6 +161,12 @@ describe('Duplicates screen', () => {
     expect(client.addNotDuplicate).toHaveBeenCalledWith(id(1), id(2));
     expect(await screen.findByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Guji Hambela 250g' })).toBeNull();
+    // Coming back, an answer without the pair yet does not bring it back.
+    await user.click(screen.getByRole('link', { name: 'Audit' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+    await user.click(screen.getByRole('link', { name: 'Duplicates' }));
+    await waitFor(() => expect(client.notDuplicates).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
   });
 
   it('keeps the row and says so when it cannot be saved', async () => {

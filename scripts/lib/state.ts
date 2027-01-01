@@ -18,6 +18,15 @@ export interface CoffeeEntry {
   back?: string;
 }
 
+/** The photos of a coffee that left the catalog, under `private/`. */
+export interface KeptPhotos {
+  roasterId: string;
+  /** Folder under `private/kept/`, named as it was under `img/`. */
+  photo?: string;
+  /** File under `private/back/`. */
+  back?: string;
+}
+
 export interface PatchEntry {
   from: number;
   to: number;
@@ -30,9 +39,11 @@ export interface State {
   coffees: Record<string, CoffeeEntry>;
   roasters: Record<string, PublishedRoaster>;
   patches: PatchEntry[];
+  /** Coffees out of the catalog (deleted or merged) whose photos wait, in private, in case they come back. */
+  kept: Record<string, KeptPhotos>;
 }
 
-export const emptyState = (): State => ({ version: 0, publishedAt: 0, coffees: {}, roasters: {}, patches: [] });
+export const emptyState = (): State => ({ version: 0, publishedAt: 0, coffees: {}, roasters: {}, patches: [], kept: {} });
 
 export interface Catalog {
   coffees: PublishedCoffee[];

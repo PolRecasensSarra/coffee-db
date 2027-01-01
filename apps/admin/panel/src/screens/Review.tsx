@@ -36,7 +36,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function Review({ id }: { id: string }) {
-  const { client, handle, queue, toast } = usePanel();
+  const { client, handle, queue, toast, changed } = usePanel();
   const card = useLoad(() => client.getCoffee(id), id);
   const [other, setOther] = useState<CoffeeDetail>();
   const [otherId, setOtherId] = useState('');
@@ -63,6 +63,7 @@ export function Review({ id }: { id: string }) {
 
   /** After a decision: on to the next pending one, or stay here if it did not come from the queue. */
   const done = (text: string) => {
+    changed();
     toast(text);
     guard.release();
     const page = queue.current;
@@ -118,6 +119,7 @@ export function Review({ id }: { id: string }) {
     const approve = approveAfterSave.current;
     run(async () => {
       const saved = await client.updateCoffee(id, body, at);
+      changed();
       if (!approve) {
         toast('Saved.');
         guard.release();
@@ -158,6 +160,7 @@ export function Review({ id }: { id: string }) {
         return;
       }
       await client.putPhoto(id, side, photo, at);
+      changed();
       setPhotos((n) => n + 1);
       toast('Photo replaced.');
       card.reload();
@@ -167,6 +170,7 @@ export function Review({ id }: { id: string }) {
   const removePhoto = (side: PhotoSide) =>
     run(async () => {
       await client.deletePhoto(id, side, at);
+      changed();
       toast('Photo removed.');
       card.reload();
     });
@@ -267,6 +271,7 @@ export function Review({ id }: { id: string }) {
             onClick={() =>
               run(async () => {
                 const result = await client.restore(id, at);
+                changed();
                 const lost = result.barcodesTaken ?? [];
                 if (lost.length === 0) toast('Restored.');
                 else setMessage(`Restored. These barcodes now belong to another coffee: ${lost.join(', ')}`);
@@ -417,6 +422,7 @@ export function Review({ id }: { id: string }) {
         onConfirm={() =>
           run(async () => {
             await client.remove(id, at);
+            changed();
             toast('Deleted.');
             card.reload();
           })

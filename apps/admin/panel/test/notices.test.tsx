@@ -126,6 +126,21 @@ describe('unpublished changes strip', () => {
   });
 });
 
+describe('lockdown banner', () => {
+  const BANNER = 'LOCKDOWN is on: users cannot write.';
+  const locked: Health = { ...health(10, 10), settings: { lockdown: { value: { enabled: true }, updatedAt: 1 } } };
+
+  it('shows on opening the panel, and stays when health fails later', async () => {
+    const client = open(locked);
+    await screen.findByText(BANNER);
+    client.health.mockRejectedValue(apiError('internal', 500));
+    await userEvent.click(screen.getByRole('link', { name: 'Audit' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+    await waitFor(() => expect(client.health).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(BANNER)).toBeTruthy();
+  });
+});
+
 describe('floating messages', () => {
   function Sender() {
     const toast = useToast();

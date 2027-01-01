@@ -28,7 +28,7 @@ import {
   uuidV7Schema,
   type CoffeeSubmission,
 } from '@coffee-db/core-ts';
-import { ADMIN_QUERIES, ADMIN_WRITES, CATALOG_QUERIES, CATALOG_WRITES, STAT_KEYS, type Query } from '@coffee-db/db';
+import { ADMIN_QUERIES, ADMIN_WRITES, CATALOG_QUERIES, CATALOG_WRITES, INTERNAL_QUERIES, STAT_KEYS, type Query } from '@coffee-db/db';
 import { z } from 'zod';
 import type { AdminDeps } from '../handler.ts';
 import { AdminError, badRequest, conflict, idParam, ifMatch, notFound, readBytes, readJson, readOptionalJson, readQuery, type AdminCtx } from '../http.ts';
@@ -277,10 +277,22 @@ export async function getBarcode(c: AdminCtx) {
   return c.json({ barcode: code, coffeeId: owner.coffee_id });
 }
 
-/** GET /v1/admin/not-duplicates: the pairs the Duplicates screen leaves out. */
+/**
+ * GET /v1/admin/not-duplicates: what the Duplicates screen leaves out of the
+ * published catalog: the pairs that are different, and the coffees and
+ * roasters that are gone but still published.
+ */
 export async function listNotDuplicates(c: AdminCtx) {
-  const rows = await c.get('db').all<{ first_id: string; second_id: string }>({ sql: ADMIN_QUERIES.notDuplicates, params: [] });
-  return c.json({ pairs: rows.map((row) => ({ first: row.first_id, second: row.second_id })) });
+  const [pairs, gone, goneRoasters] = (await c.get('db').batch([
+    { sql: ADMIN_QUERIES.notDuplicates, params: [] },
+    { sql: ADMIN_QUERIES.goneSincePublish, params: [] },
+    { sql: INTERNAL_QUERIES.deletedRoasters, params: [] },
+  ])) as unknown as [{ first_id: string; second_id: string }[], { id: string }[], { roaster_id: string }[]];
+  return c.json({
+    pairs: pairs.map((row) => ({ first: row.first_id, second: row.second_id })),
+    gone: gone.map((row) => row.id),
+    goneRoasters: goneRoasters.map((row) => row.roaster_id),
+  });
 }
 
 const notDuplicateSchema = z.strictObject({ first: uuidV7Schema, second: uuidV7Schema });
@@ -447,6 +459,7 @@ async function addApproved(c: AdminCtx, deps: AdminDeps, via: 'admin' | 'import'
     { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [resolved.roaster.id, 1, now] },
     { sql: ADMIN_WRITES.insertApprovedCoffee, params: [coffee.id, ...coffeeColumns(coffee, resolved.roaster.id, resolved.nameKey), c.get('token').uid, now, via] },
     ...partsOf(coffee.id, coffee, resolved.barcodes),
+    { sql: ADMIN_WRITES.approveRoastersOf, params: [JSON.stringify([coffee.id]), now] },
     ...tail(c, now, {
       audits: [{ action, coffee: coffee.id, roaster: resolved.roaster.id, after: coffee }],
       events: [{ type: 'coffee_created', coffee: coffee.id }],
@@ -458,8 +471,8 @@ async function addApproved(c: AdminCtx, deps: AdminDeps, via: 'admin' | 'import'
 }
 
 export const EDITABLE: readonly Status[] = ['pending', 'approved', 'rejected', 'deleted'];
-/** States that keep their codes in `barcodes` (rejecting frees them; merging moves them). */
-const KEEPS_BARCODES: readonly Status[] = ['pending', 'approved', 'deleted'];
+/** States that keep their codes in `barcodes` (rejecting and deleting free them; merging moves them). */
+const KEEPS_BARCODES: readonly Status[] = ['pending', 'approved'];
 
 /** The writes that replace a coffee's fields and parts (edit, and the target of a merge). */
 export function replaceWrites(id: string, coffee: CoffeeSubmission, resolved: Resolved, current: { roaster_id: string; status: Status }, expected: number, now: number, freeBarcodesOf: string[]): Query[] {
@@ -477,6 +490,7 @@ export function replaceWrites(id: string, coffee: CoffeeSubmission, resolved: Re
       { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [current.roaster_id, -1, now] },
       { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [resolved.roaster.id, 1, now] },
     );
+    if (current.status === 'approved') writes.push({ sql: ADMIN_WRITES.approveRoastersOf, params: [JSON.stringify([id]), now] });
   }
   return writes;
 }
@@ -601,7 +615,7 @@ async function changeStatus(c: AdminCtx, deps: AdminDeps, change: Change, ids: s
   if (rule.to === 'approved') {
     writes.push({ sql: ADMIN_WRITES.approveRoastersOf, params: [json, now] });
   }
-  if (change === 'reject') writes.push({ sql: ADMIN_WRITES.deleteBarcodesOf, params: [json] });
+  if (change === 'reject' || change === 'delete') writes.push({ sql: ADMIN_WRITES.deleteBarcodesOf, params: [json] });
   // Only one coffee is rejected at a time, and it may come without a reason.
   if (rejection !== undefined) writes.push({ sql: ADMIN_WRITES.setRejectReason, params: [ids[0] as string, rejection.reason, rejection.note ?? null] });
   if (change === 'restore') writes.push({ sql: ADMIN_WRITES.clearRejectReason, params: [json] });
@@ -691,9 +705,11 @@ async function moveWrites(c: AdminCtx, rows: readonly BriefRow[], target: Roaste
   }
   const deltas: Record<string, number> = { [target.id]: rows.length };
   for (const row of rows) deltas[row.roaster_id] = (deltas[row.roaster_id] ?? 0) - 1;
+  const approved = rows.filter((row) => row.status === 'approved').map((row) => row.id);
   return [
     ...guarded({ sql: ADMIN_WRITES.moveCoffeesToRoaster, params: [JSON.stringify(moved), target.id, now] }, rows.length),
     { sql: ADMIN_WRITES.roasterCoffeeDeltas, params: [JSON.stringify(deltas), now] },
+    ...(approved.length === 0 ? [] : [{ sql: ADMIN_WRITES.approveRoastersOf, params: [JSON.stringify(approved), now] }]),
   ];
 }
 

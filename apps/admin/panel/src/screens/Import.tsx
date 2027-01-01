@@ -63,7 +63,7 @@ const sends = (row: Row) => sendsData(row) || row.withPhoto;
 const stopsAll = (error: unknown) => error instanceof AdminApiError && [0, 401, 403, 429, 500, 503].includes(error.status);
 
 export function Import() {
-  const { client, handle } = usePanel();
+  const { client, handle, changed } = usePanel();
   const [rows, setRows] = useState<Row[]>();
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -80,6 +80,8 @@ export function Import() {
       return next;
     });
   const stop = useRef(false);
+  /** The upload under way created or changed something. */
+  const wrote = useRef(false);
 
   // Leaving the screen stops the upload.
   useEffect(() => {
@@ -136,6 +138,7 @@ export function Import() {
     }
     if (blob === null) return 'photo too large, skipped';
     await client.putPhoto(id, 'front', blob, updatedAt);
+    wrote.current = true;
     return undefined;
   };
 
@@ -152,6 +155,7 @@ export function Import() {
     setMessage(undefined);
     setPublished(undefined);
     stop.current = false;
+    wrote.current = false;
     setProgress({ done: 0, total: queue.length });
     const record = (key: string, outcome: Outcome) => setOutcomes((now) => new Map(now).set(key, outcome));
     let done = 0;
@@ -169,6 +173,7 @@ export function Import() {
         }
         // Only rows with a submission can be ticked.
         const saved = await client.importCoffee(row.submission!);
+        if (saved.already !== true) wrote.current = true;
         what = saved.already === true ? '✔ already imported' : '✔ created';
         const skipped = row.withPhoto && row.photo !== undefined ? await sendPhoto(saved.id, row.photo, saved.updatedAt) : undefined;
         record(row.key, { done: true, text: skipped === undefined ? what : `${what}, ${skipped}` });
@@ -184,11 +189,15 @@ export function Import() {
       setProgress({ done, total: queue.length });
     }
     setProgress(undefined);
+    if (wrote.current) changed();
   };
 
   const publish = () => {
     client.publish().then(
-      () => setPublished('Publication requested. It runs in a few minutes.'),
+      () => {
+        changed();
+        setPublished('Publication requested. It runs in a few minutes.');
+      },
       (error: unknown) => setMessage(handle(error)),
     );
   };

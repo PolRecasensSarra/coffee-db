@@ -37,6 +37,11 @@ to 20 `{ key, id, name, roaster, barcodes[] }` and answers for each `key`
 creates it approved with `created_via = 'import'` and a `coffee_import` audit
 row; repeating the same id answers `200` with `already: true`.
 
+`GET /v1/admin/not-duplicates` answers what the Duplicates screen leaves out of
+the published catalog: `pairs` marked as different, and the coffees (`gone`:
+merged or deleted) and roasters (`goneRoasters`) that left since the last
+publication.
+
 - Every write is one `batch()` that ends with its `audit_log` row, its
   event (outbox) and the counters it moves.
 - Editing a coffee or a roaster needs `If-Match: <updated_at>`: `428`

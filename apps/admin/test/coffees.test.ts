@@ -364,6 +364,70 @@ describe('not duplicates', () => {
   });
 });
 
+describe('coffees gone but still published', () => {
+  const left = async () => json<{ gone: string[]; goneRoasters: string[] }>(await h.call('GET', '/v1/admin/not-duplicates'), 200);
+
+  it('lists those merged or deleted since the last publication, and the deleted roasters', async () => {
+    const before = await coffeeFixture({ status: 'approved' });
+    await json(await h.call('POST', `/v1/admin/coffees/${before.id}/delete`, { ifMatch: before.updatedAt }), 200);
+    h.clock.now += 1000;
+    await sql(
+      "INSERT INTO meta (key, value, updated_at) VALUES ('last_publish_at', ?1, 1) ON CONFLICT (key) DO UPDATE SET value = ?1",
+      String(h.clock.now),
+    );
+    const [merged, into, deleted] = [await coffeeFixture({ status: 'approved' }), await coffeeFixture({ status: 'approved' }), await coffeeFixture({ status: 'approved' })];
+    await json(await h.call('POST', `/v1/admin/coffees/${merged.id}/merge`, { ifMatch: merged.updatedAt, json: { into: into.id, intoUpdatedAt: into.updatedAt } }), 200);
+    await json(await h.call('POST', `/v1/admin/coffees/${deleted.id}/delete`, { ifMatch: deleted.updatedAt }), 200);
+    const roaster = await roasterFixture();
+    const at = (await row<{ updated_at: number }>('SELECT updated_at FROM roasters WHERE id = ?', roaster))!.updated_at;
+    await json(await h.call('POST', `/v1/admin/roasters/${roaster}/delete`, { ifMatch: at }), 200);
+
+    const { gone, goneRoasters } = await left();
+    expect(gone.sort()).toEqual([merged.id, deleted.id].sort());
+    expect(goneRoasters).toEqual([roaster]);
+    await sql("DELETE FROM meta WHERE key = 'last_publish_at'");
+  });
+});
+
+describe('a pending roaster that gets an approved coffee', () => {
+  const statusOf = async (roaster: string) => (await row<{ status: string }>('SELECT status FROM roasters WHERE id = ?', roaster))?.status;
+  const pendingRoaster = () => roasterFixture({ status: 'pending' });
+
+  it.each(['/v1/admin/coffees', '/v1/admin/import'])('is approved by POST %s', async (path) => {
+    const roaster = await pendingRoaster();
+    await json(await h.call('POST', path, { json: coffeeBody({ roaster: { id: roaster } }) }), 201);
+    expect(await statusOf(roaster)).toBe('approved');
+  });
+
+  it('is approved by editing an approved coffee, not a pending one', async () => {
+    for (const [status, expected] of [['approved', 'approved'], ['pending', 'pending']] as const) {
+      const roaster = await pendingRoaster();
+      const coffee = await coffeeFixture({ status });
+      const body = coffeeBody({ id: coffee.id, roaster: { id: roaster } });
+      await json(await h.call('PUT', `/v1/admin/coffees/${coffee.id}`, { json: body, ifMatch: coffee.updatedAt }), 200);
+      expect(await statusOf(roaster)).toBe(expected);
+    }
+  });
+
+  it('is approved by moving several coffees when one is approved', async () => {
+    for (const [status, expected] of [['approved', 'approved'], ['pending', 'pending']] as const) {
+      const roaster = await pendingRoaster();
+      const ids = [(await coffeeFixture()).id, (await coffeeFixture({ status })).id];
+      await json(await h.call('POST', '/v1/admin/coffees/batch-edit', { json: { ids, roaster } }), 200);
+      expect(await statusOf(roaster)).toBe(expected);
+    }
+  });
+
+  it('is approved by a merge that moves the coffee that stays', async () => {
+    const roaster = await pendingRoaster();
+    const source = await coffeeFixture({ roaster, barcode: ean(22) });
+    const target = await coffeeFixture({ status: 'approved' });
+    const coffee = coffeeBody({ id: target.id, roaster: { id: roaster }, packages: [{ form: 'wholeBean', barcode: ean(22) }] });
+    await json(await h.call('POST', `/v1/admin/coffees/${source.id}/merge`, { ifMatch: source.updatedAt, json: { into: target.id, intoUpdatedAt: target.updatedAt, coffee } }), 200);
+    expect(await statusOf(roaster)).toBe('approved');
+  });
+});
+
 describe('POST /v1/admin/coffees', () => {
   it('creates an approved coffee with a new approved roaster, audit and event, and is idempotent', async () => {
     const before = await stat('coffees.approved');
@@ -555,6 +619,30 @@ describe('state changes', () => {
     expect((await h.call('POST', `/v1/admin/coffees/${approved.id}/delete`)).status).toBe(428);
   });
 
+  it('delete frees the barcodes, one or several, and they can be used again', async () => {
+    const one = await coffeeFixture({ status: 'approved', barcode: ean(20) });
+    const two = await coffeeFixture({ status: 'approved', barcode: ean(21) });
+    await json(await h.call('POST', `/v1/admin/coffees/${one.id}/delete`, { ifMatch: one.updatedAt }), 200);
+    expect(h.lastLog().queries).toBeLessThanOrEqual(10);
+    await json(await h.call('POST', '/v1/admin/coffees/delete-batch', { json: { ids: [two.id] } }), 200);
+    expect(await rows('SELECT barcode FROM barcodes WHERE coffee_id IN (?, ?)', one.id, two.id)).toEqual([]);
+
+    // Editing a deleted one does not take its code.
+    const edit = { ...coffeeBody({ id: one.id, roaster: { id: one.roaster }, packages: [{ form: 'wholeBean', barcode: ean(20) }] }) };
+    const edited = await json<{ updatedAt: number }>(await h.call('PUT', `/v1/admin/coffees/${one.id}`, { json: edit, ifMatch: h.clock.now }), 200);
+    expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(20))).toBeNull();
+
+    // Another coffee takes the code of the second one; the first one gets its own back.
+    const again = coffeeBody({ packages: [{ form: 'wholeBean', barcode: ean(21) }] });
+    await json(await h.call('POST', '/v1/admin/coffees', { json: again }), 201);
+    const at = h.clock.now;
+    h.clock.now += 1;
+    expect(await json(await h.call('POST', `/v1/admin/coffees/${one.id}/restore`, { ifMatch: edited.updatedAt }), 200)).toMatchObject({ barcodesTaken: [] });
+    expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(20))).toEqual({ coffee_id: one.id });
+    expect(await json(await h.call('POST', `/v1/admin/coffees/${two.id}/restore`, { ifMatch: at }), 200)).toMatchObject({ barcodesTaken: [ean(21)] });
+    expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(21))).toEqual({ coffee_id: again.id });
+  });
+
   it('delete of a pending coffee frees a place of its author', async () => {
     const coffee = await coffeeFixture({ author: 'delete-author' });
     await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/delete`, { ifMatch: coffee.updatedAt }), 200);
@@ -622,7 +710,7 @@ describe('POST /v1/admin/coffees/batch-edit and delete-batch (block A5)', () => 
     for (let i = 0; i < 50; i++) ids.push((await coffeeFixture({ status: 'approved', name: `batch fifty ${i}` })).id);
     await json(await edit({ ids, roaster: to }), 200);
     expect(await count(to)).toBe(51);
-    expect(h.lastLog().queries).toBeLessThanOrEqual(9);
+    expect(h.lastLog().queries).toBeLessThanOrEqual(10);
   });
 
   it('changes nothing when a coffee would be a duplicate, and names the other one', async () => {
