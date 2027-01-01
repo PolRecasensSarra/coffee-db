@@ -79,6 +79,23 @@ describe('queue', () => {
     expect(client.approveBatch).not.toHaveBeenCalled();
   });
 
+  it('selects all from the title row, except what the filter found, and clears it', async () => {
+    const client = fakeClient();
+    client.queue.mockResolvedValue(queuePage([item(1), item(2, { offensiveWords: ['mierda'] }), item(3)]));
+    start({ client });
+    const user = userEvent.setup();
+    const all = (await screen.findByRole('checkbox', { name: 'Select all loaded' })) as HTMLInputElement;
+    await user.click(screen.getByLabelText('Select Coffee 1'));
+    expect([all.checked, all.indeterminate]).toEqual([false, true]);
+    await user.click(all);
+    expect([all.checked, all.indeterminate]).toEqual([true, false]);
+    expect((screen.getByLabelText('Select Coffee 2') as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole('button', { name: 'Approve selected (2)' })).toBeTruthy();
+    await user.click(all);
+    expect(all.checked).toBe(false);
+    expect(screen.getByRole('button', { name: 'Approve selected (0)' })).toBeTruthy();
+  });
+
   it('shows errors and reloads when asked', async () => {
     const client = fakeClient();
     client.queue.mockRejectedValueOnce(apiError('try_again', 503));
