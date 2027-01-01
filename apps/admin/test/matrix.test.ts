@@ -212,13 +212,18 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     bad: async () => ({ path: '/v1/admin/not-duplicates', json: { first: UNKNOWN, second: (await coffeeFixture()).id } }),
     badStatus: 404,
   },
+  'DELETE /v1/admin/not-duplicates': {
+    ok: async () => ({ path: '/v1/admin/not-duplicates', json: { first: (await coffeeFixture()).id, second: (await coffeeFixture()).id } }),
+    bad: async () => ({ path: '/v1/admin/not-duplicates', json: { first: UNKNOWN, second: UNKNOWN } }),
+    badStatus: 400,
+  },
   'GET /v1/admin/roasters': { ok: async () => ({ path: '/v1/admin/roasters?q=Fixture' }), bad: async () => ({ path: '/v1/admin/roasters?q=' }), badStatus: 400 },
   'GET /v1/admin/roasters/:id': { ok: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}` }), bad: async () => ({ path: `/v1/admin/roasters/${UNKNOWN}` }), badStatus: 404 },
   'PUT /v1/admin/roasters/:id': {
     ok: async () => {
       const id = await roasterFixture();
       const at = (await (await h.call('GET', `/v1/admin/roasters/${id}`)).json()) as { updatedAt: number };
-      return { path: `/v1/admin/roasters/${id}`, json: { name: 'Renamed Roasters' }, ifMatch: at.updatedAt };
+      return { path: `/v1/admin/roasters/${id}`, json: { name: `Renamed ${id}` }, ifMatch: at.updatedAt };
     },
     bad: async () => ({ path: `/v1/admin/roasters/${await roasterFixture()}`, json: { name: 'x', extra: true }, ifMatch: 1 }),
     badStatus: 400,

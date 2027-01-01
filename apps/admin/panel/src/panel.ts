@@ -12,8 +12,8 @@ export interface Panel {
    * in again) also open what fixes them; the admin then repeats the action.
    */
   handle(error: unknown): string;
-  /** A short "it was done" message that goes away by itself. */
-  toast(text: string): void;
+  /** A short "it was done" message that goes away by itself; with `undo`, it can be taken back. */
+  toast(text: string, undo?: () => void): void;
   /** What reading users' emails needs; undefined when it is not set up. */
   google?: { clientId: string; projectId: string } | undefined;
   /** Something was changed without leaving the screen: the counters and the publish strip ask again. */

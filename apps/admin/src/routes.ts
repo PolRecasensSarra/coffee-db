@@ -39,6 +39,7 @@ export const ROUTES = [
   // Duplicates: pairs that are not the same coffee.
   { method: 'GET', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 4, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 3, maxBody: 200 },
+  { method: 'DELETE', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 2, maxBody: 200 },
   // Block 22: open a coffee by the code on its bag.
   { method: 'GET', path: '/v1/admin/barcodes/:code', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'PUT', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 22, maxBody: COFFEE_JSON },
@@ -66,7 +67,7 @@ export const ROUTES = [
   // Roasters
   { method: 'GET', path: '/v1/admin/roasters', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/roasters/:id', level: 'admin', maxQueries: 3, maxBody: 0 },
-  { method: 'PUT', path: '/v1/admin/roasters/:id', level: 'admin', maxQueries: 5, maxBody: 2048 },
+  { method: 'PUT', path: '/v1/admin/roasters/:id', level: 'admin', maxQueries: 6, maxBody: 2048 },
   { method: 'POST', path: '/v1/admin/roasters/:id/merge', level: 'adminRecent', maxQueries: 12, maxBody: 1024 },
   { method: 'POST', path: '/v1/admin/roasters/:id/delete', level: 'adminRecent', maxQueries: 14, maxBody: 0 },
   // Users and reports

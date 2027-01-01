@@ -2,12 +2,32 @@
 import type { AdminClient, Health } from '@coffee-db/data';
 import { useCallback, useEffect, useState } from 'react';
 
-export type PublishState = 'unpublished' | 'requested' | undefined;
+export type PublishState = 'unpublished' | 'requested' | 'failed' | undefined;
+
+const number = (value: unknown) => (typeof value === 'number' ? value : 0);
+
+/** When the newest publication that reported ended, if it failed. Anything unexpected is as if it was not there. */
+function failedAt(meta: Health['meta']): number | undefined {
+  const reports = ['job.publish', 'job.rebuild'].flatMap((key) => {
+    try {
+      const { ok, finishedAt } = JSON.parse(meta[key]?.value ?? '{}') as { ok?: unknown; finishedAt?: unknown };
+      return typeof ok === 'boolean' && typeof finishedAt === 'number' ? [{ ok, finishedAt }] : [];
+    } catch {
+      return [];
+    }
+  });
+  const newest = reports.sort((a, b) => b.finishedAt - a.finishedAt)[0];
+  return newest?.ok === false ? newest.finishedAt : undefined;
+}
 
 export function publishStateOf({ meta, settings }: Health): PublishState {
   const change = Number(meta.last_change_at?.value ?? 0);
-  if (change <= Number(meta.last_publish_at?.value ?? 0)) return undefined;
-  return Number(settings.publish_requested?.value ?? 0) >= change ? 'requested' : 'unpublished';
+  const published = Number(meta.last_publish_at?.value ?? 0);
+  if (change <= published) return undefined;
+  const requested = number(settings.publish_requested?.value);
+  const failed = failedAt(meta);
+  if (failed !== undefined && failed > published && failed > requested) return 'failed';
+  return requested >= change ? 'requested' : 'unpublished';
 }
 
 export const lockedDown = (health: Health) => (health.settings.lockdown?.value as { enabled?: boolean } | undefined)?.enabled === true;

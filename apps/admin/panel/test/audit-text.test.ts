@@ -40,6 +40,7 @@ describe('describeAudit', () => {
     ['coffee_restore', {}, 'You restored Guji'],
     ['coffee_merge', { after: { into: 'c2' } }, 'You merged Guji into another coffee'],
     ['coffee_not_duplicate', { after: { other: 'c2' } }, 'You marked Guji and another coffee as not duplicates'],
+    ['coffee_not_duplicate_undo', { after: { other: 'c2' } }, 'You took back that Guji and another coffee are not duplicates'],
     ['coffee_photo', { after: { side: 'back' } }, 'You replaced the back photo of Guji'],
     ['coffee_photo_delete', { after: { side: 'front' } }, 'You removed the front photo of Guji'],
     ['coffee_batch_edit', { after: { discontinued: true } }, 'You marked Guji as discontinued'],
@@ -83,6 +84,17 @@ describe('describeAudit', () => {
     expect(describeAudit(row('coffee_edit', { before: base, after: rest }), 'me').changes).toEqual([`Roast level: Light → empty`]);
     expect(roastLevel).toBe('light');
     expect(edit({ roaster: { name: 'Hola' } }).changes).toEqual(['Roaster: Nomad → Hola']);
+  });
+
+  it('says what changed in a roaster, with its permission date as a day', () => {
+    const before = { name: 'Nomad', countryCode: 'ES', website: null, photoPermission: 'pending', photoPermissionAt: null };
+    const change = (after: object) => ({ coffeeId: null, coffeeName: null, before, after: { ...before, ...after } });
+    expect(say('roaster_edit', change({ website: 'https://nomad.example', photoPermission: 'yes', photoPermissionAt: Date.UTC(2026, 11, 13) }))).toBe(
+      'You changed Website from empty to https://nomad.example; Photo permission from pending to yes; Permission date from empty to 2026-12-13 in roaster Nomad',
+    );
+    expect(say('roaster_edit', change({ name: 'b', countryCode: 'PT', website: 'https://b.example', photoPermission: 'no' }))).toBe('You changed Name, Country and 2 more fields in roaster Nomad');
+    expect(say('roaster_edit', change({}))).toBe('You edited roaster Nomad');
+    expect(auditAsText([row('roaster_edit', change({ countryCode: 'PT' }))], 'me', 'dev', 'none', 'any date')).toContain('| Nomad | roaster=r1 | Country: Spain → Portugal');
   });
 
   it('only says "edited" for a row kept in the old shape', () => {

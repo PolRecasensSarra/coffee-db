@@ -3,6 +3,7 @@ import type { CoffeeDetail, Health, RoasterDetail } from '@coffee-db/data';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { publishStateOf } from '../src/publish-state.ts';
 import { ToastProvider, useToast } from '../src/toast.tsx';
 import { apiError, fakeClient, start } from './fakes.tsx';
 
@@ -128,6 +129,36 @@ describe('unpublished changes strip', () => {
   });
 });
 
+describe('a failed publication', () => {
+  const FAILED = "The last publication failed: users don't see your latest changes.";
+  const report = (ok: unknown, finishedAt: unknown) => ({ value: JSON.stringify({ ok, finishedAt }), updatedAt: 1 });
+  const after = (state: Health, jobs: Health['meta']): Health => ({ ...state, meta: { ...state.meta, ...jobs } });
+
+  it.each([
+    ['the last one failed', after(health(10, 5), { 'job.publish': report(false, 12) }), 'failed'],
+    ['also a rebuild', after(health(10, 5), { 'job.publish': report(true, 6), 'job.rebuild': report(false, 12) }), 'failed'],
+    ['a newer one went well', after(health(10, 5), { 'job.publish': report(false, 11), 'job.rebuild': report(true, 12) }), 'unpublished'],
+    ['it failed before the last publication', after(health(10, 5), { 'job.publish': report(false, 4) }), 'unpublished'],
+    ['it was asked again since', after(health(10, 5, 13), { 'job.publish': report(false, 12) }), 'requested'],
+    ['nothing waits', after(health(5, 5), { 'job.publish': report(false, 12) }), undefined],
+    ['not JSON', after(health(10, 5), { 'job.publish': { value: '{', updatedAt: 1 } }), 'unpublished'],
+    ['null', after(health(10, 5), { 'job.publish': { value: 'null', updatedAt: 1 } }), 'unpublished'],
+    ['another shape', after(health(10, 5), { 'job.publish': report(false, 'yesterday') }), 'unpublished'],
+  ])('%s', (_name, state, expected) => {
+    expect(publishStateOf(state)).toBe(expected);
+  });
+
+  it('says so in red, and Try again publishes', async () => {
+    const client = open(after(health(10, 5), { 'job.publish': report(false, 12) }));
+    expect((await screen.findByRole('alert')).textContent).toContain(FAILED);
+    client.publish.mockResolvedValue({ requestedAt: 13 });
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText(SOON);
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(client.publish).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('lockdown banner', () => {
   const BANNER = 'LOCKDOWN is on: users cannot write.';
   const locked: Health = { ...health(10, 10), settings: { lockdown: { value: { enabled: true }, updatedAt: 1 } } };
@@ -166,6 +197,32 @@ describe('floating messages', () => {
     expect(screen.getByText('Saved 1.')).toBeTruthy();
     act(() => vi.advanceTimersByTime(1));
     expect(screen.queryByText('Saved 1.')).toBeNull();
+  });
+
+  it('with Undo stays eight seconds, and only its button closes it', () => {
+    vi.useFakeTimers();
+    const undo = vi.fn();
+    const Taker = () => {
+      const toast = useToast();
+      return <button onClick={() => toast('Marked.', undo)}>Mark</button>;
+    };
+    render(
+      <ToastProvider>
+        <Taker />
+      </ToastProvider>,
+    );
+    const mark = () => fireEvent.click(screen.getByRole('button', { name: 'Mark' }));
+    mark();
+    fireEvent.click(screen.getByText('Marked.'));
+    act(() => vi.advanceTimersByTime(7999));
+    expect(screen.getByText('Marked.')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByText('Marked.')).toBeNull();
+    expect(undo).not.toHaveBeenCalled();
+    mark();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Marked.')).toBeNull();
   });
 
   it('shows three at most, and a click closes one', () => {

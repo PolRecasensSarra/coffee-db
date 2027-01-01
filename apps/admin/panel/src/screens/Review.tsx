@@ -361,7 +361,12 @@ export function Review({ id }: { id: string }) {
               <Fact name="Sent">
                 {date(coffee.createdAt)} ({coffee.createdVia})
               </Fact>
-              <Fact name="Changed">{date(coffee.updatedAt)}</Fact>
+              <Fact name="Changed">
+                {date(coffee.updatedAt)} ·{' '}
+                <a className="underline" href={`${href('audit')}?coffee=${id}`}>
+                  History
+                </a>
+              </Fact>
               <Fact name="Barcodes">{barcodes.length === 0 ? '—' : <span className="font-mono">{barcodes.join(', ')}</span>}</Fact>
               {coffee.productUrl === null ? null : (
                 <Fact name="Product page">

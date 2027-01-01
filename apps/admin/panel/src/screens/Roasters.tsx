@@ -10,7 +10,7 @@ import { useLeaveGuard } from '../leave-guard.tsx';
 import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
-import { go, href } from '../router.ts';
+import { go, href, setHashQuery, useHashQuery } from '../router.ts';
 import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 
 function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((roaster: RoasterListItem) => void) | undefined }) {
@@ -72,6 +72,12 @@ function RoasterTable({ items }: { items: RoasterListItem[] }) {
                   <a className={ROW_LINK} href={href('roasters', roaster.id)}>
                     {roaster.name}
                   </a>
+                  {roaster.photoPermission === 'yes' ? (
+                    <span title="Photos allowed" className="-ml-1.5 text-stone-400">
+                      <Icon name="camera" className="size-3.5 shrink-0" />
+                      <span className="sr-only">Photos allowed</span>
+                    </span>
+                  ) : null}
                   {roaster.isNew ? <Badge tone="amber">pending</Badge> : null}
                 </span>
               </td>
@@ -93,9 +99,9 @@ function RoasterTable({ items }: { items: RoasterListItem[] }) {
 
 /**
  * Search by any part of the name. With `all` (the Roasters screen), every
- * roaster is listed A to Z until the admin searches, 20 at a time.
+ * roaster is listed A to Z until the admin searches, 20 at a time; `fresh` is how many are new.
  */
-function RoasterSearch({ label, onPick, without, all = false }: { label: string; onPick?: (roaster: RoasterListItem) => void; without?: string; all?: boolean }) {
+function RoasterSearch({ label, onPick, without, all = false, fresh }: { label: string; onPick?: (roaster: RoasterListItem) => void; without?: string; all?: boolean; fresh?: number | undefined }) {
   const { client } = usePanel();
   const { busy, message, run } = useAction();
   const [text, setText] = useState('');
@@ -153,25 +159,34 @@ function RoasterSearch({ label, onPick, without, all = false }: { label: string;
       {message === undefined ? null : <Notice kind="error">{message}</Notice>}
       {items?.length === 0 ? <Empty>No roasters found.</Empty> : null}
       {items === undefined || items.length === 0 ? null : all ? <RoasterTable items={items} /> : <RoasterList items={items} onPick={onPick} />}
-      {all && found === undefined ? <AllRoasters /> : null}
+      {all && found === undefined ? <AllRoasters fresh={fresh} /> : null}
     </div>
   );
 }
 
-/** Every roaster A to Z: one request when the screen opens, one more per "Load more". */
-function AllRoasters() {
+/** Every roaster A to Z, or only the new ones: one request when the screen opens, one more per "Load more". */
+function AllRoasters({ fresh }: { fresh: number | undefined }) {
   const { client } = usePanel();
-  const list = usePages<RoasterListItem>((cursor) => client.listRoasters(cursor === undefined ? {} : { cursor }));
+  const shown = useHashQuery().get('show') === 'new' ? 'new' : 'all';
+  const list = usePages<RoasterListItem>((cursor) => client.listRoasters({ ...(shown === 'new' ? { isNew: true } : {}), ...(cursor === undefined ? {} : { cursor }) }), shown);
   return (
     <>
-      <h3 className="text-sm font-semibold text-stone-700">All roasters, A to Z</h3>
+      <Segmented
+        label="Roasters shown"
+        value={shown}
+        onChange={(next) => setHashQuery(new URLSearchParams(next === 'new' ? { show: 'new' } : {}))}
+        options={[
+          ['all', 'All'],
+          ['new', fresh === undefined || fresh === 0 ? 'New' : `New ${fresh}`],
+        ]}
+      />
       {list.error === undefined ? null : <Notice kind="error">{list.error}</Notice>}
       {list.items === undefined ? (
         list.error === undefined ? (
           <Loading />
         ) : null
       ) : list.items.length === 0 ? (
-        <Empty>There are no roasters yet.</Empty>
+        <Empty>{shown === 'new' ? 'No new roasters.' : 'There are no roasters yet.'}</Empty>
       ) : (
         <RoasterTable items={list.items} />
       )}
@@ -185,11 +200,14 @@ function AllRoasters() {
 }
 
 export function Roasters() {
+  const { client } = usePanel();
+  /** For the number of new ones. */
+  const stats = useLoad(() => client.stats());
   return (
     <>
       <PageHeader title="Roasters" description="Every roaster A to Z. Search by any part of the name. Open one to fix its details, merge it or delete it." />
       <Section>
-        <RoasterSearch label="Name contains" all />
+        <RoasterSearch label="Name contains" all fresh={stats.data?.roastersPending} />
       </Section>
     </>
   );
@@ -301,9 +319,12 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
   const { client, toast, changed } = usePanel();
   const [into, setInto] = useState<RoasterListItem>();
   const [twins, setTwins] = useState(false);
+  /** The roaster that already has the name just sent; the warning goes once another is typed. */
+  const [sameName, setSameName] = useState<{ id: string; name: string; typing?: boolean }>();
   const [deleting, setDeleting] = useState(false);
   const { busy, message, run } = useAction((error) => {
     if (!(error instanceof AdminApiError)) return;
+    if (error.code === 'duplicate_name') setSameName(error.extra.existing as { id: string; name: string });
     if (error.code === 'duplicate') setTwins(true);
     if (error.code === 'conflict' || error.code === 'wrong_status') reload();
   });
@@ -317,6 +338,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
 
   const remove = () => {
     setDeleting(false);
+    setSameName(undefined);
     run(async () => {
       await client.deleteRoaster(roaster.id, roaster.updatedAt);
       changed();
@@ -329,6 +351,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const fields = fieldsOf(event.currentTarget);
+    setSameName(undefined);
     run(async () => {
       await client.updateRoaster(roaster.id, fields, roaster.updatedAt);
       changed();
@@ -343,6 +366,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
     const target = into;
     setInto(undefined);
     setTwins(false);
+    setSameName(undefined);
     if (target === undefined) return;
     run(async () => {
       await client.mergeRoaster(roaster.id, target.id, roaster.updatedAt);
@@ -368,7 +392,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
           </>
         }
       />
-      {message === undefined || twins ? null : <Notice kind="info">{message}</Notice>}
+      {message === undefined || twins || sameName !== undefined ? null : <Notice kind="info">{message}</Notice>}
       {twins ? (
         <Notice kind="error">
           Both roasters have the same coffee. Merge those coffees first.{' '}
@@ -394,7 +418,22 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
             )}
             {/* Remounted after a reload so the fields show what is stored. */}
             <form key={roaster.updatedAt} ref={form} className="flex max-w-md flex-col gap-3" onInput={check} onSubmit={save}>
-              <TextField label="Name" name="name" required maxLength={120} defaultValue={roaster.name} />
+              <TextField
+                label="Name"
+                name="name"
+                required
+                maxLength={120}
+                defaultValue={roaster.name}
+                onChange={() => setSameName((found) => (found === undefined ? undefined : { ...found, typing: true }))}
+              />
+              {sameName === undefined || sameName.typing === true ? null : (
+                <Notice kind="error">
+                  <a className="underline" href={href('roasters', sameName.id)}>
+                    {sameName.name}
+                  </a>{' '}
+                  already exists. Use another name, or merge them below.
+                </Notice>
+              )}
               {/* Any ISO country: roasters are not only in producing countries. */}
               <TextField label="Country code (2 letters)" name="countryCode" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={roaster.countryCode ?? ''} />
               <TextField label="Website (https)" name="website" maxLength={500} defaultValue={roaster.website ?? ''} />

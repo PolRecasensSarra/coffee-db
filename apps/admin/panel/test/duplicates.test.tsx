@@ -169,6 +169,50 @@ describe('Duplicates screen', () => {
     expect(await screen.findByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
   });
 
+  it('brings pairs back to where they were with Undo', async () => {
+    const { client, user } = open();
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Also same origin and process' }));
+    const second = () => screen.getAllByRole('row').slice(1).map((tr) => within(tr).getAllByRole('link').map((a) => a.textContent).join('/'));
+    const before = second();
+    expect(before).toHaveLength(3);
+    await user.click(screen.getAllByRole('button', { name: 'Not a duplicate' })[0]!);
+    await waitFor(() => expect(second()).toEqual(before.slice(1)));
+    await user.click(screen.getAllByRole('button', { name: 'Not a duplicate' })[0]!);
+    await waitFor(() => expect(second()).toEqual(before.slice(2)));
+    // The first one marked comes back first.
+    await user.click(screen.getAllByRole('button', { name: 'Undo' })[0]!);
+    expect(client.removeNotDuplicate).toHaveBeenCalledWith(id(1), id(2));
+    await waitFor(() => expect(second()).toEqual([before[0], before[2]]));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(second()).toEqual(before));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('brings the pair back after leaving the screen and coming back', async () => {
+    const { client, user } = open();
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await user.click(await screen.findByRole('button', { name: 'Not a duplicate' }));
+    await screen.findByText('Scanned 4 coffees: 0 possible duplicates.');
+    client.notDuplicates.mockResolvedValue({ pairs: [{ first: id(1), second: id(2) }], gone: [], goneRoasters: [] });
+    await user.click(screen.getByRole('link', { name: 'Audit' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+    await user.click(screen.getByRole('link', { name: 'Duplicates' }));
+    await waitFor(() => expect(client.notDuplicates).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Scanned 4 coffees: 1 possible duplicate.')).toBeTruthy();
+  });
+
+  it('says so when it cannot be undone', async () => {
+    const { client, user } = open();
+    client.removeNotDuplicate.mockRejectedValue(apiError('internal', 500));
+    await user.click(await screen.findByRole('button', { name: 'Scan catalog' }));
+    await user.click(await screen.findByRole('button', { name: 'Not a duplicate' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Scanned 4 coffees: 0 possible duplicates.')).toBeTruthy();
+  });
+
   it('keeps the row and says so when it cannot be saved', async () => {
     const { client, user } = open();
     client.addNotDuplicate.mockRejectedValue(apiError('not_found', 404));

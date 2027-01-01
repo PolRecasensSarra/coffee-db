@@ -24,6 +24,9 @@ export const ACTIONS = [
   ['coffee_restore', 'Coffee restored'],
   ['coffee_merge', 'Coffee merged'],
   ['coffee_not_duplicate', 'Marked not a duplicate'],
+  ['coffee_not_duplicate_undo', 'Not a duplicate, undone'],
+  ['suggestion_apply', 'Proposed changes applied'],
+  ['suggestion_reject', 'Proposed changes rejected'],
   ['coffee_photo', 'Photo replaced'],
   ['coffee_photo_delete', 'Photo removed'],
   ['coffee_batch_edit', 'Coffees changed together'],
@@ -72,6 +75,9 @@ const FIELD_LABELS: Record<string, string> = {
   process: 'Process',
   processDetail: 'Process detail',
   percent: 'Percent',
+  website: 'Website',
+  photoPermission: 'Photo permission',
+  photoPermissionAt: 'Permission date',
   weightG: 'Weight (g)',
   form: 'Form',
   barcode: 'Barcode',
@@ -101,6 +107,8 @@ const object = (value: unknown): Fields => (typeof value === 'object' && value !
 
 function one(field: string, value: unknown): string {
   if (field === 'countryCode') return countryName.get(String(value)) ?? String(value);
+  // A day, stored as its midnight UTC.
+  if (field === 'photoPermissionAt' && typeof value === 'number') return new Date(value).toISOString().slice(0, 10);
   const list = LISTS[field as keyof typeof LISTS];
   if (list === undefined) return String(value);
   return catalog.enums[list].find((entry) => entry.value === value)?.label ?? String(value);
@@ -153,6 +161,15 @@ function editChanges(row: AuditRow): Change[] | undefined {
   });
 }
 
+/** "Roast level from Light to Medium; …", or only the names when there are more than three. */
+function changesText(changes: Change[]): string {
+  return changes.length > 3
+    ? `${changes[0]?.label}, ${changes[1]?.label} and ${changes.length - 2} more fields`
+    : changes.map((c) => `${c.label} from ${c.from} to ${c.to}`).join('; ');
+}
+
+const changeLines = (changes: Change[]) => changes.map((c) => `${c.label}: ${c.from} → ${c.to}`);
+
 const join = (...parts: (Part | Part[])[]): Part[] => parts.flat().filter((part) => part !== '');
 
 export function describeAudit(row: AuditRow, me: string): Described {
@@ -184,11 +201,7 @@ export function describeAudit(row: AuditRow, me: string): Described {
     case 'coffee_edit': {
       const changes = editChanges(row);
       if (changes === undefined || changes.length === 0) return say('edited ', coffee);
-      const text =
-        changes.length > 3
-          ? `${changes[0]?.label}, ${changes[1]?.label} and ${changes.length - 2} more fields`
-          : changes.map((c) => `${c.label} from ${c.from} to ${c.to}`).join('; ');
-      return { ...say(`changed ${text} in `, coffee), changes: changes.map((c) => `${c.label}: ${c.from} → ${c.to}`) };
+      return { ...say(`changed ${changesText(changes)} in `, coffee), changes: changeLines(changes) };
     }
     case 'coffee_approve':
       return say('approved ', coffee, reason);
@@ -215,6 +228,14 @@ export function describeAudit(row: AuditRow, me: string): Described {
         typeof after.other === 'string' ? { text: 'another coffee', href: href('coffee', after.other) } : 'another coffee',
         ' as not duplicates',
       );
+    case 'coffee_not_duplicate_undo':
+      return say(
+        'took back that ',
+        coffee,
+        ' and ',
+        typeof after.other === 'string' ? { text: 'another coffee', href: href('coffee', after.other) } : 'another coffee',
+        ' are not duplicates',
+      );
     case 'coffee_photo':
       return say(`replaced the ${side} photo of `, coffee);
     case 'coffee_photo_delete':
@@ -222,8 +243,11 @@ export function describeAudit(row: AuditRow, me: string): Described {
     case 'coffee_batch_edit':
       if (typeof after.discontinued === 'boolean') return say('marked ', coffee, ` as ${after.discontinued ? '' : 'not '}discontinued`);
       return say('moved ', coffee, ' to another roaster');
-    case 'roaster_edit':
-      return say('edited roaster ', roaster);
+    case 'roaster_edit': {
+      const changes = editChanges(row) ?? [];
+      if (changes.length === 0) return say('edited roaster ', roaster);
+      return { ...say(`changed ${changesText(changes)} in roaster `, roaster), changes: changeLines(changes) };
+    }
     case 'roaster_merge':
       return say('merged roaster ', roaster, ' into another');
     case 'roaster_delete':

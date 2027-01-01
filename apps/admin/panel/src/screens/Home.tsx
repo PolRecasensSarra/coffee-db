@@ -51,22 +51,22 @@ interface Part<T> {
 
 const BOX = 'rounded-xl border border-stone-200 bg-white shadow-xs';
 
-const WAITING: { label: string; icon: IconName; page: string; value: (stats: Stats) => number }[] = [
+const WAITING: { label: string; icon: IconName; page: string; query?: string; value: (stats: Stats) => number }[] = [
   { label: 'Pending coffees', icon: 'inbox', page: 'queue', value: (s) => s.coffees.pending ?? 0 },
   { label: 'Proposed changes', icon: 'diff', page: 'queue', value: (s) => s.suggestionsOpen },
   { label: 'Open reports', icon: 'flag', page: 'reports', value: (s) => s.reportsOpen },
-  { label: 'New roasters', icon: 'store', page: 'roasters', value: (s) => s.roastersPending },
+  { label: 'New roasters', icon: 'store', page: 'roasters', query: '?show=new', value: (s) => s.roastersPending },
 ];
 
 function Waiting({ stats }: { stats: Part<Stats> }) {
   if (stats.error !== undefined) return <Notice kind="error">{stats.error}</Notice>;
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {WAITING.map(({ label, icon, page, value }) => {
+      {WAITING.map(({ label, icon, page, query = '', value }) => {
         const n = stats.data === undefined ? undefined : value(stats.data);
         const some = n !== undefined && n > 0;
         return (
-          <a key={label} href={href(page)} className={`${BOX} group flex flex-col gap-3 p-4 no-underline transition-colors hover:border-stone-300`}>
+          <a key={label} href={`${href(page)}${query}`} className={`${BOX} group flex flex-col gap-3 p-4 no-underline transition-colors hover:border-stone-300`}>
             <span className="flex items-center gap-2 text-sm font-medium text-stone-600">
               <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${some ? 'bg-brand-50 text-brand-700 dark:bg-brand-100 dark:text-brand-400' : 'bg-stone-100 text-stone-400'}`}>
                 <Icon name={icon} />

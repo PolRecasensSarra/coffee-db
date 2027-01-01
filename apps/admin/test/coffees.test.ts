@@ -370,6 +370,17 @@ describe('not duplicates', () => {
     expect((await auditsFor(first)).map((a) => a.action)).toContain('coffee_not_duplicate');
   });
 
+  it('takes it back in any order, as many times as asked', async () => {
+    const roaster = await roasterFixture();
+    const [first, second] = [(await coffeeFixture({ roaster })).id, (await coffeeFixture({ roaster })).id].sort() as [string, string];
+    await json(await mark(first, second), 200);
+    for (let n = 0; n < 2; n++) {
+      expect(await json(await h.call('DELETE', '/v1/admin/not-duplicates', { json: { first: second, second: first } }), 200)).toEqual({ first, second });
+      expect((await pairs()).filter((p) => p.first === first)).toEqual([]);
+    }
+    expect((await auditsFor(first)).map((a) => a.action)).toContain('coffee_not_duplicate_undo');
+  });
+
   it('refuses one coffee twice and a coffee that does not exist', async () => {
     const one = await coffeeFixture();
     await json(await mark(one.id, one.id), 400);

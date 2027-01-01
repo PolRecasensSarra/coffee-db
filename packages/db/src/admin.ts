@@ -49,7 +49,10 @@ function auditList(filter: string): string {
 }
 
 /** A pending roaster with a coffee in the queue (see newRoasters). */
-const IS_NEW = "status = 'pending' AND EXISTS (SELECT 1 FROM coffees c WHERE c.roaster_id = roasters.id AND c.status = 'pending') AS is_new";
+const IS_NEW = "status = 'pending' AND EXISTS (SELECT 1 FROM coffees c WHERE c.roaster_id = roasters.id AND c.status = 'pending')";
+
+/** A row of the Roasters list. */
+const ROASTER_COLUMNS = `id, name, name_key, status, country_code, website, coffee_count, photo_permission, ${IS_NEW} AS is_new`;
 
 export const ADMIN_QUERIES = {
   /** When each approved coffee was added, oldest first (Home, block A14). Params: created_at from. */
@@ -78,14 +81,15 @@ export const ADMIN_QUERIES = {
    * Params: after name_key, after id, limit.
    */
   roastersPage:
-    `SELECT id, name, name_key, status, country_code, website, coffee_count, ${IS_NEW} FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ` +
-    'ORDER BY name_key, id LIMIT ?',
+    `SELECT ${ROASTER_COLUMNS} FROM roasters WHERE merged_into IS NULL AND (name_key, id) > (?, ?) ` + 'ORDER BY name_key, id LIMIT ?',
+  /** The new ones only, in the same order and with the same params; reads only the pending roasters (index roasters_pending). */
+  newRoastersPage: `SELECT ${ROASTER_COLUMNS} FROM roasters INDEXED BY roasters_pending WHERE ${IS_NEW} AND (name_key, id) > (?, ?) ` + 'ORDER BY name_key, id LIMIT ?',
   /**
    * Roasters with the text anywhere in their name (block A8), read along the
    * name index (every name_key is above ''). Params: text, limit.
    */
   roastersWithText:
-    `SELECT id, name, status, country_code, website, coffee_count, ${IS_NEW} FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 ` +
+    `SELECT ${ROASTER_COLUMNS} FROM roasters WHERE name_key > '' AND instr(name_key, ?) > 0 ` +
     'AND merged_into IS NULL ORDER BY name_key LIMIT ?',
   /** A roaster's approved coffees: how many, with a front photo and with an SCA score (block A9). Param: roaster id. */
   roasterCoffeeStats:
@@ -365,6 +369,8 @@ export const ADMIN_WRITES = {
     "UPDATE suggestions SET status = ?2, reviewed_by = ?3, reviewed_at = ?4, updated_at = ?4 WHERE id = ?1 AND status = 'open'",
   /** Params: the lower coffee id, the higher one, now. */
   addNotDuplicate: 'INSERT OR IGNORE INTO not_duplicates (first_id, second_id, created_at) VALUES (?1, ?2, ?3)',
+  /** Params: the lower coffee id, the higher one. */
+  removeNotDuplicate: 'DELETE FROM not_duplicates WHERE first_id = ?1 AND second_id = ?2',
   resolveReport: "UPDATE reports SET status = 'resolved' WHERE id = ?1 AND status = 'open'",
   /** Params: coffee id, side, bytes. */
   putPendingPhoto:

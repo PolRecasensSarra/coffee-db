@@ -42,7 +42,12 @@ row; repeating the same id answers `200` with `already: true`.
 `GET /v1/admin/not-duplicates` answers what the Duplicates screen leaves out of
 the published catalog: `pairs` marked as different, and the coffees (`gone`:
 merged or deleted) and roasters (`goneRoasters`) that left since the last
-publication.
+publication. `POST` marks a pair `{ first, second }` and `DELETE`, with the same
+body, takes it back.
+
+`GET /v1/admin/roasters?new=1` lists only the new roasters (pending, with a
+coffee in the queue). Giving a roaster the name of another one answers `409
+duplicate_name` with `existing`.
 
 - Every write is one `batch()` that ends with its `audit_log` row, its
   event (outbox) and the counters it moves.

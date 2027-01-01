@@ -3,9 +3,11 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Icon } from './icons.tsx';
 
 const SHOWN_MS = 3000;
+const UNDO_MS = 8000;
 const MAX_SHOWN = 3;
 
-type Show = (text: string) => void;
+/** With `undo`, a button that takes it back; it stays longer. */
+type Show = (text: string, undo?: () => void) => void;
 
 const ToastContext = createContext<Show | null>(null);
 
@@ -16,11 +18,11 @@ export function useToast(): Show {
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
+  const [toasts, setToasts] = useState<{ id: number; text: string; undo?: (() => void) | undefined }[]>([]);
   const next = useRef(0);
-  const show = useCallback<Show>((text) => {
+  const show = useCallback<Show>((text, undo) => {
     const id = next.current++;
-    setToasts((now) => [...now, { id, text }].slice(-MAX_SHOWN));
+    setToasts((now) => [...now, { id, text, undo }].slice(-MAX_SHOWN));
   }, []);
   const close = useCallback((id: number) => setToasts((now) => now.filter((toast) => toast.id !== id)), []);
   return (
@@ -29,18 +31,35 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {/* Always there, so screen readers announce what is added to it. */}
       <div role="status" aria-live="polite" className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
         {toasts.map((toast) => (
-          <Toast key={toast.id} id={toast.id} text={toast.text} close={close} />
+          <Toast key={toast.id} id={toast.id} text={toast.text} undo={toast.undo} close={close} />
         ))}
       </div>
     </ToastContext.Provider>
   );
 }
 
-function Toast({ id, text, close }: { id: number; text: string; close: (id: number) => void }) {
+function Toast({ id, text, undo, close }: { id: number; text: string; undo: (() => void) | undefined; close: (id: number) => void }) {
   useEffect(() => {
-    const timer = setTimeout(() => close(id), SHOWN_MS);
+    const timer = setTimeout(() => close(id), undo === undefined ? SHOWN_MS : UNDO_MS);
     return () => clearTimeout(timer);
-  }, [id, close]);
+  }, [id, undo, close]);
+  if (undo !== undefined) {
+    return (
+      <div className="flex max-w-sm items-center gap-4 rounded-lg bg-stone-900 py-1.5 pr-1.5 pl-4 text-sm font-medium text-white shadow-lg dark:bg-stone-100 dark:text-stone-900">
+        {text}
+        <button
+          type="button"
+          className="cursor-pointer rounded-md px-2.5 py-1 font-semibold text-amber-300 hover:bg-white/10 dark:text-amber-400"
+          onClick={() => {
+            close(id);
+            undo();
+          }}
+        >
+          Undo
+        </button>
+      </div>
+    );
+  }
   return (
     <button
       type="button"

@@ -125,6 +125,39 @@ describe('roasters', () => {
     expect(mine).toEqual([...names].sort());
   });
 
+  it('lists only the new ones A to Z, paged, with their photo permission', async () => {
+    const roaster = async (name: string, status: 'pending' | 'approved', coffee: string) => {
+      const id = await roasterFixture({ name, status });
+      await coffeeFixture({ roaster: id, status: coffee });
+      return id;
+    };
+    const zulu = await roaster('Nova Zulu', 'pending', 'pending');
+    const alfa = await roaster('Nova Alfa', 'pending', 'pending');
+    const waits = await roaster('Nova Done', 'pending', 'rejected');
+    const known = await roaster('Nova Known', 'approved', 'pending');
+    await sql("UPDATE roasters SET photo_permission = 'yes' WHERE id = ?", alfa);
+    type Body = { items: { id: string; isNew: boolean; photoPermission: string | null }[]; cursor: string | null };
+    const all: Body['items'] = [];
+    let cursor: string | null = null;
+    do {
+      const res = await h.call('GET', `/v1/admin/roasters?new=1&limit=1${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`);
+      expect(res.status).toBe(200);
+      const page = (await res.json()) as Body;
+      all.push(...page.items);
+      cursor = page.cursor;
+    } while (cursor !== null);
+    expect(all.filter((r) => [zulu, alfa, waits, known].includes(r.id))).toMatchObject([
+      { id: alfa, isNew: true, photoPermission: 'yes' },
+      { id: zulu, isNew: true, photoPermission: null },
+    ]);
+    expect(all.every((r) => r.isNew)).toBe(true);
+    const found = (await (await h.call('GET', '/v1/admin/roasters?q=nova')).json()) as Body;
+    expect(found.items.find((r) => r.id === alfa)).toMatchObject({ photoPermission: 'yes' });
+    expect(found.items[0]).not.toHaveProperty('nameKey');
+    expect((await h.call('GET', '/v1/admin/roasters?new=1&q=nova')).status).toBe(400);
+    expect((await h.call('GET', '/v1/admin/roasters?new=0')).status).toBe(400);
+  });
+
   it('refuses a broken A-to-Z cursor, and a cursor with q', async () => {
     expect((await h.call('GET', `/v1/admin/roasters?cursor=${'x'.repeat(40)}`)).status).toBe(400);
     expect((await h.call('GET', `/v1/admin/roasters?q=nomad&cursor=${'0'.repeat(40)}`)).status).toBe(400);
@@ -168,12 +201,33 @@ describe('roasters', () => {
 
   it('edits with If-Match and audits', async () => {
     const id = await roasterFixture();
+    const old = (await row<{ name: string }>('SELECT name FROM roasters WHERE id = ?', id))?.name;
     const res = await h.call('PUT', `/v1/admin/roasters/${id}`, { json: { name: 'Right Side Coffee', countryCode: 'ES', website: 'https://example.com' }, ifMatch: await roasterAt(id) });
     expect(res.status).toBe(200);
     expect(await row('SELECT name, country_code, website FROM roasters WHERE id = ?', id)).toEqual({ name: 'Right Side Coffee', country_code: 'ES', website: 'https://example.com' });
-    expect(await row("SELECT action FROM audit_log WHERE roaster_id = ? AND action = 'roaster_edit'", id)).toEqual({ action: 'roaster_edit' });
+    const audit = await row<{ before: string; after: string }>("SELECT before, after FROM audit_log WHERE roaster_id = ? AND action = 'roaster_edit'", id);
+    const empty = { photoPermission: null, photoPermissionAt: null };
+    expect(JSON.parse(audit!.before)).toEqual({ name: old, countryCode: null, website: null, ...empty });
+    expect(JSON.parse(audit!.after)).toEqual({ name: 'Right Side Coffee', countryCode: 'ES', website: 'https://example.com', ...empty });
     expect((await h.call('PUT', `/v1/admin/roasters/${id}`, { json: { name: 'Again' }, ifMatch: 1 })).status).toBe(409);
     expect((await h.call('PUT', `/v1/admin/roasters/${id}`, { json: { name: 'x', website: 'http://plain.example' }, ifMatch: await roasterAt(id) })).status).toBe(400);
+  });
+
+  it('refuses the name of another roaster, and lets one that already had a twin be edited', async () => {
+    const taken = await roasterFixture({ name: 'Taken Name' });
+    const gone = await roasterFixture({ name: 'Old Name' });
+    await sql("UPDATE roasters SET status = 'merged', merged_into = ? WHERE id = ?", taken, gone);
+    const id = await roasterFixture({ name: 'Free Name' });
+    const put = async (roaster: string, json: Record<string, unknown>) => h.call('PUT', `/v1/admin/roasters/${roaster}`, { json, ifMatch: await roasterAt(roaster) });
+    const at = await roasterAt(id);
+    const refused = await put(id, { name: 'TAKEN  Name Coffee', countryCode: 'ES' });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'duplicate_name', existing: { id: taken, name: 'Taken Name' } });
+    expect(await row('SELECT name, country_code, updated_at FROM roasters WHERE id = ?', id)).toEqual({ name: 'Free Name', country_code: null, updated_at: at });
+    // The name of a merged one is free.
+    expect((await put(id, { name: 'Old Name' })).status).toBe(200);
+    const twin = await roasterFixture({ name: 'Taken Name' });
+    expect((await put(twin, { name: 'Taken Name Coffee', countryCode: 'PT' })).status).toBe(200);
   });
 
   it('merging an approved roaster into a pending one approves it; a pending one does not', async () => {

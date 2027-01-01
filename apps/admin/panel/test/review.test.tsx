@@ -102,6 +102,7 @@ describe('review', () => {
     expect(calls()).toEqual(['whoami', 'getCoffee']);
     expect(screen.getByRole('link', { name: 'author-1' }).getAttribute('href')).toBe('#/users/author-1');
     expect(screen.getByText('4006381333931')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'History' }).getAttribute('href')).toBe(`#/audit?coffee=${A}`);
     expect(screen.queryByRole('link', { name: 'javascript:alert(1)' })).toBeNull();
     expect(screen.getByText('No front photo')).toBeTruthy();
   });

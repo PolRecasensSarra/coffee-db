@@ -187,12 +187,15 @@ export function createAdminClient(options: AdminClientOptions) {
     // Duplicates: pairs that are not the same coffee
     notDuplicates: () => call<NotDuplicates>('GET', '/v1/admin/not-duplicates'),
     addNotDuplicate: (first: string, second: string) => call<CoffeePair>('POST', '/v1/admin/not-duplicates', { json: { first, second } }),
+    /** Takes that back. */
+    removeNotDuplicate: (first: string, second: string) => call<CoffeePair>('DELETE', '/v1/admin/not-duplicates', { json: { first, second } }),
     // Roasters
     searchRoasters: (q: string) => call<{ items: RoasterListItem[] }>('GET', '/v1/admin/roasters', { query: { q } }),
     /** Which coffee holds a barcode (block 22). */
     coffeeByBarcode: (code: string) => call<{ barcode: string; coffeeId: string }>('GET', `/v1/admin/barcodes/${encodeURIComponent(code)}`),
-    /** Every roaster A to Z, 20 at a time (block 22). */
-    listRoasters: (query: PageQuery = {}) => call<Page<RoasterListItem>>('GET', '/v1/admin/roasters', { query: page(query) }),
+    /** Every roaster A to Z, or only the new ones, 20 at a time (block 22). */
+    listRoasters: ({ isNew, ...query }: PageQuery & { isNew?: boolean } = {}) =>
+      call<Page<RoasterListItem>>('GET', '/v1/admin/roasters', { query: { new: isNew === true ? '1' : undefined, ...page(query) } }),
     getRoaster: (id: string) => call<RoasterDetail>('GET', `/v1/admin/roasters/${seg(id)}`),
     updateRoaster: (id: string, fields: RoasterFields, updatedAt: number) =>
       call<{ id: string; updatedAt: number }>('PUT', `/v1/admin/roasters/${seg(id)}`, { json: fields, updatedAt }),
