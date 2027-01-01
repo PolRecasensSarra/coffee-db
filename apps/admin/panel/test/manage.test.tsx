@@ -173,6 +173,7 @@ describe('replacing a photo', () => {
     barcodes: [],
     roaster: null,
     similar: [],
+    reports: [],
   } as unknown as CoffeeDetail;
   const file = (type: string, size = 10) => new File([new Uint8Array(size)], 'p', { type });
 
@@ -432,8 +433,8 @@ describe('roasters', () => {
 });
 
 describe('users', () => {
-  const user: User = { uid: 'u-1', createdAt: 1, pendingCount: 2, approvedCount: 5, dayCount: 3, lastSubmitAt: null, banned: false };
-  const listed = { uid: 'u-1', createdAt: 1, lastSubmitAt: 2, approvedCount: 5, pendingCount: 2, banned: false };
+  const user: User = { uid: 'u-1', createdAt: 1, pendingCount: 2, approvedCount: 5, dayCount: 3, lastSubmitAt: null, lastSentAt: null, banned: false };
+  const listed = { uid: 'u-1', createdAt: 1, lastSentAt: 2, approvedCount: 5, pendingCount: 2, banned: false };
   const row = async (uid: string) => (await screen.findByRole('link', { name: uid })).closest('tr') as HTMLElement;
   const card = (uid: string) => screen.queryByRole('complementary', { name: uid });
   const press = async (uid: string) => userEvent.click((await row(uid)).lastElementChild as HTMLElement);
@@ -500,6 +501,37 @@ describe('users', () => {
     expect(client.listUsers).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the last things they sent, with a link to their coffees in the first state they have', async () => {
+    const client = setup();
+    client.getUser.mockResolvedValue({ ...user, lastSentAt: 5 });
+    client.sentBy.mockResolvedValue({
+      items: [
+        { kind: 'suggestion', id: 's-1', name: 'Guji', status: 'open' },
+        { kind: 'coffee', id: 'c-1', name: 'Kiambu', roasterName: 'Nomad', status: 'rejected' },
+      ],
+      states: ['merged', 'rejected', 'deleted'],
+    });
+    open('#/users/u-1', client);
+    await screen.findByText('Last sent');
+    expect((card('u-1') as HTMLElement).textContent).toContain(`Last submission${date(5)}`);
+    expect(screen.getByRole('link', { name: 'Guji' }).getAttribute('href')).toBe('#/suggestion/s-1');
+    expect(screen.getByText('Proposed changes').closest('li')?.textContent).toBe('GujiProposed changesOpen');
+    expect(screen.getByRole('link', { name: 'Kiambu' }).getAttribute('href')).toBe('#/coffee/c-1');
+    expect(screen.getByRole('link', { name: 'See in Catalog' }).getAttribute('href')).toBe('#/catalog?author=u-1&status=rejected');
+  });
+
+  it('has no link to the Catalog for someone who only proposes changes, and nothing for who sent nothing', async () => {
+    const client = setup();
+    client.sentBy.mockResolvedValue({ items: [{ kind: 'suggestion', id: 's-1', name: 'Guji', status: 'applied' }], states: [] });
+    open('#/users/u-1', client);
+    await screen.findByText('Applied');
+    expect(screen.queryByRole('link', { name: 'See in Catalog' })).toBeNull();
+    client.sentBy.mockResolvedValue({ items: [], states: [] });
+    window.location.hash = '#/users/u-2';
+    await waitFor(() => expect(card('u-2')).not.toBeNull());
+    expect(screen.queryByText('Last sent')).toBeNull();
+  });
+
   it('copies the uid', async () => {
     userEvent.setup();
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
@@ -526,7 +558,7 @@ describe('users', () => {
 });
 
 describe('reports', () => {
-  const report: Report = { id: 'r1', coffeeId: A, reason: 'spam', text: '<img src=x onerror=alert(1)>', createdAt: 1, status: 'open', coffeeName: 'Guji', coffeeStatus: 'approved', roasterName: 'Nomad' };
+  const report: Report = { id: 'r1', coffeeId: A, reason: 'spam', text: '<img src=x onerror=alert(1)>', createdAt: 1, createdBy: null, status: 'open', coffeeName: 'Guji', coffeeStatus: 'approved', roasterName: 'Nomad' };
 
   it('pages, shows the text as text, and resolves without reading the list again', async () => {
     const client = fakeClient();
@@ -552,9 +584,9 @@ describe('reports', () => {
     client.getCoffee.mockResolvedValueOnce({ coffee: { createdBy: 'u-9' } } as unknown as CoffeeDetail);
     client.getUser.mockRejectedValue(apiError('not_found', 404));
     open('#/reports', client);
-    await userEvent.click(await screen.findByRole('button', { name: 'Author' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Coffee author' }));
     await screen.findByText('That coffee has no author.');
-    await click('Author');
+    await click('Coffee author');
     await waitFor(() => expect(window.location.hash).toBe('#/users/u-9'));
   });
 });

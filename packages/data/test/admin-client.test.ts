@@ -35,6 +35,8 @@ const ROUTES: Case[] = [
     '/v1/admin/coffees?status=approved&sort=za&country=ET&process=washed&roast=dark&photo=0&discontinued=1&decaf=0',
     {},
   ],
+  ['searchCoffees of a user', (c) => c.searchCoffees({ status: 'approved', author: 'u1' }), 'GET', '/v1/admin/coffees?status=approved&author=u1', {}],
+  ['sentBy', (c) => c.sentBy('u 1'), 'GET', '/v1/admin/users/u%201/sent', {}],
   ['searchCoffees of a roaster', (c) => c.searchCoffees({ status: 'approved', roaster: 'r1' }), 'GET', '/v1/admin/coffees?status=approved&roaster=r1&sort=az', {}],
   ['getCoffee', (c) => c.getCoffee('a/b'), 'GET', '/v1/admin/coffees/a%2Fb', {}],
   ['createCoffee', (c) => c.createCoffee(coffee), 'POST', '/v1/admin/coffees', { body: coffee }],

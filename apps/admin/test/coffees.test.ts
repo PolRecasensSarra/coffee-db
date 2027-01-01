@@ -269,6 +269,14 @@ describe('GET /v1/admin/coffees', () => {
       expect([...found.ids].sort(), filter).toEqual([...expected].sort());
       expect(found.total, filter).toBe(expected.length);
     }
+    // And by who sent them, with other filters too.
+    const author = (await row<{ created_by: string }>('SELECT created_by FROM coffees WHERE id = ?', b))?.created_by;
+    await sql('UPDATE coffees SET created_by = ? WHERE id = ?', author, c);
+    await coffeeFixture({ name: 'filt delta', status: 'approved', author: author! });
+    expect(await walk(`status=approved&roaster=${roaster}&author=${author}`)).toEqual({ ids: [c, b], total: 2 });
+    expect(await walk(`status=approved&author=${author}&photo=1`)).toEqual({ ids: [c], total: 1 });
+    expect((await walk(`status=approved&author=${author}`)).total).toBe(3);
+    expect(await walk(`status=pending&author=${author}`)).toEqual({ ids: [], total: 0 });
     // The same filters with a search, and with the roaster typed (the third way of searching).
     expect(await walk('status=approved&q=filt&country=KE')).toEqual({ ids: [b], total: 1 });
     expect(await walk('status=approved&q=zumbador%20filt&photo=1')).toEqual({ ids: [c], total: 1 });
@@ -299,7 +307,7 @@ describe('GET /v1/admin/coffees', () => {
     expect((await h.call('GET', `${url}&sort=za&cursor=${encodeURIComponent(cursor)}`)).status).toBe(400);
   });
 
-  it.each(['status=nope', '', 'status=pending&extra=1', 'status=pending&status=approved', 'status=pending&process=foo', 'status=pending&sort=old', 'status=pending&country=et', 'status=pending&photo=yes'])('refuses ?%s', async (query) => {
+  it.each(['status=nope', '', 'status=pending&extra=1', 'status=pending&status=approved', 'status=pending&process=foo', 'status=pending&sort=old', 'status=pending&country=et', 'status=pending&photo=yes', 'status=pending&author=a%20b'])('refuses ?%s', async (query) => {
     expect((await h.call('GET', `/v1/admin/coffees?${query}`)).status).toBe(400);
   });
 });
@@ -322,6 +330,23 @@ describe('GET /v1/admin/coffees/{id}', () => {
     expect(body.roaster.id).toBe(roaster);
     expect(body.similar.map((s) => s.id)).toContain(twin.id);
     expect(body.similar.map((s) => s.id)).not.toContain(one.id);
+  });
+
+  it('gives its open reports, oldest first, with who sent them', async () => {
+    const coffee = await coffeeFixture({ status: 'approved', author: 'reporter-1' });
+    const report = (n: number, by: string | null, at: number, status: string) =>
+      sql(
+        "INSERT INTO reports (id, coffee_id, reason, text, created_by, created_at, status) VALUES (?, ?, 'wrongData', ?, ?, ?, ?)",
+        `0199eeee-0000-7000-8000-00000000010${n}`, coffee.id, n === 1 ? 'Bad origin' : null, by, at, status,
+      );
+    await report(2, null, 20, 'open');
+    await report(1, 'reporter-1', 10, 'open');
+    await report(3, null, 5, 'resolved');
+    const { reports } = await json<{ reports: unknown[] }>(await h.call('GET', `/v1/admin/coffees/${coffee.id}`), 200);
+    expect(reports).toEqual([
+      { id: '0199eeee-0000-7000-8000-000000000101', reason: 'wrongData', text: 'Bad origin', createdAt: 10, createdBy: 'reporter-1' },
+      { id: '0199eeee-0000-7000-8000-000000000102', reason: 'wrongData', text: null, createdAt: 20, createdBy: null },
+    ]);
   });
 
   it('404 for an unknown or malformed id', async () => {

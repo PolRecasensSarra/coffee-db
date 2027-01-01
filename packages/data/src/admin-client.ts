@@ -26,6 +26,7 @@ import type {
   RoasterDetail,
   RoasterListItem,
   Saved,
+  Sent,
   AddedPerWeek,
   Stats,
   SuggestionDetail,
@@ -142,12 +143,12 @@ export function createAdminClient(options: AdminClientOptions) {
     // Coffees
     queue: (query: PageQuery = {}) => call<QueuePage>('GET', '/v1/admin/queue', { query: page(query) }),
     searchCoffees: (query: PageQuery & CoffeeFilters) => {
-      const { status, q, roaster, country, process, roast } = query;
+      const { status, q, roaster, country, process, roast, author } = query;
       const flag = (value: boolean | undefined) => (value === undefined ? undefined : value ? '1' : '0');
       // One roaster's coffees (its page) stay A to Z.
       const sort = query.sort ?? (roaster === undefined ? undefined : 'az');
       return call<Page<CoffeeListItem>>('GET', '/v1/admin/coffees', {
-        query: { status, q, roaster, sort, country, process, roast, photo: flag(query.photo), discontinued: flag(query.discontinued), decaf: flag(query.decaf), ...page(query) },
+        query: { status, q, roaster, sort, country, process, roast, photo: flag(query.photo), discontinued: flag(query.discontinued), decaf: flag(query.decaf), author, ...page(query) },
       });
     },
     getCoffee: (id: string) => call<CoffeeDetail>('GET', coffee(id)),
@@ -201,9 +202,11 @@ export function createAdminClient(options: AdminClientOptions) {
     mergeRoaster: (id: string, into: string, updatedAt: number) =>
       call<Merged>('POST', `/v1/admin/roasters/${seg(id)}/merge`, { json: { into }, updatedAt }),
     // Users and reports
-    /** Those who sent a coffee, most recent first, 50 at a time. */
+    /** Those who sent a coffee or a proposed change, most recent first, 50 at a time. */
     listUsers: (query: PageQuery = {}) => call<Page<UserListItem>>('GET', '/v1/admin/users', { query: page(query) }),
     getUser: (uid: string) => call<User>('GET', `/v1/admin/users/${seg(uid)}`),
+    /** The last 10 things they sent. */
+    sentBy: (uid: string) => call<Sent>('GET', `/v1/admin/users/${seg(uid)}/sent`),
     banUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/ban`),
     unbanUser: (uid: string) => call<{ uid: string; banned: boolean }>('POST', `/v1/admin/users/${seg(uid)}/unban`),
     reports: (query: PageQuery & { status?: Report['status'] } = {}) =>

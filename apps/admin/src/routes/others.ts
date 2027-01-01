@@ -197,6 +197,10 @@ export async function deleteRoaster(c: AdminCtx, deps: AdminDeps) {
 
 // ---------------------------------------------------------------- users
 
+interface SentRow extends Record<string, unknown> {
+  created_at: number;
+}
+
 function uidParam(c: AdminCtx): string {
   const uid = c.req.param('uid') ?? '';
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw notFound();
@@ -205,7 +209,7 @@ function uidParam(c: AdminCtx): string {
 
 const usersSchema = z.strictObject({ cursor: z.string().max(150).optional(), limit: z.coerce.number().int().min(1).max(50).optional() });
 
-/** GET /v1/admin/users: those who sent a coffee, most recent submission first. */
+/** GET /v1/admin/users: those who sent a coffee or a proposed change, most recent first. */
 export async function listUsers(c: AdminCtx) {
   const query = readQuery(c, usersSchema);
   const limit = query.limit ?? 50;
@@ -215,14 +219,14 @@ export async function listUsers(c: AdminCtx) {
     if (match === null) throw badRequest(['cursor']);
     before = [Number(match[1]), match[2] as string];
   }
-  const rows = await c.get('db').all<{ uid: string; last_submit_at: number } & Record<string, unknown>>({
+  const rows = await c.get('db').all<{ uid: string; last_sent_at: number } & Record<string, unknown>>({
     sql: ADMIN_QUERIES.usersPage,
     params: [before[0], before[1], limit + 1],
   });
   const items = rows.slice(0, limit);
   const last = items.at(-1);
   const more = rows.length > limit && last !== undefined;
-  return c.json({ items: items.map((r) => view(r)), cursor: more ? `${last.last_submit_at}_${last.uid}` : null, more });
+  return c.json({ items: items.map((r) => view(r)), cursor: more ? `${last.last_sent_at}_${last.uid}` : null, more });
 }
 
 /** GET /v1/admin/users/{uid}: their counters (no email: it lives in Auth). */
@@ -230,6 +234,21 @@ export async function getUser(c: AdminCtx) {
   const row = await c.get('db').first<Record<string, unknown>>({ sql: CATALOG_QUERIES.userByUid, params: [uidParam(c)] });
   if (row === null) throw notFound();
   return c.json(view(row));
+}
+
+/** GET /v1/admin/users/{uid}/sent: the last 10 things they sent, coffees and proposed changes, and the states they have coffees in. */
+export async function getSent(c: AdminCtx) {
+  const uid = uidParam(c);
+  const [coffees, suggestions, states] = (await c.get('db').batch([
+    { sql: ADMIN_QUERIES.userCoffees, params: [uid] },
+    { sql: ADMIN_QUERIES.userSuggestions, params: [uid] },
+    { sql: ADMIN_QUERIES.userCoffeeStates, params: [uid] },
+  ])) as unknown as [SentRow[], SentRow[], { status: string }[]];
+  const items = [...coffees.map((row) => ({ kind: 'coffee', row })), ...suggestions.map((row) => ({ kind: 'suggestion', row }))]
+    .sort((a, b) => b.row.created_at - a.row.created_at)
+    .slice(0, 10)
+    .map(({ kind, row }) => ({ kind, ...view(row, ['created_at']) }));
+  return c.json({ items, states: states.map((state) => state.status) });
 }
 
 /** POST /v1/admin/users/{uid}/ban · unban. */

@@ -290,7 +290,7 @@ describe('notices', () => {
   const event = (id: number, at: number) =>
     sql("INSERT INTO events (id, type, created_at) VALUES (?, 'coffee_approved', ?)", `0199eeee-0000-7000-8000-00000000000${id}`, at);
 
-  it.each(['coffees.pending', 'reports.open'])('queues one summary a day while %s is above zero', async (key) => {
+  it.each(['coffees.pending', 'reports.open', 'suggestions.open'])('queues one summary a day while %s is above zero', async (key) => {
     await stat(key, 2);
     await due();
     await run(on(), day);
@@ -306,6 +306,7 @@ describe('notices', () => {
 
   it('queues no summary with nothing to review, or with notices off', async () => {
     await stat('coffees.pending', 0);
+    await stat('suggestions.open', 0);
     await due();
     await run(on(), day);
     await sql("UPDATE stats SET value = 3 WHERE key = 'coffees.pending'");

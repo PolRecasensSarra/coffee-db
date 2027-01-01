@@ -18,5 +18,8 @@ export function ago(ms: number, now: number): string {
   return new Date(ms).toLocaleDateString('en', { month: 'short', day: 'numeric' });
 }
 
+/** A uid cut short, as the lists show it. */
+export const shortUid = (uid: string) => (uid.length > 12 ? `${uid.slice(0, 12)}…` : uid);
+
 /** Anything the database holds, as plain text. */
 export const asText = (value: unknown) => (value === null || value === undefined ? '—' : typeof value === 'string' ? value : JSON.stringify(value));

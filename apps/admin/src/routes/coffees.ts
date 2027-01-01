@@ -145,6 +145,8 @@ const listSchema = z.strictObject({
   photo: flag,
   discontinued: flag,
   decaf: flag,
+  /** Only what this user sent. */
+  author: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
   cursor: z.string().max(240).optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
@@ -208,7 +210,7 @@ export async function listCoffees(c: AdminCtx) {
   }
   const cursor = listCursor(query.cursor, sort, typed !== '');
   const bit = (value: '0' | '1' | undefined) => (value === undefined ? null : Number(value));
-  /** ?1 to ?10 of the list queries, for one way of searching. */
+  /** ?1 to ?11 of the list queries, for one way of searching. */
   const filters = (either: string, roaster: string | null, name: string) => [
     query.status,
     either,
@@ -220,6 +222,7 @@ export async function listCoffees(c: AdminCtx) {
     bit(query.photo),
     bit(query.discontinued),
     bit(query.decaf),
+    query.author ?? null,
   ];
   const roaster = query.roaster ?? null;
   const own = typed === '' ? '' : searchKey(typed);
@@ -316,7 +319,7 @@ export async function addNotDuplicate(c: AdminCtx, deps: AdminDeps) {
   return c.json({ first, second });
 }
 
-/** GET /v1/admin/coffees/{id}: the whole card and its similar coffees, recomputed now. */
+/** GET /v1/admin/coffees/{id}: the whole card, its open reports and its similar coffees, recomputed now. */
 export async function getCoffee(c: AdminCtx) {
   const id = idParam(c);
   const db = c.get('db');
@@ -328,11 +331,17 @@ export async function getCoffee(c: AdminCtx) {
   ])) as unknown as [CoffeeRow[], Record<string, unknown>[], Record<string, unknown>[], { barcode: string }[]];
   const coffee = coffees[0];
   if (coffee === undefined) throw notFound();
-  const [roasters, candidates, different] = (await db.batch([
+  const [roasters, candidates, different, reports] = (await db.batch([
     { sql: CATALOG_QUERIES.roasterById, params: [coffee.roaster_id] },
     { sql: CATALOG_QUERIES.sameRoasterCandidates, params: [coffee.roaster_id] },
     { sql: ADMIN_QUERIES.notDuplicatesOf, params: [id] },
-  ])) as unknown as [Record<string, unknown>[], { id: string; name: string; name_key: string; status: string; components: string | null }[], { first_id: string; second_id: string }[]];
+    { sql: ADMIN_QUERIES.openReportsOfCoffee, params: [id] },
+  ])) as unknown as [
+    Record<string, unknown>[],
+    { id: string; name: string; name_key: string; status: string; components: string | null }[],
+    { first_id: string; second_id: string }[],
+    Record<string, unknown>[],
+  ];
   const components = componentsKey(origins.map((o) => ({ countryCode: String(o.country_code), process: (o.process as string | null) ?? null })));
   // Those the admin said are different (Duplicates) are not similar any more.
   const apart = new Set(different.map((pair) => (pair.first_id === id ? pair.second_id : pair.first_id)));
@@ -348,6 +357,7 @@ export async function getCoffee(c: AdminCtx) {
     barcodes: barcodes.map((row) => row.barcode),
     roaster: roasters[0] === undefined ? null : view(roasters[0]),
     similar,
+    reports: reports.map((r) => view(r)),
   });
 }
 

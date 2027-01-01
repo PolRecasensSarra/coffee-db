@@ -37,6 +37,14 @@ describe('POST /v1/coffees/:id/suggestions', () => {
     expect(await row('SELECT edition, status FROM coffees WHERE id = ?', id)).toEqual({ edition: null, status: 'approved' });
   });
 
+  it('notes when the user last sent something, and leaves the limit between coffees alone', async () => {
+    const id = await approved();
+    await sql('UPDATE users SET last_sent_at = NULL, last_submit_at = 5 WHERE uid = ?', USER_UID);
+    expect((await send(id, { edition: 'Winter lot' })).status).toBe(201);
+    const user = await row<{ sent: number; submit: number }>('SELECT last_sent_at AS sent, last_submit_at AS submit FROM users WHERE uid = ?', USER_UID);
+    expect(user).toEqual({ sent: (await row<{ at: number }>('SELECT created_at AS at FROM suggestions WHERE coffee_id = ?', id))?.at, submit: 5 });
+  });
+
   it('a new change takes the place of the open one; the same one again is nothing', async () => {
     const id = await approved();
     expect((await send(id, { edition: 'First' })).status).toBe(201);

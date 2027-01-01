@@ -80,7 +80,8 @@ export const JOBS_WRITES = {
   insertDigest:
     "INSERT INTO events (id, type, created_at) SELECT ?1, 'digest.daily', ?2 " +
     "WHERE (EXISTS (SELECT 1 FROM stats WHERE key = 'coffees.pending' AND value > 0) " +
-    "OR EXISTS (SELECT 1 FROM stats WHERE key = 'reports.open' AND value > 0)) " +
+    "OR EXISTS (SELECT 1 FROM stats WHERE key = 'reports.open' AND value > 0) " +
+    "OR EXISTS (SELECT 1 FROM stats WHERE key = 'suggestions.open' AND value > 0)) " +
     "AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'alerts' AND json_extract(meta.value, '$.digest') = ?3)",
   /** Notices nobody could send in time are given up. Params: created before, now. */
   expireEvents:

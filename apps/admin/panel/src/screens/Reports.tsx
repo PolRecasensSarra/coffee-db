@@ -7,6 +7,7 @@ import { date } from '../format.ts';
 import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { go, href } from '../router.ts';
+import { Sender } from '../sender.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
 
 export function Reports() {
@@ -61,12 +62,14 @@ export function Reports() {
             <li key={report.id} className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="red">{report.reason}</Badge>
-                <span className="text-xs text-stone-500">{date(report.createdAt)}</span>
+                <span className="text-xs text-stone-500">
+                  {date(report.createdAt)} · sent by <Sender uid={report.createdBy} />
+                </span>
                 {report.status === 'resolved' ? <Badge tone="neutral">resolved</Badge> : null}
               </div>
               <p className="break-all text-stone-800">{report.text ?? '—'}</p>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="mr-auto flex flex-wrap items-center gap-1.5">
+                <div className="mr-auto flex max-sm:w-full flex-wrap items-center gap-1.5">
                   {report.coffeeName === null ? (
                     <span className="text-stone-500">Coffee no longer exists</span>
                   ) : (
@@ -80,7 +83,7 @@ export function Reports() {
                   )}
                 </div>
                 <Button disabled={busy} onClick={() => author(report.coffeeId)}>
-                  Author
+                  Coffee author
                 </Button>
                 {report.status === 'open' ? (
                   <Button variant="primary" disabled={busy} onClick={() => resolve(report.id)}>

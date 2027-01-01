@@ -106,12 +106,12 @@ describe('lookupEmails', () => {
 });
 
 describe('emails in Users', () => {
-  const listed = { uid: 'u-1', createdAt: 1, lastSubmitAt: 2, approvedCount: 5, pendingCount: 2, banned: false };
+  const listed = { uid: 'u-1', createdAt: 1, lastSentAt: 2, approvedCount: 5, pendingCount: 2, banned: false };
 
   function open(googleClientId: string) {
     const client = fakeClient();
     client.listUsers.mockResolvedValue({ items: [listed, { ...listed, uid: 'u-2' }], cursor: null, more: false });
-    client.getUser.mockResolvedValue({ ...listed, dayCount: 1 });
+    client.getUser.mockResolvedValue({ ...listed, lastSubmitAt: null, dayCount: 1 });
     window.location.hash = '#/users/u-1';
     render(<App auth={fakeAuth()} client={client} projectId="remembrew-dev" googleClientId={googleClientId} />);
   }

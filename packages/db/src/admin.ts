@@ -17,7 +17,7 @@ const LIST_COLUMNS =
  * their name index (every name_key is above ''), not one per coffee.
  * Params: ?1 status, ?2 text in the name or the roaster's name ('' = any), ?3 roaster id or NULL,
  * ?4 text in the name only ('' = any), ?5 country or NULL, ?6 process or NULL, ?7 roast or NULL,
- * ?8 photo 0|1|NULL, ?9 discontinued 0|1|NULL, ?10 decaf 0|1|NULL.
+ * ?8 photo 0|1|NULL, ?9 discontinued 0|1|NULL, ?10 decaf 0|1|NULL, ?11 author's uid or NULL.
  */
 const LIST_WHERE =
   'c.status = ?1 ' +
@@ -27,15 +27,15 @@ const LIST_WHERE =
   'AND (?5 IS NULL AND ?6 IS NULL OR EXISTS (SELECT 1 FROM coffee_origins o WHERE o.coffee_id = c.id ' +
   'AND (?5 IS NULL OR o.country_code = ?5) AND (?6 IS NULL OR o.process = ?6))) ' +
   'AND (?7 IS NULL OR c.roast_level = ?7) AND (?8 IS NULL OR c.has_front_photo = ?8) ' +
-  'AND (?9 IS NULL OR c.discontinued = ?9) AND (?10 IS NULL OR c.is_decaf = ?10)';
+  'AND (?9 IS NULL OR c.discontinued = ?9) AND (?10 IS NULL OR c.is_decaf = ?10) AND (?11 IS NULL OR c.created_by = ?11)';
 
-/** A page of the list in one order. Params: those of LIST_WHERE, ?11 ?12 the last row's key and id (NULL = first page), ?13 limit. */
+/** A page of the list in one order. Params: those of LIST_WHERE, ?12 ?13 the last row's key and id (NULL = first page), ?14 limit. */
 function listPage(column: 'name_key' | 'created_at', direction: 'ASC' | 'DESC'): string {
   const after = direction === 'ASC' ? '>' : '<';
   const order = direction === 'ASC' ? '' : ' DESC';
   return (
-    `SELECT ${LIST_COLUMNS} WHERE ${LIST_WHERE} AND (?11 IS NULL OR (c.${column}, c.id) ${after} (?11, ?12)) ` +
-    `ORDER BY c.${column}${order}, c.id${order} LIMIT ?13`
+    `SELECT ${LIST_COLUMNS} WHERE ${LIST_WHERE} AND (?12 IS NULL OR (c.${column}, c.id) ${after} (?12, ?13)) ` +
+    `ORDER BY c.${column}${order}, c.id${order} LIMIT ?14`
   );
 }
 
@@ -95,12 +95,20 @@ export const ADMIN_QUERIES = {
   /** The states a roaster has coffees in. Param: roaster id. */
   roasterCoffeeStates: 'SELECT DISTINCT status FROM coffees WHERE roaster_id = ? LIMIT 5',
   /**
-   * Users who sent a coffee, most recent submission first (block A6), paged by
-   * (last_submit_at, uid). Params: before last_submit_at, before uid, limit.
+   * Users who sent a coffee or a proposed change, most recent first (block A6),
+   * paged by (last_sent_at, uid). Params: before last_sent_at, before uid, limit.
    */
   usersPage:
-    'SELECT uid, created_at, last_submit_at, approved_count, pending_count, banned FROM users ' +
-    'WHERE last_submit_at IS NOT NULL AND (last_submit_at, uid) < (?, ?) ORDER BY last_submit_at DESC, uid DESC LIMIT ?',
+    'SELECT uid, created_at, last_sent_at, approved_count, pending_count, banned FROM users ' +
+    'WHERE last_sent_at IS NOT NULL AND (last_sent_at, uid) < (?, ?) ORDER BY last_sent_at DESC, uid DESC LIMIT ?',
+  /** The last coffees and the last proposed changes of a user, and the states they have coffees in. Param of each: uid. */
+  userCoffees:
+    'SELECT c.id, c.name, c.status, c.created_at, r.name AS roaster_name FROM coffees c JOIN roasters r ON r.id = c.roaster_id ' +
+    'WHERE c.created_by = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 10',
+  userSuggestions:
+    'SELECT s.id, c.name, s.status, s.created_at FROM suggestions s JOIN coffees c ON c.id = s.coffee_id ' +
+    'WHERE s.created_by = ? ORDER BY s.created_at DESC, s.id DESC LIMIT 10',
+  userCoffeeStates: 'SELECT DISTINCT status FROM coffees WHERE created_by = ? LIMIT 5',
   /** Up to 50 coffees by id, with their roaster's status. Param: JSON array of ids. */
   coffeesByIds:
     'SELECT c.id, c.name, c.status, c.created_by, c.roaster_id, c.updated_at, c.merged_into, c.discontinued, ' +
@@ -135,16 +143,19 @@ export const ADMIN_QUERIES = {
   /** Param: JSON array of keys. */
   metaKeys: 'SELECT key, value, updated_at FROM meta WHERE key IN (SELECT value FROM json_each(?)) LIMIT 20',
   settingKeys: 'SELECT key, value, updated_at FROM settings WHERE key IN (SELECT value FROM json_each(?)) LIMIT 20',
+  /** The open reports of one coffee, oldest first. Param: coffee id. */
+  openReportsOfCoffee:
+    "SELECT id, reason, text, created_at, created_by FROM reports WHERE coffee_id = ? AND +status = 'open' ORDER BY created_at, id LIMIT 20",
   reportById: 'SELECT * FROM reports WHERE id = ? LIMIT 1',
   /** Open reports with their coffee and roaster, oldest first. Params: created_at from, limit. */
   reportsOpenPage:
-    'SELECT rp.id, rp.coffee_id, rp.reason, rp.text, rp.created_at, rp.status, ' +
+    'SELECT rp.id, rp.coffee_id, rp.reason, rp.text, rp.created_at, rp.created_by, rp.status, ' +
     'c.name AS coffee_name, c.status AS coffee_status, r.name AS roaster_name ' +
     'FROM reports rp LEFT JOIN coffees c ON c.id = rp.coffee_id LEFT JOIN roasters r ON r.id = c.roaster_id ' +
     "WHERE rp.status = 'open' AND rp.created_at >= ? ORDER BY rp.created_at LIMIT ?",
   /** The resolved ones, newest first. Params: created_at up to, limit. */
   reportsResolvedPage:
-    'SELECT rp.id, rp.coffee_id, rp.reason, rp.text, rp.created_at, rp.status, ' +
+    'SELECT rp.id, rp.coffee_id, rp.reason, rp.text, rp.created_at, rp.created_by, rp.status, ' +
     'c.name AS coffee_name, c.status AS coffee_status, r.name AS roaster_name ' +
     'FROM reports rp LEFT JOIN coffees c ON c.id = rp.coffee_id LEFT JOIN roasters r ON r.id = c.roaster_id ' +
     "WHERE rp.status = 'resolved' AND rp.created_at <= ? ORDER BY rp.created_at DESC LIMIT ?",

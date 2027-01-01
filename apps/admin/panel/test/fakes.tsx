@@ -46,6 +46,7 @@ export function fakeClient(): FakeClient {
   });
   client.whoami.mockResolvedValue({ uid: 'admin', admin: true, recentLogin: true });
   client.queue.mockResolvedValue(queuePage([]));
+  client.sentBy.mockResolvedValue({ items: [], states: [] });
   return client;
 }
 

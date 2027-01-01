@@ -15,6 +15,7 @@ const report = (status: Report['status'], change: Partial<Report> = {}): Report 
   reason: 'wrongData',
   text: null,
   createdAt: 1,
+  createdBy: 'reporterabcdefgh',
   status,
   coffeeName: 'Guji Hambela',
   coffeeStatus: 'approved',
@@ -39,6 +40,17 @@ describe('reports', () => {
     expect(await screen.findByRole('link', { name: 'Guji Hambela' })).toBeTruthy();
     expect(screen.getByText('· Nomad Coffee')).toBeTruthy();
     expect(await screen.findByRole('radio', { name: 'Open 3' })).toBeTruthy();
+  });
+
+  it('says who sent it, also when the account is gone', async () => {
+    location.hash = '#/reports';
+    const client = fakeClient();
+    client.reports.mockResolvedValue({ items: [report('open'), report('open', { id: 'r2', createdBy: null })], cursor: null, more: false });
+    start({ client });
+    const sender = await screen.findByRole('link', { name: 'reporterabcd…' });
+    expect(sender.getAttribute('href')).toBe('#/users/reporterabcdefgh');
+    expect(sender.parentElement?.textContent).toMatch(/ · sent by reporterabcd…$/);
+    expect(screen.getByText(/ · sent by deleted account$/)).toBeTruthy();
   });
 
   it('asks for the resolved ones, which cannot be resolved again', async () => {

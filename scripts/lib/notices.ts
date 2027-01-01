@@ -22,6 +22,7 @@ export interface NoticeEvent {
   duplicates: boolean;
   pendingCoffees: number | null;
   openReports: number | null;
+  openSuggestions: number | null;
   rejectReason?: string | null;
   rejectNote?: string | null;
 }
@@ -37,7 +38,7 @@ export interface AdminPlan {
   pending: PendingCoffee[];
   /** Alert codes, each once. */
   alerts: string[];
-  digest: { pending: number; reports: number } | null;
+  digest: { pending: number; reports: number; suggestions: number } | null;
   /** The events this email answers. */
   eventIds: string[];
 }
@@ -119,8 +120,8 @@ export function planNotices(events: readonly NoticeEvent[]): Plan {
       adminIds.push(event.id);
     } else if (event.type === 'digest.daily') {
       // The counters are the current ones, the same on every summary waiting.
-      const counts = { pending: event.pendingCoffees ?? 0, reports: event.openReports ?? 0 };
-      if (counts.pending > 0 || counts.reports > 0) {
+      const counts = { pending: event.pendingCoffees ?? 0, reports: event.openReports ?? 0, suggestions: event.openSuggestions ?? 0 };
+      if (counts.pending > 0 || counts.reports > 0 || counts.suggestions > 0) {
         digest = counts;
         adminIds.push(event.id);
       } else skip.push(event.id);
@@ -196,7 +197,7 @@ export function renderAdmin(plan: AdminPlan, adminUrl: string): Email {
     sections.push(`Alerts\n\n${plan.alerts.map((code) => `- ${code}: ${help(code)}`).join('\n')}`);
   }
   if (plan.digest !== null) {
-    sections.push(`Daily summary\n\nPending coffees: ${plan.digest.pending}\nOpen reports: ${plan.digest.reports}\n${queue}`);
+    sections.push(`Daily summary\n\nPending coffees: ${plan.digest.pending}\nOpen reports: ${plan.digest.reports}\nProposed changes: ${plan.digest.suggestions}\n${queue}`);
   }
   const [first] = plan.alerts;
   const subject =

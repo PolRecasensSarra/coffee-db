@@ -244,5 +244,5 @@ Each one appears at most once a day in the panel.
 
 Every action writes an `events` row in the same batch; the notices step of
 `publish.yml` turns the unsent ones into emails and marks them. The cron adds
-one `digest.daily` row a day while coffees or reports wait for review. Notices
-only count as work for the cron with `NOTIFY_EVENTS = "true"`.
+one `digest.daily` row a day while coffees, reports or proposed changes
+wait for review. Notices only count as work for the cron with `NOTIFY_EVENTS = "true"`.
