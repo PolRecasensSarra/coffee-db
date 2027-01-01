@@ -212,7 +212,7 @@ describe('review', () => {
     await ready();
     key('e');
     await screen.findByText(/database is busy/);
-    expect(client.getCoffee).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(client.getCoffee).toHaveBeenCalledTimes(2));
   });
 
   it('reloads on a conflict and does not retry', async () => {
