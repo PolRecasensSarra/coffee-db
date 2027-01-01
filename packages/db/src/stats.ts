@@ -5,7 +5,6 @@
  */
 export const STAT_KEYS = {
   coffees: (status: 'pending' | 'approved' | 'rejected' | 'merged' | 'deleted') => `coffees.${status}`,
-  roastersPending: 'roasters.pending',
   reportsOpen: 'reports.open',
   suggestionsOpen: 'suggestions.open',
   /** Submissions of one UTC day (days since 1970). */

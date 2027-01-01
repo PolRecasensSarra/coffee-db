@@ -109,7 +109,7 @@ async function start(env: Env, deps: CronDeps, now: number, workflow: string, in
 }
 
 /**
- * The daily cleanup: at most 13 queries. False when a statement reached its
+ * The daily cleanup: at most 12 queries. False when a statement reached its
  * limit, so the next run goes on.
  */
 async function cleanup(db: Db, library: Db, now: number): Promise<boolean> {
@@ -124,7 +124,6 @@ async function cleanup(db: Db, library: Db, now: number): Promise<boolean> {
         { sql: JOBS_WRITES.uncountSuggestions, params: [ids, now] },
         { sql: JOBS_WRITES.uncountRoasterCoffees, params: [ids] },
         { sql: JOBS_WRITES.deleteCoffees, params: [ids] },
-        { sql: JOBS_WRITES.uncountOrphanRoasters, params: [roasters, now] },
         { sql: JOBS_WRITES.deleteOrphanPendingRoasters, params: [roasters] },
       ],
       // Counters and rows move together, and a second run finds nothing left.

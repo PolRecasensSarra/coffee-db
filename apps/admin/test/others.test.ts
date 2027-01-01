@@ -24,15 +24,38 @@ describe('roasters', () => {
     expect(found).toMatchObject({ coffeeCount: 1, countryCode: null, website: null });
   });
 
-  it('deletes a roaster without coffees and counts one pending fewer', async () => {
+  it('counts a roaster as new only while it has a coffee in the queue', async () => {
+    const count = async (path: string) => {
+      const body = (await (await h.call('GET', path)).json()) as { roastersPending?: number; counts?: { roastersPending: number } };
+      return body.counts?.roastersPending ?? body.roastersPending;
+    };
+    const before = await count('/v1/admin/stats');
+    const id = await roasterFixture({ name: 'Zzprova', status: 'pending' });
+    const coffee = await coffeeFixture({ roaster: id });
+    await coffeeFixture({ roaster: id });
+    const seen = async () => {
+      const list = (await (await h.call('GET', '/v1/admin/roasters?q=zzprova')).json()) as { items: { id: string; isNew: unknown }[] };
+      const { isNew, coffeeStates } = (await (await h.call('GET', `/v1/admin/roasters/${id}`)).json()) as { isNew: boolean; coffeeStates: string[] };
+      return { list: list.items.find((r) => r.id === id)?.isNew, isNew, coffeeStates };
+    };
+    expect(await count('/v1/admin/stats')).toBe((before ?? 0) + 1);
+    expect(await count('/v1/admin/queue')).toBe((before ?? 0) + 1);
+    expect(await seen()).toEqual({ list: true, isNew: true, coffeeStates: ['pending'] });
+    await h.call('POST', `/v1/admin/coffees/${coffee.id}/reject`, { ifMatch: coffee.updatedAt });
+    expect(await count('/v1/admin/stats')).toBe((before ?? 0) + 1);
+    await sql("UPDATE coffees SET status = 'deleted' WHERE roaster_id = ? AND status = 'pending'", id);
+    expect(await count('/v1/admin/stats')).toBe(before);
+    expect(await count('/v1/admin/queue')).toBe(before);
+    expect(await seen()).toEqual({ list: false, isNew: false, coffeeStates: ['deleted', 'rejected'] });
+  });
+
+  it('deletes a roaster without coffees', async () => {
     const id = await roasterFixture({ status: 'pending' });
-    await sql("INSERT INTO stats (key, value, updated_at) VALUES ('roasters.pending', 3, 1) ON CONFLICT (key) DO UPDATE SET value = 3");
     expect((await h.call('POST', `/v1/admin/roasters/${id}/delete`, { ifMatch: 1 })).status).toBe(409);
     const res = await h.call('POST', `/v1/admin/roasters/${id}/delete`, { ifMatch: await roasterAt(id) });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id, deleted: true });
     expect(await rows('SELECT id FROM roasters WHERE id = ?', id)).toEqual([]);
-    expect(await stat('roasters.pending')).toBe(2);
     expect(await row("SELECT action FROM audit_log WHERE roaster_id = ? AND action = 'roaster_delete'", id)).toEqual({ action: 'roaster_delete' });
   });
 

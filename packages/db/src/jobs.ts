@@ -51,12 +51,6 @@ export const JOBS_WRITES = {
     'WHERE id IN (SELECT roaster_id FROM coffees WHERE id IN (SELECT value FROM json_each(?1)))',
   /** Origins, packages, barcodes, photos, reports, suggestions and events go with them (cascade). Param: ids. */
   deleteCoffees: "DELETE FROM coffees WHERE id IN (SELECT value FROM json_each(?1)) AND status = 'rejected'",
-  /** Param ?1: JSON array of roaster ids; ?2: now. Before deleteOrphanPendingRoasters. */
-  uncountOrphanRoasters:
-    'UPDATE stats SET value = max(value - (SELECT count(*) FROM roasters r WHERE r.id IN (SELECT value FROM json_each(?1)) ' +
-    "AND r.status = 'pending' AND NOT EXISTS (SELECT 1 FROM coffees c WHERE c.roaster_id = r.id) " +
-    'AND NOT EXISTS (SELECT 1 FROM roasters m WHERE m.merged_into = r.id)), 0), updated_at = ?2 ' +
-    "WHERE key = 'roasters.pending'",
   /** Param: JSON array of roaster ids. */
   deleteOrphanPendingRoasters:
     "DELETE FROM roasters WHERE id IN (SELECT value FROM json_each(?1)) AND status = 'pending' " +

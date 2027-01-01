@@ -1,4 +1,5 @@
 const BOOLEAN_COLUMNS = new Set([
+  'is_new',
   'has_front_photo',
   'has_back_photo',
   'limited_edition',

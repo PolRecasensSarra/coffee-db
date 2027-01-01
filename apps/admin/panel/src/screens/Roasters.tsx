@@ -20,7 +20,7 @@ function RoasterList({ items, onPick }: { items: RoasterListItem[]; onPick?: ((r
           <a className={`${ROW_LINK} break-all`} href={href('roasters', roaster.id)}>
             {roaster.name}
           </a>
-          {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
+          {roaster.isNew ? <Badge tone="amber">pending</Badge> : null}
           {onPick === undefined ? null : (
             <Button className="ml-auto" onClick={() => onPick(roaster)}>
               Pick
@@ -71,7 +71,7 @@ function RoasterTable({ items }: { items: RoasterListItem[] }) {
                   <a className={ROW_LINK} href={href('roasters', roaster.id)}>
                     {roaster.name}
                   </a>
-                  {roaster.status === 'pending' ? <Badge tone="amber">pending</Badge> : null}
+                  {roaster.isNew ? <Badge tone="amber">pending</Badge> : null}
                 </span>
               </td>
               <td className={`whitespace-nowrap max-sm:col-start-1 max-sm:row-start-2 ${SECOND_LINE}`}>{roaster.countryCode === null ? '—' : countryOf(roaster.countryCode)}</td>
@@ -336,7 +336,8 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
         title={roaster.name}
         badges={
           <>
-            <Badge tone={roaster.status === 'pending' ? 'amber' : 'neutral'}>{roaster.status}</Badge>
+            {/* Pending with nothing in the queue waits for nobody: no badge. */}
+            {roaster.status !== 'pending' || roaster.isNew ? <Badge tone={roaster.isNew ? 'amber' : 'neutral'}>{roaster.status}</Badge> : null}
             <span className="text-sm text-stone-600">{roaster.coffeeCount} coffees</span>
           </>
         }
@@ -392,7 +393,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
             </Section>
           )}
         </div>
-        <RoasterCoffees roasterId={roaster.id} />
+        <RoasterCoffees roasterId={roaster.id} states={roaster.coffeeStates} />
       </div>
       <ConfirmDialog
         open={into !== undefined}
@@ -414,10 +415,10 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
   );
 }
 
-/** Every coffee of this roaster in one state, A to Z; the next 50 load when the end of the list is in view. */
-function RoasterCoffees({ roasterId }: { roasterId: string }) {
+/** Every coffee of this roaster in one state (first, one that has any), A to Z; the next 50 load when the end of the list is in view. */
+function RoasterCoffees({ roasterId, states }: { roasterId: string; states: CoffeeStatus[] }) {
   const { client } = usePanel();
-  const [status, setStatus] = useState<CoffeeStatus>('approved');
+  const [status, setStatus] = useState<CoffeeStatus>(STATUSES.find((value) => states.includes(value)) ?? 'approved');
   const thumbs = useMemo(() => publishedThumbs(client), [client]);
   const list = usePages(
     (cursor) => client.searchCoffees({ status, roaster: roasterId, ...(cursor === undefined ? {} : { cursor }) }),

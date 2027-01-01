@@ -488,14 +488,13 @@ describe('state changes', () => {
   it('approve: approves its pending roaster, moves the counters, audits and tells the author', async () => {
     const roaster = await roasterFixture({ status: 'pending' });
     const coffee = await coffeeFixture({ roaster, author: 'approve-author' });
-    const [pending, approved, roasters] = [await stat('coffees.pending'), await stat('coffees.approved'), await stat('roasters.pending')];
+    const [pending, approved] = [await stat('coffees.pending'), await stat('coffees.approved')];
     await json(await h.call('POST', `/v1/admin/coffees/${coffee.id}/approve`, { ifMatch: coffee.updatedAt }), 200);
     expect(await row('SELECT status, reviewed_by FROM coffees WHERE id = ?', coffee.id)).toEqual({ status: 'approved', reviewed_by: ADMIN });
     expect(await row('SELECT status FROM roasters WHERE id = ?', roaster)).toEqual({ status: 'approved' });
     expect(await row("SELECT pending_count, approved_count FROM users WHERE uid = 'approve-author'")).toEqual({ pending_count: 0, approved_count: 1 });
     expect(await stat('coffees.pending')).toBe(Math.max(pending - 1, 0));
     expect(await stat('coffees.approved')).toBe(approved + 1);
-    expect(await stat('roasters.pending')).toBe(Math.max(roasters - 1, 0));
     expect(await row('SELECT type, uid FROM events WHERE coffee_id = ?', coffee.id)).toEqual({ type: 'coffee_approved', uid: 'approve-author' });
     expect(await auditsFor(coffee.id)).toEqual([{ action: 'coffee_approve', admin_uid: ADMIN }]);
   });

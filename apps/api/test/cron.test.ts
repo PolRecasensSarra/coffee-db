@@ -446,7 +446,7 @@ describe('daily cleanup', () => {
     await addCoffee(5, 2, 'rejected', MONDAY - 91 * DAY);
     await sql("INSERT INTO coffee_origins (coffee_id, position, country_code) VALUES (?, 0, 'ET')", coffee(1));
     await sql("INSERT INTO reports (id, coffee_id, reason, created_at) VALUES ('0199cccc-0000-7000-8000-000000000001', ?, 'spam', 1)", coffee(5));
-    for (const [key, value] of [['coffees.rejected', 4], ['roasters.pending', 1], ['reports.open', 1]]) {
+    for (const [key, value] of [['coffees.rejected', 4], ['reports.open', 1]]) {
       await sql('INSERT INTO stats (key, value, updated_at) VALUES (?, ?, 1)', key, value);
     }
     await due();
@@ -458,7 +458,7 @@ describe('daily cleanup', () => {
     // The pending roaster had nothing else; the other loses the one coffee deleted.
     expect(await row('SELECT id FROM roasters WHERE id = ?', roaster(1))).toBeNull();
     expect(await row('SELECT coffee_count FROM roasters WHERE id = ?', roaster(2))).toEqual({ coffee_count: 3 });
-    expect([await stat('coffees.rejected'), await stat('roasters.pending'), await stat('reports.open')]).toEqual([2, 0, 0]);
+    expect([await stat('coffees.rejected'), await stat('reports.open')]).toEqual([2, 0]);
     expect((await cronState()).cleanupDay).toBe(Math.floor(MONDAY / DAY));
   });
 
