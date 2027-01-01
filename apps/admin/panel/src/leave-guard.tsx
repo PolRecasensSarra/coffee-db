@@ -3,7 +3,12 @@ import { ConfirmDialog } from '@coffee-db/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { holdRoute } from './router.ts';
 
-export function useLeaveGuard(dirty: boolean) {
+interface Question {
+  title?: string;
+  text?: string;
+}
+
+export function useLeaveGuard(dirty: boolean, { title = 'Leave without saving?', text = 'Your changes to this coffee will be lost.' }: Question = {}) {
   const [target, setTarget] = useState<string>();
   const off = useRef(false);
 
@@ -39,7 +44,7 @@ export function useLeaveGuard(dirty: boolean) {
   const dialog = (
     <ConfirmDialog
       open={target !== undefined}
-      title="Leave without saving?"
+      title={title}
       confirmLabel="Leave"
       cancelLabel="Stay"
       danger
@@ -50,7 +55,7 @@ export function useLeaveGuard(dirty: boolean) {
         window.location.hash = target ?? '';
       }}
     >
-      <p className="text-sm">Your changes to this coffee will be lost.</p>
+      <p className="text-sm">{text}</p>
     </ConfirmDialog>
   );
   return { dialog, release };

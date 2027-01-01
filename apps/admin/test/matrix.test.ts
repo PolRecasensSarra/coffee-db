@@ -84,6 +84,22 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     bad: async () => ({ path: '/v1/admin/coffees/delete-batch', json: { ids: [UNKNOWN] } }),
     badStatus: 409,
   },
+  'POST /v1/admin/coffees/restore-batch': {
+    ok: async () => ({ path: '/v1/admin/coffees/restore-batch', json: { ids: [(await coffeeFixture({ status: 'deleted' })).id] } }),
+    bad: async () => ({ path: '/v1/admin/coffees/restore-batch', json: { ids: [UNKNOWN] } }),
+    badStatus: 409,
+  },
+  'POST /v1/admin/coffees/:id/erase': {
+    ok: async () => {
+      const c = await coffeeFixture({ status: 'deleted' });
+      return { path: `/v1/admin/coffees/${c.id}/erase`, ifMatch: c.updatedAt };
+    },
+    bad: async () => {
+      const c = await coffeeFixture({ status: 'approved' });
+      return { path: `/v1/admin/coffees/${c.id}/erase`, ifMatch: c.updatedAt };
+    },
+    badStatus: 409,
+  },
   'GET /v1/admin/coffees/:id': { ok: async () => ({ path: `/v1/admin/coffees/${(await coffeeFixture()).id}` }), bad: async () => ({ path: `/v1/admin/coffees/${UNKNOWN}` }), badStatus: 404 },
   'PUT /v1/admin/coffees/:id': {
     ok: async () => {

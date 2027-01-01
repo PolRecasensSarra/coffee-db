@@ -34,9 +34,10 @@ export const ROUTES = [
   // Block A5: one change, or deleting, for several coffees of Catalog.
   { method: 'POST', path: '/v1/admin/coffees/batch-edit', level: 'admin', maxQueries: 10, maxBody: 4096 },
   { method: 'POST', path: '/v1/admin/coffees/delete-batch', level: 'adminRecent', maxQueries: 10, maxBody: 4096 },
+  { method: 'POST', path: '/v1/admin/coffees/restore-batch', level: 'admin', maxQueries: 13, maxBody: 4096 },
   { method: 'GET', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 7, maxBody: 0 },
   // Duplicates: pairs that are not the same coffee.
-  { method: 'GET', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 3, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 4, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 3, maxBody: 200 },
   // Block 22: open a coffee by the code on its bag.
   { method: 'GET', path: '/v1/admin/barcodes/:code', level: 'admin', maxQueries: 1, maxBody: 0 },
@@ -44,7 +45,9 @@ export const ROUTES = [
   { method: 'POST', path: '/v1/admin/coffees/:id/approve', level: 'admin', maxQueries: 10, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees/:id/reject', level: 'admin', maxQueries: 10, maxBody: 900 },
   { method: 'POST', path: '/v1/admin/coffees/:id/delete', level: 'adminRecent', maxQueries: 10, maxBody: 0 },
-  { method: 'POST', path: '/v1/admin/coffees/:id/restore', level: 'admin', maxQueries: 12, maxBody: 0 },
+  { method: 'POST', path: '/v1/admin/coffees/:id/restore', level: 'admin', maxQueries: 13, maxBody: 0 },
+  // For good, only from deleted.
+  { method: 'POST', path: '/v1/admin/coffees/:id/erase', level: 'adminRecent', maxQueries: 12, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees/:id/merge', level: 'adminRecent', maxQueries: 35, maxBody: COFFEE_JSON },
   { method: 'GET', path: '/v1/admin/coffees/:id/photos/:side', level: 'admin', maxQueries: 1, maxBody: 0 },
   // A WebP of ≤ 120 KB, as sent by the app.

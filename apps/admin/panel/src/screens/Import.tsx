@@ -10,6 +10,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackupError, MAX_COFFEES, MAX_FILE_BYTES, parseBackup, type BackupPhoto, type BackupRow } from '../import/parse.ts';
 import { photoBlob, toWebp } from '../import/webp.ts';
 import { describeError } from '../messages.ts';
+import { useLeaveGuard } from '../leave-guard.tsx';
 import { usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
 import { href } from '../router.ts';
@@ -211,6 +212,7 @@ export function Import() {
   const pendingPhotos = pending.filter((row) => row.withPhoto).length;
   const pendingThere = pending.filter(inCatalog).length;
   const busy = progress !== undefined;
+  const guard = useLeaveGuard(busy, { title: 'Leave while uploading?', text: 'The upload stops. What is already uploaded stays.' });
 
   return (
     <>
@@ -358,6 +360,7 @@ export function Import() {
           <p className="text-sm">⚠ {pending.filter((row) => row.mayBeOff).length} of them may come from Open Food Facts: upload only data and photos that are yours.</p>
         ) : null}
       </ConfirmDialog>
+      {guard.dialog}
     </>
   );
 }

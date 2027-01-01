@@ -162,6 +162,9 @@ export function createAdminClient(options: AdminClientOptions) {
     batchEditCoffees: (ids: string[], change: { discontinued: boolean } | { roaster: string }) =>
       call<{ ids: string[]; updatedAt: number }>('POST', '/v1/admin/coffees/batch-edit', { json: { ids, ...change } }),
     deleteCoffees: (ids: string[]) => call<Changed>('POST', '/v1/admin/coffees/delete-batch', { json: { ids } }),
+    restoreCoffees: (ids: string[]) => call<Changed>('POST', '/v1/admin/coffees/restore-batch', { json: { ids } }),
+    /** A deleted one, for good. */
+    eraseCoffee: (id: string, updatedAt: number) => call<{ id: string; erased: true }>('POST', `${coffee(id)}/erase`, { updatedAt }),
     mergeCoffee: (id: string, updatedAt: number, merge: MergeRequest) =>
       call<Merged>('POST', `${coffee(id)}/merge`, { json: merge, updatedAt }),
     getPhoto: async (id: string, side: PhotoSide) => (await raw('GET', `${coffee(id)}/photos/${side}`)).blob(),

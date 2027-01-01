@@ -25,7 +25,8 @@ No Cloudflare Access: the Zero Trust Free plan asks for a payment method
 `src/routes.ts` declares every route with its level, its maximum of D1
 queries and of body bytes; anything else is a 404. Coffees: queue, search,
 the card with its similar coffees recomputed, create (approved), edit,
-approve / reject / delete / restore, approve a batch of 50, merge field by
+approve / reject / delete / restore, approve, delete or restore a batch of 50,
+delete a deleted one forever (`erase`), merge field by
 field (block 6.4, with `frontPhoto: 'from'` to keep the front photo of the
 one that goes) and photos. Roasters (search, edit, merge), users (ban,
 unban), reports (resolve), stats, health, audit, lockdown and "Publish now".

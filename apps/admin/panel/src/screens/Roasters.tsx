@@ -6,6 +6,7 @@ import { useDebounced } from '../debounce.ts';
 import { useAction } from '../action.ts';
 import { CoffeeRows, LoadMoreWhenSeen, STATUSES } from '../coffee-rows.tsx';
 import { publishedThumbs } from '../thumb.tsx';
+import { useLeaveGuard } from '../leave-guard.tsx';
 import { usePages } from '../pages.ts';
 import { useLoad, usePanel } from '../panel.ts';
 import { Icon } from '../icons.tsx';
@@ -237,9 +238,13 @@ const today = () => {
 };
 
 /** Part of the Details form: the parent reads both values from its fields. */
-function PhotoPermissionField({ permission, at }: { permission: PhotoPermission | null; at: number | null }) {
+function PhotoPermissionField({ permission, at, onChange }: { permission: PhotoPermission | null; at: number | null; onChange: () => void }) {
   const [value, setValue] = useState<PhotoPermission | 'none'>(permission ?? 'none');
   const [day, setDay] = useState(at === null ? '' : dayOf(at));
+  // Its buttons fire no event of the form: told here, once the fields hold the new value.
+  const told = useRef(onChange);
+  told.current = onChange;
+  useEffect(() => told.current(), [value, day]);
   const choose = (next: PhotoPermission | 'none') => {
     setValue(next);
     if (next !== 'none' && day === '') setDay(today());
@@ -257,6 +262,30 @@ function PhotoPermissionField({ permission, at }: { permission: PhotoPermission 
       <p className="text-xs text-stone-500">Only for you: it is never published.</p>
     </div>
   );
+}
+
+/** The Details form as it is sent. */
+function fieldsOf(form: HTMLFormElement) {
+  const data = new FormData(form);
+  const value = (name: string) => String(data.get(name) ?? '').trim();
+  const permission = value('photoPermission') as PhotoPermission | 'none';
+  const day = value('photoPermissionDay');
+  return {
+    name: value('name'),
+    countryCode: value('countryCode').toUpperCase() || null,
+    website: value('website') || null,
+    photoPermission: permission === 'none' ? null : permission,
+    photoPermissionAt: permission === 'none' || day === '' ? null : Date.parse(day),
+  };
+}
+
+/** Whether the form says something else than what is stored. */
+function differs(form: HTMLFormElement, roaster: RoasterDetail): boolean {
+  const now = fieldsOf(form);
+  const at = roaster.photoPermissionAt;
+  // The form only holds the day.
+  const stored = { ...roaster, photoPermissionAt: at === null ? null : Date.parse(dayOf(at)) };
+  return (Object.keys(now) as (keyof typeof now)[]).some((key) => now[key] !== stored[key]);
 }
 
 export function RoasterPage({ id }: { id: string }) {
@@ -279,6 +308,10 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
     if (error.code === 'conflict' || error.code === 'wrong_status') reload();
   });
   const merged = roaster.status === 'merged';
+  const form = useRef<HTMLFormElement>(null);
+  const [dirty, setDirty] = useState(false);
+  const check = () => setDirty(!merged && form.current !== null && differs(form.current, roaster));
+  const guard = useLeaveGuard(dirty, { text: 'Your changes to this roaster will be lost.' });
   const empty = roaster.coffeeCount === 0;
   const coffees = roaster.coffeeCount === 1 ? '1 coffee' : `${roaster.coffeeCount} coffees`;
 
@@ -288,29 +321,19 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
       await client.deleteRoaster(roaster.id, roaster.updatedAt);
       changed();
       toast('Roaster deleted.');
+      guard.release();
       go('roasters');
     });
   };
 
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const value = (name: string) => String(data.get(name) ?? '').trim();
-    const permission = value('photoPermission') as PhotoPermission | 'none';
-    const day = value('photoPermissionDay');
+    const fields = fieldsOf(event.currentTarget);
     run(async () => {
-      await client.updateRoaster(
-        roaster.id,
-        {
-          name: value('name'),
-          countryCode: value('countryCode').toUpperCase() || null,
-          website: value('website') || null,
-          photoPermission: permission === 'none' ? null : permission,
-          photoPermissionAt: permission === 'none' || day === '' ? null : Date.parse(day),
-        },
-        roaster.updatedAt,
-      );
+      await client.updateRoaster(roaster.id, fields, roaster.updatedAt);
       changed();
+      guard.release();
+      setDirty(false);
       reload();
       toast('Saved.');
     });
@@ -324,6 +347,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
     run(async () => {
       await client.mergeRoaster(roaster.id, target.id, roaster.updatedAt);
       changed();
+      guard.release();
       go('roasters', target.id);
     });
   };
@@ -369,12 +393,12 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
               </p>
             )}
             {/* Remounted after a reload so the fields show what is stored. */}
-            <form key={roaster.updatedAt} className="flex max-w-md flex-col gap-3" onSubmit={save}>
+            <form key={roaster.updatedAt} ref={form} className="flex max-w-md flex-col gap-3" onInput={check} onSubmit={save}>
               <TextField label="Name" name="name" required maxLength={120} defaultValue={roaster.name} />
               {/* Any ISO country: roasters are not only in producing countries. */}
               <TextField label="Country code (2 letters)" name="countryCode" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={roaster.countryCode ?? ''} />
               <TextField label="Website (https)" name="website" maxLength={500} defaultValue={roaster.website ?? ''} />
-              <PhotoPermissionField permission={roaster.photoPermission} at={roaster.photoPermissionAt} />
+              <PhotoPermissionField permission={roaster.photoPermission} at={roaster.photoPermissionAt} onChange={check} />
               <Button type="submit" variant="primary" className="self-start" disabled={busy || merged}>
                 Save
               </Button>
@@ -418,6 +442,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
       >
         {empty ? null : <p className="text-sm text-stone-700">They leave the app with the next publication. This cannot be undone.</p>}
       </ConfirmDialog>
+      {guard.dialog}
     </>
   );
 }

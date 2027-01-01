@@ -14,7 +14,7 @@ export interface Ticked {
   discontinued: boolean;
 }
 
-type Asking = 'discontinue' | 'reactivate' | 'move' | 'delete';
+type Asking = 'discontinue' | 'reactivate' | 'move' | 'delete' | 'restore';
 
 const ACTION = 'h-8 gap-1.5 px-2.5 py-0 text-stone-700 hover:text-stone-900';
 const DELETE = 'h-8 gap-1.5 px-2.5 py-0 text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300';
@@ -34,14 +34,16 @@ export function useBatch({ ticked, onDone, onFailed }: { ticked: Ticked[]; onDon
   const [failedFor, setFailedFor] = useState(selection);
   useEffect(() => setDuplicate(undefined), [selection]);
 
+  /** `action` may answer what to say when it is done, instead of `done`. */
   const act = (what: Asking, action: () => Promise<unknown>, done: string) => {
     setAsking(undefined);
     setRunning(what);
     setDuplicate(undefined);
     setFailedFor(selection);
     run(async () => {
+      let said: unknown;
       try {
-        await action();
+        said = await action();
       } catch (error) {
         const found = duplicateOf(error);
         // The list may be what is old: ask for it again.
@@ -50,7 +52,7 @@ export function useBatch({ ticked, onDone, onFailed }: { ticked: Ticked[]; onDon
         setDuplicate(found);
         return;
       }
-      toast(done);
+      toast(typeof said === 'string' ? said : done);
       changed();
       onDone();
     });
@@ -81,7 +83,14 @@ export function BatchNotices({ batch }: { batch: Batch }) {
 
 const Separator = () => <span aria-hidden="true" className="mx-1 h-5 w-px bg-stone-200" />;
 
-export function BatchBar({ batch, onClear }: { batch: Batch; onClear: () => void }) {
+interface BatchBarProps {
+  batch: Batch;
+  /** Rejected or deleted: they can only come back. */
+  gone: boolean;
+  onClear: () => void;
+}
+
+export function BatchBar({ batch, gone, onClear }: BatchBarProps) {
   const { client } = usePanel();
   const [roaster, setRoaster] = useState<PickedRoaster>();
   const { ticked, ids, asking, setAsking, running, busy, act } = batch;
@@ -126,6 +135,10 @@ export function BatchBar({ batch, onClear }: { batch: Batch; onClear: () => void
     const discontinued = what === 'discontinue';
     act(what, () => client.batchEditCoffees(ids, { discontinued }), `${coffees(count)} ${discontinued ? 'discontinued' : 'reactivated'}.`);
   };
+  const restore = async () => {
+    const { barcodesTaken = [] } = await client.restoreCoffees(ids);
+    return barcodesTaken.length === 0 ? undefined : `${coffees(count)} restored. Some barcodes now belong to another coffee.`;
+  };
   const close = () => setAsking(undefined);
 
   return (
@@ -145,13 +158,22 @@ export function BatchBar({ batch, onClear }: { batch: Batch; onClear: () => void
             </Button>
           </div>
           <Separator />
-          {ticked.some((coffee) => !coffee.discontinued) ? button('discontinue', 'Discontinue', 'archive') : null}
-          {ticked.some((coffee) => coffee.discontinued) ? button('reactivate', 'Reactivate', 'restore') : null}
-          {button('move', 'Change roaster', 'store')}
-          <Separator />
-          {button('delete', 'Delete', 'trash', DELETE)}
+          {gone ? (
+            button('restore', 'Restore', 'restore')
+          ) : (
+            <>
+              {ticked.some((coffee) => !coffee.discontinued) ? button('discontinue', 'Discontinue', 'archive') : null}
+              {ticked.some((coffee) => coffee.discontinued) ? button('reactivate', 'Reactivate', 'restore') : null}
+              {button('move', 'Change roaster', 'store')}
+              <Separator />
+              {button('delete', 'Delete', 'trash', DELETE)}
+            </>
+          )}
         </div>
       )}
+      <ConfirmDialog open={asking === 'restore'} title={`Restore ${coffees(count)}?`} confirmLabel="Restore" onConfirm={() => act('restore', restore, `${coffees(count)} restored.`)} onClose={close}>
+        <p className="text-sm text-stone-700">They go back to the catalog as approved.</p>
+      </ConfirmDialog>
       <ConfirmDialog open={asking === 'discontinue'} title={`Discontinue ${coffees(count)}?`} confirmLabel="Discontinue" onConfirm={() => mark('discontinue')} onClose={close} />
       <ConfirmDialog open={asking === 'reactivate'} title={`Reactivate ${coffees(count)}?`} confirmLabel="Reactivate" onConfirm={() => mark('reactivate')} onClose={close} />
       <ConfirmDialog
@@ -177,7 +199,7 @@ export function BatchBar({ batch, onClear }: { batch: Batch; onClear: () => void
         onConfirm={() => act('delete', () => client.deleteCoffees(ids), `${coffees(count)} deleted.`)}
         onClose={close}
       >
-        <p className="text-sm text-stone-700">They leave the catalog. You can restore each one from its page.</p>
+        <p className="text-sm text-stone-700">They leave the catalog. You can restore them from the deleted ones.</p>
       </ConfirmDialog>
     </>
   );

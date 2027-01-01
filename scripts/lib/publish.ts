@@ -175,6 +175,7 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     delete state.roasters[id];
     for (const [coffee, { data }] of Object.entries(state.coffees)) if (data.roasterId === id) delete state.coffees[coffee];
   }
+  for (const id of remote.deletedCoffees) delete state.coffees[id];
 
   const live = coffeeRows.items.filter((row) => row.status === 'approved' || row.status === 'pending');
   const merged = new Map<string, string>();
@@ -262,7 +263,8 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
       ...photosOf(front, back),
     };
   }
-  // After the coffees: one may have moved to another roaster before its own was deleted.
+  // After the coffees: one may have taken the photo of a deleted one, or moved to another roaster before its own was deleted.
+  for (const id of remote.deletedCoffees) delete state.kept[id];
   for (const [id, { roasterId }] of Object.entries(state.kept)) if (remote.deletedRoasters.includes(roasterId)) delete state.kept[id];
   if (refused > 0) log(`publish: ${refused} photos are not valid WebP and were left out`);
 

@@ -1,7 +1,7 @@
 /** The Import screen (block 13) with a fake API: what is ticked, what is sent, stopping and repeating. */
 import { enumLabel } from '@coffee-db/core-ts';
 import type { ImportCheck, ImportItem } from '@coffee-db/data';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CODE, PIXEL, PRIVATE, backup, coffee } from './fixtures/backup.ts';
@@ -236,6 +236,36 @@ describe('the Import screen', () => {
     await upload(user);
     await screen.findByText('✔ already imported');
     expect(client.importCoffee.mock.calls.map(([body]) => body.name)).toEqual(['First', 'Second']);
+  });
+
+  it('asks before leaving only while it uploads', async () => {
+    const { user, client } = await open(backup([coffee({ name: 'First' })]));
+    await screen.findByText('To upload: 1 new coffee, 0 photos');
+    let answer: () => void = () => undefined;
+    client.importCoffee.mockImplementationOnce((body) => new Promise((resolve) => (answer = () => resolve({ id: body.id, status: 'approved', updatedAt: 1 }))));
+    await upload(user);
+    await screen.findByRole('progressbar');
+    await user.click(screen.getByRole('link', { name: 'Audit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Leave while uploading?' });
+    within(dialog).getByText('The upload stops. What is already uploaded stays.');
+    await user.click(within(dialog).getByRole('button', { name: 'Stay' }));
+    expect(window.location.hash).toBe('#/import');
+    answer();
+    await screen.findByText('✔ created');
+    await user.click(screen.getByRole('link', { name: 'Audit' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('leaves while it uploads when told to', async () => {
+    const { user, client } = await open(backup([coffee({ name: 'First' })]));
+    await screen.findByText('To upload: 1 new coffee, 0 photos');
+    client.importCoffee.mockReturnValue(new Promise(() => undefined));
+    await upload(user);
+    await screen.findByRole('progressbar');
+    await user.click(screen.getByRole('link', { name: 'Audit' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Leave while uploading?' })).getByRole('button', { name: 'Leave' }));
+    await screen.findByRole('heading', { name: 'Audit' });
   });
 
   it('shows the error of each row and keeps going', async () => {

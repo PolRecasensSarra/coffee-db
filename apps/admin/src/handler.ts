@@ -40,6 +40,7 @@ import {
   createCoffee,
   deleteBatch,
   editCoffee,
+  eraseCoffee,
   getBarcode,
   getCoffee,
   getPhoto,
@@ -50,6 +51,7 @@ import {
   mergeCoffee,
   putPhoto,
   deletePhoto,
+  restoreBatch,
 } from './routes/coffees.ts';
 import { getPublishedFile } from './routes/export.ts';
 import { checkImport } from './routes/import.ts';
@@ -258,6 +260,7 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'POST /v1/admin/coffees/approve-batch': approveBatch,
   'POST /v1/admin/coffees/batch-edit': batchEdit,
   'POST /v1/admin/coffees/delete-batch': deleteBatch,
+  'POST /v1/admin/coffees/restore-batch': restoreBatch,
   'GET /v1/admin/coffees/:id': (c) => getCoffee(c),
   'GET /v1/admin/not-duplicates': (c) => listNotDuplicates(c),
   'POST /v1/admin/not-duplicates': addNotDuplicate,
@@ -267,6 +270,7 @@ const HANDLERS: Record<AdminRouteKey, RouteHandler> = {
   'POST /v1/admin/coffees/:id/reject': changeOne('reject'),
   'POST /v1/admin/coffees/:id/delete': changeOne('delete'),
   'POST /v1/admin/coffees/:id/restore': changeOne('restore'),
+  'POST /v1/admin/coffees/:id/erase': eraseCoffee,
   'POST /v1/admin/coffees/:id/merge': mergeCoffee,
   'GET /v1/admin/coffees/:id/photos/:side': (c) => getPhoto(c),
   'PUT /v1/admin/coffees/:id/photos/:side': putPhoto,

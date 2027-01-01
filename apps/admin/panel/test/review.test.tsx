@@ -280,6 +280,33 @@ describe('review', () => {
     expect(client.remove).toHaveBeenLastCalledWith(A, 100);
   });
 
+  it('deletes a deleted coffee forever only after typing its name, and goes to the catalog', async () => {
+    const client = fakeClient();
+    client.eraseCoffee.mockResolvedValue({ id: A, erased: true });
+    client.searchCoffees.mockResolvedValue({ items: [], cursor: null, more: false, total: 0 });
+    open({ [A]: detail(A, { status: 'deleted' }) }, client);
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    // Unsaved changes do not ask anything: the coffee is gone.
+    await userEvent.type(screen.getByLabelText('Edition'), 'x');
+    await userEvent.click(button('Delete forever'));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete “Coffee 1” forever?' }));
+    dialog.getByText('Its data, photos and reports are erased. This cannot be undone.');
+    expect((dialog.getByRole('button', { name: 'Delete forever' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(dialog.getByLabelText('Type Coffee 1 to confirm'), 'Coffee 1');
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete forever' }));
+    await screen.findByText('Deleted forever.');
+    expect(client.eraseCoffee).toHaveBeenCalledWith(A, 100);
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/catalog/));
+    await screen.findByRole('heading', { name: 'Catalog' });
+  });
+
+  it.each(['pending', 'approved', 'rejected', 'merged'] as const)('offers no "Delete forever" on a %s coffee', async (status) => {
+    open({ [A]: detail(A, { status }) });
+    await screen.findByRole('heading', { name: /Coffee 1/ });
+    expect(screen.queryByRole('button', { name: 'Delete forever' })).toBeNull();
+  });
+
   it('asks before restoring a rejected coffee, as that approves it', async () => {
     const client = fakeClient();
     client.restore.mockResolvedValue({ ids: [A], status: 'approved', updatedAt: 2, barcodesTaken: [] });

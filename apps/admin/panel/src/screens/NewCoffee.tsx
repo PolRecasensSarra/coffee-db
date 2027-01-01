@@ -2,10 +2,11 @@
 import { newUuidV7 } from '@coffee-db/core-ts';
 import { AdminApiError, type PhotoSide } from '@coffee-db/data';
 import { Button, CoffeeForm, Notice, PageHeader, Section } from '@coffee-db/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAction } from '../action.ts';
 import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
 import { Icon } from '../icons.tsx';
+import { useLeaveGuard } from '../leave-guard.tsx';
 import { usePanel } from '../panel.ts';
 import { PhotoDrop } from '../photo-drop.tsx';
 import { useFindRoasters } from '../roaster-picker.tsx';
@@ -25,7 +26,17 @@ export function NewCoffee() {
   const [refused, setRefused] = useState<string[]>([]);
   const [files, setFiles] = useState<Partial<Record<PhotoSide, File>>>({});
   const [photoError, setPhotoError] = useState<string>();
+  const [dirty, setDirty] = useState(false);
+  const guard = useLeaveGuard(dirty || Object.values(files).some((file) => file !== undefined), { text: 'This coffee has not been created yet.' });
   const findRoasters = useFindRoasters();
+  /** Left meanwhile: the coffee and its photos are still saved, but the admin stays where they went. */
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const { busy, message, run } = useAction((error) => {
     setDuplicate(duplicateOf(error));
     if (error instanceof AdminApiError) setRefused((error.extra.fields as string[] | undefined) ?? []);
@@ -77,6 +88,7 @@ export function NewCoffee() {
             defaultValues={{ id }}
             errors={refused}
             findRoasters={findRoasters}
+            onDirtyChange={setDirty}
             hiddenFields={['discontinued']}
             onSubmit={(coffee) => {
               if (busy) return;
@@ -84,8 +96,9 @@ export function NewCoffee() {
               setRefused([]);
               run(async () => {
                 const saved = await client.createCoffee(coffee);
+                guard.release();
                 await sendPhotos(saved.id, saved.updatedAt);
-                go('coffee', saved.id);
+                if (open.current) go('coffee', saved.id);
               });
             }}
           />
@@ -101,6 +114,7 @@ export function NewCoffee() {
           <div className="sm:hidden">{create}</div>
         </div>
       </div>
+      {guard.dialog}
     </>
   );
 }

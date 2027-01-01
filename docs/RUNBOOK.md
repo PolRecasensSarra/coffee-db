@@ -40,7 +40,9 @@ it in its history. When it must disappear (legal request, personal data):
 1. Take it out of the catalog with "Remove front photo" (or back) in the panel,
    **before** deleting the coffee: the photo of a deleted coffee stays in
    `private/kept/`, in case it is restored. Then publish, so the current commit
-   no longer has it.
+   no longer has it. "Delete forever" (on a deleted coffee) also takes the photo
+   out of `private/kept/` with the next publication, but not out of the git
+   history: the steps below are still needed.
 2. Clone `coffee-db-assets` and, with
    [git-filter-repo](https://github.com/newren/git-filter-repo), remove its
    paths from the environment's branch:

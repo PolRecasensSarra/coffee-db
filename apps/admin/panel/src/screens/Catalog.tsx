@@ -303,7 +303,7 @@ export function Catalog() {
           </Button>
         )}
       />
-      <BatchBar batch={batch} onClear={clear} />
+      <BatchBar batch={batch} gone={filters.status === 'deleted' || filters.status === 'rejected'} onClear={clear} />
     </>
   );
 }

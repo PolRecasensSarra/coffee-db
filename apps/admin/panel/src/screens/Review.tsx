@@ -40,7 +40,7 @@ export function Review({ id }: { id: string }) {
   const card = useLoad(() => client.getCoffee(id), id);
   const [other, setOther] = useState<CoffeeDetail>();
   const [otherId, setOtherId] = useState('');
-  const [dialog, setDialog] = useState<'reject' | 'delete' | 'restore' | 'merge' | 'help' | 'remove-front' | 'remove-back'>();
+  const [dialog, setDialog] = useState<'reject' | 'delete' | 'erase' | 'restore' | 'merge' | 'help' | 'remove-front' | 'remove-back'>();
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -185,6 +185,15 @@ export function Review({ id }: { id: string }) {
       card.reload();
     });
 
+  const erase = () =>
+    run(async () => {
+      await client.eraseCoffee(id, at);
+      changed();
+      guard.release();
+      toast('Deleted forever.');
+      go('catalog');
+    });
+
   const startMerge = () => {
     if (other !== undefined) setDialog('merge');
     else setMessage('Choose a coffee to compare with first.');
@@ -287,6 +296,12 @@ export function Review({ id }: { id: string }) {
           <Button variant="ghost" className="ml-auto text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:text-red-400" disabled={busy} onClick={() => setDialog('delete')}>
             <Icon name="trash" />
             Delete
+          </Button>
+        ) : null}
+        {status === 'deleted' ? (
+          <Button variant="ghost" className="ml-auto text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:text-red-400" disabled={busy} onClick={() => setDialog('erase')}>
+            <Icon name="trash" />
+            Delete forever
           </Button>
         ) : null}
       </div>
@@ -414,6 +429,18 @@ export function Review({ id }: { id: string }) {
         onClose={() => setDialog(undefined)}
         onReject={(rejection) => run(async () => void (await client.reject(id, at, rejection), done('Rejected.')))}
       />
+      <ConfirmDialog
+        open={dialog === 'erase'}
+        title={`Delete “${coffee.name}” forever?`}
+        // eslint-disable-next-line no-restricted-syntax -- the words of a button, not SQL.
+        confirmLabel="Delete forever"
+        danger
+        typeToConfirm={coffee.name}
+        onClose={() => setDialog(undefined)}
+        onConfirm={erase}
+      >
+        <p className="text-sm">Its data, photos and reports are erased. This cannot be undone.</p>
+      </ConfirmDialog>
       <ConfirmDialog
         open={dialog === 'delete'}
         title={`Delete “${coffee.name}”?`}

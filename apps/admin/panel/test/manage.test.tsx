@@ -1,5 +1,5 @@
 import type { AuditRow, CoffeeDetail, Health, Report, RoasterDetail, User } from '@coffee-db/data';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { photoProblem } from '../src/upload.tsx';
@@ -788,6 +788,32 @@ describe('the new coffee page', () => {
     await waitFor(() => expect(client.putPhoto).toHaveBeenCalledTimes(2));
     expect(client.putPhoto.mock.calls.map((call) => [call[1], call[3]])).toEqual([['front', 1], ['back', 2]]);
     await waitFor(() => expect(location.hash).toBe(`#/coffee/${A}`));
+    URL.createObjectURL = made;
+  });
+
+  it('does not ask once it is created, nor brings back an admin who left while the photo goes', async () => {
+    const client = fakeClient();
+    client.createCoffee.mockResolvedValue({ id: A, status: 'approved', updatedAt: 1 });
+    let sent: (next: { id: string; side: 'front'; updatedAt: number }) => void = () => undefined;
+    client.putPhoto.mockReturnValue(new Promise((resolve) => (sent = resolve)));
+    client.audit.mockResolvedValue(page([]));
+    const made = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:test';
+    URL.revokeObjectURL = () => undefined;
+    open('#/new', client);
+    await userEvent.upload(await screen.findByLabelText('Front photo'), new File(['x'], 'bag.webp', { type: 'image/webp' }));
+    await type('Name', 'Kenya');
+    await type('Roaster', 'Nomad');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Create coffee' })[0]!);
+    await waitFor(() => expect(client.putPhoto).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole('link', { name: 'Audit' }));
+    await screen.findByRole('heading', { name: 'Audit' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => {
+      sent({ id: A, side: 'front', updatedAt: 2 });
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(location.hash).toBe('#/audit');
     URL.createObjectURL = made;
   });
 });
