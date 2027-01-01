@@ -100,6 +100,20 @@ describe('catalog table', () => {
     screen.getByLabelText('Decaf');
   });
 
+  it('shows what one user sent, from the link of their card, and the CSV too', async () => {
+    const client = open('#/catalog?author=abcdefghijklmnop&status=rejected');
+    await screen.findByRole('link', { name: 'Kenya' });
+    expect(asked(client)).toEqual({ status: 'rejected', q: '', sort: 'added_new', author: 'abcdefghijklmnop' });
+    URL.createObjectURL = vi.fn(() => 'blob:csv');
+    URL.revokeObjectURL = vi.fn();
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+    await screen.findByText('Exported 1 coffee.');
+    expect(asked(client)).toMatchObject({ author: 'abcdefghijklmnop', limit: 50 });
+    await userEvent.click(screen.getByRole('button', { name: 'Remove filter User abcdefghijkl…' }));
+    expect(link().get('author')).toBeNull();
+    await waitFor(() => expect(asked(client)).toEqual({ status: 'rejected', q: '', sort: 'added_new' }));
+  });
+
   it('comes back from a coffee to the same filters and scroll, with the list brought up to date', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     const client = open('#/catalog?status=approved&photo=0');

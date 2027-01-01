@@ -28,8 +28,8 @@ the card with its similar coffees recomputed, create (approved), edit,
 approve / reject / delete / restore, approve, delete or restore a batch of 50,
 delete a deleted one forever (`erase`), merge field by
 field (block 6.4, with `frontPhoto: 'from'` to keep the front photo of the
-one that goes) and photos. Roasters (search, edit, merge), users (ban,
-unban), reports (resolve), stats, health, audit, lockdown and "Publish now".
+one that goes) and photos. Roasters (search, edit, merge), users (the last
+things one sent, ban, unban), reports (resolve), stats, health, audit, lockdown and "Publish now".
 
 Import of a backup file (block 13): `POST /v1/admin/import/check` takes up
 to 20 `{ key, id, name, roaster, barcodes[] }` and answers for each `key`

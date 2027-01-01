@@ -2,6 +2,7 @@
 import type { CoffeeFilters, CoffeeSort, CoffeeStatus } from '@coffee-db/data';
 import { countries, processes, roastLevels, type Option } from '@coffee-db/ui';
 import { STATUSES } from './coffee-rows.tsx';
+import { shortUid } from './format.ts';
 
 export const SORTS: { value: CoffeeSort; label: string }[] = [
   { value: 'added_new', label: 'Newest added' },
@@ -33,6 +34,8 @@ export interface Filters {
   photo?: Flag;
   discontinued?: Flag;
   decaf?: Flag;
+  /** Only from the link of a user's card. */
+  author?: string;
   /** "More filters" is open. */
   more?: '1';
 }
@@ -60,6 +63,7 @@ export function clean(raw: Record<string, unknown>): Filters {
     photo: oneOf(raw.photo, ['1', '0'] as const),
     discontinued: oneOf(raw.discontinued, ['1', '0'] as const),
     decaf: oneOf(raw.decaf, ['1', '0'] as const),
+    author: typeof raw.author === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.author) ? raw.author : undefined,
     more: oneOf(raw.more, ['1'] as const),
   };
   return Object.fromEntries(Object.entries(found).filter(([, value]) => value !== undefined)) as unknown as Filters;
@@ -102,6 +106,7 @@ export function toRequest(filters: Filters): CoffeeFilters {
     photo: flag(filters.photo),
     discontinued: flag(filters.discontinued),
     decaf: flag(filters.decaf),
+    author: filters.author,
   };
   return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)) as unknown as CoffeeFilters;
 }
@@ -119,5 +124,6 @@ export function chips(filters: Filters): { label: string; without: Change }[] {
   if (filters.discontinued !== undefined)
     list.push({ label: filters.discontinued === '1' ? 'Discontinued' : 'Not discontinued', without: { discontinued: undefined } });
   if (filters.decaf !== undefined) list.push({ label: filters.decaf === '1' ? 'Decaf' : 'Not decaf', without: { decaf: undefined } });
+  if (filters.author !== undefined) list.push({ label: `User ${shortUid(filters.author)}`, without: { author: undefined } });
   return list;
 }

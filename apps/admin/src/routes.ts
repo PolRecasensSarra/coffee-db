@@ -35,7 +35,7 @@ export const ROUTES = [
   { method: 'POST', path: '/v1/admin/coffees/batch-edit', level: 'admin', maxQueries: 10, maxBody: 4096 },
   { method: 'POST', path: '/v1/admin/coffees/delete-batch', level: 'adminRecent', maxQueries: 10, maxBody: 4096 },
   { method: 'POST', path: '/v1/admin/coffees/restore-batch', level: 'admin', maxQueries: 13, maxBody: 4096 },
-  { method: 'GET', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 7, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/coffees/:id', level: 'admin', maxQueries: 8, maxBody: 0 },
   // Duplicates: pairs that are not the same coffee.
   { method: 'GET', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 4, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/not-duplicates', level: 'admin', maxQueries: 3, maxBody: 200 },
@@ -72,6 +72,7 @@ export const ROUTES = [
   // Users and reports
   { method: 'GET', path: '/v1/admin/users', level: 'admin', maxQueries: 1, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/users/:uid', level: 'admin', maxQueries: 1, maxBody: 0 },
+  { method: 'GET', path: '/v1/admin/users/:uid/sent', level: 'admin', maxQueries: 3, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/users/:uid/ban', level: 'adminRecent', maxQueries: 3, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/users/:uid/unban', level: 'admin', maxQueries: 3, maxBody: 0 },
   { method: 'GET', path: '/v1/admin/reports', level: 'admin', maxQueries: 1, maxBody: 0 },

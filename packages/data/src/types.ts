@@ -96,6 +96,8 @@ export interface CoffeeFilters {
   photo?: boolean;
   discontinued?: boolean;
   decaf?: boolean;
+  /** Only what this user sent. */
+  author?: string;
 }
 
 export interface CoffeeListItem {
@@ -219,6 +221,8 @@ export interface CoffeeDetail {
   barcodes: string[];
   roaster: Roaster | null;
   similar: SimilarCoffee[];
+  /** The open ones, oldest first. */
+  reports: CoffeeReport[];
 }
 
 export interface SuggestionDetail {
@@ -267,14 +271,28 @@ export interface User {
   approvedCount: number;
   dayCount: number;
   lastSubmitAt: number | null;
+  /** The last coffee or proposed change; null = nothing yet. */
+  lastSentAt: number | null;
   banned: boolean;
 }
 
-/** A row of the Users list: someone who sent a coffee. */
+/** One of the last things a user sent. */
+export type SentItem =
+  | { kind: 'coffee'; id: string; name: string; roasterName: string; status: CoffeeStatus }
+  /** `name`: the coffee's. */
+  | { kind: 'suggestion'; id: string; name: string; status: 'open' | 'applied' | 'rejected' };
+
+export interface Sent {
+  items: SentItem[];
+  /** The states they have coffees in. */
+  states: CoffeeStatus[];
+}
+
+/** A row of the Users list: someone who sent a coffee or a proposed change. */
 export interface UserListItem {
   uid: string;
   createdAt: number;
-  lastSubmitAt: number;
+  lastSentAt: number;
   approvedCount: number;
   pendingCount: number;
   banned: boolean;
@@ -286,12 +304,17 @@ export interface Report {
   reason: ReportReason;
   text: string | null;
   createdAt: number;
+  /** Null when the account was deleted. */
+  createdBy: string | null;
   status: 'open' | 'resolved';
   /** Null when the coffee no longer exists. */
   coffeeName: string | null;
   coffeeStatus: CoffeeStatus | null;
   roasterName: string | null;
 }
+
+/** A report on the coffee's own page. */
+export type CoffeeReport = Pick<Report, 'id' | 'reason' | 'text' | 'createdAt' | 'createdBy'>;
 
 export interface Stats {
   coffees: CoffeeCounts;

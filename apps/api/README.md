@@ -84,7 +84,7 @@ from its own workflow (`workflows` in `src/routes.ts`), among the ones
 - Alerts are `events` rows `alert.<code>`, at most one of each per day.
 - With `NOTIFY_EVENTS=true`, in the run that starts `daily.yml`: notices unsent
   for over 3 days are given up (`alert.notify_failed`), and a `digest.daily`
-  event is added if coffees or reports are waiting.
+  event is added if coffees, reports or proposed changes are waiting.
 
 `CRON_JOBS` (`publish`, `daily`) says what it may start. It reads 3 rows and
 writes nothing on most runs; ≤ 20 queries and ≤ 6 outgoing requests per run.

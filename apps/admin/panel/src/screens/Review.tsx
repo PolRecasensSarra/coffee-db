@@ -20,6 +20,7 @@ import { go, href } from '../router.ts';
 import { RejectDialog } from '../reject-dialog.tsx';
 import { useFindRoasters } from '../roaster-picker.tsx';
 import { PhotoUpload, photoProblem, photoToSend } from '../upload.tsx';
+import { Sender } from '../sender.tsx';
 import { Loading, ROW_LINK } from '../ui.tsx';
 import { CompareTable, MergeDialog } from './Compare.tsx';
 
@@ -194,6 +195,16 @@ export function Review({ id }: { id: string }) {
       go('catalog');
     });
 
+  const resolve = (reportId: string) =>
+    run(async () => {
+      await client.resolveReport(reportId);
+      changed();
+      toast('Resolved.');
+      // Half-written changes stay: only the list of reports moves.
+      if (dirty) card.set({ ...detail, reports: detail.reports.filter((report) => report.id !== reportId) });
+      else card.reload();
+    });
+
   const startMerge = () => {
     if (other !== undefined) setDialog('merge');
     else setMessage('Choose a coffee to compare with first.');
@@ -313,6 +324,29 @@ export function Review({ id }: { id: string }) {
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col gap-5">
+          {detail.reports.length === 0 ? null : (
+            <section className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/60 p-5">
+              <h3 className="text-base font-semibold text-red-900 dark:text-red-400">{detail.reports.length === 1 ? '1 open report' : `${detail.reports.length} open reports`}</h3>
+              <ul className="flex flex-col divide-y divide-red-200/70 text-sm">
+                {detail.reports.map((report) => (
+                  <li key={report.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
+                    <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="red">{report.reason}</Badge>
+                        <span className="text-xs text-stone-600">
+                          {date(report.createdAt)} · <Sender uid={report.createdBy} />
+                        </span>
+                      </div>
+                      {report.text === null ? null : <p className="break-words text-stone-900">{report.text}</p>}
+                    </div>
+                    <Button disabled={busy} onClick={() => resolve(report.id)}>
+                      Resolve
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <Section title="About this submission">
             <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               <Fact name="Author">

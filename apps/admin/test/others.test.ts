@@ -213,9 +213,9 @@ describe('roasters', () => {
 });
 
 describe('users', () => {
-  it('lists who sent coffees, most recent first, a page at a time', async () => {
-    const add = (uid: string, lastSubmitAt: number | null) =>
-      sql('INSERT INTO users (uid, created_at, last_submit_at) VALUES (?, 1, ?)', uid, lastSubmitAt);
+  it('lists who sent something, most recent first, a page at a time', async () => {
+    const add = (uid: string, lastSentAt: number | null) =>
+      sql('INSERT INTO users (uid, created_at, last_sent_at) VALUES (?, 1, ?)', uid, lastSentAt);
     // Far in the future: ahead of the users other tests made.
     await add('list-older', 9_000_000_000_000);
     await add('list-newer', 9_000_000_000_002);
@@ -224,13 +224,40 @@ describe('users', () => {
     type Body = { items: { uid: string; banned: boolean }[]; cursor: string | null; more: boolean };
     const get = async (query: string) => (await (await h.call('GET', `/v1/admin/users${query}`)).json()) as Body;
     const first = await get('?limit=1');
-    expect(first).toMatchObject({ items: [{ uid: 'list-tied', banned: false }], more: true });
+    expect(first).toMatchObject({ items: [{ uid: 'list-tied', lastSentAt: 9_000_000_000_002, banned: false }], more: true });
     const second = await get(`?limit=1&cursor=${first.cursor}`);
     expect(second.items.map((u) => u.uid)).toEqual(['list-newer']);
     expect((await get(`?limit=1&cursor=${second.cursor}`)).items.map((u) => u.uid)).toEqual(['list-older']);
     const all = await get('');
     expect(all.items.map((u) => u.uid)).not.toContain('list-silent');
     expect((await h.call('GET', '/v1/admin/users?cursor=12')).status).toBe(400);
+  });
+
+  it('gives the last 10 things someone sent, coffees and changes together, and the states of their coffees', async () => {
+    const uid = 'sender';
+    const coffees = [];
+    for (let n = 0; n < 8; n++) coffees.push(await coffeeFixture({ author: uid, status: n === 0 ? 'rejected' : 'approved', name: `sent ${n}` }));
+    const other = await coffeeFixture({ status: 'approved', name: 'of somebody else' });
+    const change = (n: number, at: number, status: string) =>
+      sql(
+        "INSERT INTO suggestions (id, coffee_id, created_by, changes, base, status, created_at, updated_at) VALUES (?, ?, ?, '{}', '{}', ?, ?, 1)",
+        `0199eeee-0000-7000-8000-00000000020${n}`, other.id, uid, status, at,
+      );
+    await change(1, coffees[7]!.updatedAt + 1, 'open');
+    await change(2, coffees[6]!.updatedAt + 1, 'applied');
+    await change(3, 1, 'rejected');
+    const body = (await (await h.call('GET', `/v1/admin/users/${uid}/sent`)).json()) as { items: Record<string, unknown>[]; states: string[] };
+    expect(body.items).toHaveLength(10);
+    const roasterName = (await row<{ name: string }>('SELECT name FROM roasters WHERE id = ?', coffees[7]!.roaster))?.name;
+    expect(body.items.slice(0, 3)).toEqual([
+      { kind: 'suggestion', id: '0199eeee-0000-7000-8000-000000000201', name: 'of somebody else', status: 'open' },
+      { kind: 'coffee', id: coffees[7]!.id, name: 'sent 7', status: 'approved', roasterName },
+      { kind: 'suggestion', id: '0199eeee-0000-7000-8000-000000000202', name: 'of somebody else', status: 'applied' },
+    ]);
+    // The oldest is left out.
+    expect(body.items.at(-1)).toMatchObject({ name: 'sent 0', status: 'rejected' });
+    expect([...body.states].sort()).toEqual(['approved', 'rejected']);
+    expect(await (await h.call('GET', '/v1/admin/users/nobody-sent/sent')).json()).toEqual({ items: [], states: [] });
   });
 
   it('shows the counters, bans and unbans with audit rows', async () => {
@@ -287,6 +314,7 @@ describe('reports', () => {
       coffeeName: names?.name,
       coffeeStatus: 'approved',
       roasterName: names?.roaster,
+      createdBy: null,
     });
 
     await h.call('POST', `/v1/admin/reports/${older}/resolve`);

@@ -87,11 +87,12 @@ describe('a new coffee', () => {
     // Only the valid GTIN; the shop code starting with 2 stays on the package only.
     expect(await count('barcodes', 'coffee_id = ?', coffee.id)).toBe(1);
     expect(await count('pending_photos', 'coffee_id = ?', coffee.id)).toBe(2);
-    expect(await row('SELECT pending_count, day_count, day_key, last_submit_at FROM users WHERE uid = ?', USER_UID)).toEqual({
+    expect(await row('SELECT pending_count, day_count, day_key, last_submit_at, last_sent_at FROM users WHERE uid = ?', USER_UID)).toEqual({
       pending_count: 1,
       day_count: 1,
       day_key: utcDayKey(START),
       last_submit_at: START,
+      last_sent_at: START,
     });
     expect(await count('events', "coffee_id = ? AND type = 'coffee_submitted' AND uid = ?", coffee.id, USER_UID)).toBe(1);
     expect(await row("SELECT value FROM meta WHERE key = 'last_change_at'")).toEqual({ value: String(START) });

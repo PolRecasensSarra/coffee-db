@@ -93,6 +93,27 @@ describe('a proposed change', () => {
     expect(client.applySuggestion).toHaveBeenCalledWith('s1', ['composition'], 7);
   });
 
+  it('shows the photo of the coffee when it has one, and opens its page', async () => {
+    URL.createObjectURL = () => 'blob:photo';
+    URL.revokeObjectURL = () => undefined;
+    const client = open();
+    const found = detail(CHANGES);
+    client.getSuggestion.mockResolvedValue({ ...found, coffee: { ...found.coffee, hasFrontPhoto: true } });
+    client.getPhoto.mockResolvedValue(new Blob(['x']));
+    await userEvent.click(await screen.findByRole('link', { name: 'Guji' }));
+    await screen.findByAltText('front of the bag');
+    expect(client.getPhoto).toHaveBeenCalledWith('c1', 'front');
+    await userEvent.click(screen.getByRole('button', { name: 'Open coffee' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/coffee/c1'));
+  });
+
+  it('stays as it was without a photo', async () => {
+    open();
+    await userEvent.click(await screen.findByRole('link', { name: 'Guji' }));
+    await screen.findByText('Process');
+    expect(screen.queryByText('No front photo')).toBeNull();
+  });
+
   it('rejects after confirming', async () => {
     const client = open();
     const user = userEvent.setup();

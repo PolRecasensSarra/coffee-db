@@ -30,6 +30,7 @@ function event(type: string, change: Partial<NoticeEvent> = {}): NoticeEvent {
     duplicates: false,
     pendingCoffees: null,
     openReports: null,
+    openSuggestions: null,
     ...change,
   };
 }
@@ -97,11 +98,16 @@ describe('planNotices', () => {
 
   it('puts alerts and the summary in the admin email, each code once', () => {
     const digest = event('digest.daily', { pendingCoffees: 2, openReports: null });
-    const empty = event('digest.daily', { pendingCoffees: 0, openReports: 0 });
+    const empty = event('digest.daily', { pendingCoffees: 0, openReports: 0, openSuggestions: 0 });
     const plan = planNotices([alert('quota'), alert('quota'), digest, empty]);
-    expect(plan.admin).toMatchObject({ alerts: ['quota'], digest: { pending: 2, reports: 0 } });
+    expect(plan.admin).toMatchObject({ alerts: ['quota'], digest: { pending: 2, reports: 0, suggestions: 0 } });
     expect(plan.admin?.eventIds).toHaveLength(3);
     expect(plan.skip).toEqual([empty.id]);
+  });
+
+  it('sends the summary for proposed changes alone', () => {
+    const plan = planNotices([event('digest.daily', { pendingCoffees: 0, openReports: 0, openSuggestions: 2 })]);
+    expect(renderAdmin(plan.admin!, 'https://admin.test').text).toContain('Pending coffees: 0\nOpen reports: 0\nProposed changes: 2\n');
   });
 });
 
@@ -130,7 +136,7 @@ describe('emails', () => {
     expect(subject([alert('quota'), digest])).toBe('[Brewari] Alert: quota');
     expect(subject([alert('quota'), alert('files_80')])).toBe('[Brewari] Alert: quota (+1)');
     expect(subject([digest])).toBe('[Brewari] Daily summary');
-    expect(renderAdmin(planNotices([digest]).admin!, adminUrl).text).toContain('Open reports: 1\nReview queue: https://admin.test/#/queue');
+    expect(renderAdmin(planNotices([digest]).admin!, adminUrl).text).toContain('Open reports: 1\nProposed changes: 0\nReview queue: https://admin.test/#/queue');
     expect(renderAdmin(planNotices([alert('unheard_of')]).admin!, adminUrl).text).toContain('unheard_of: See docs/RUNBOOK.md.');
   });
 

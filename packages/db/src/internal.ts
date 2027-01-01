@@ -16,14 +16,14 @@ export const INTERNAL_QUERIES = {
   pendingPhotosOf: 'SELECT coffee_id, side, webp FROM pending_photos WHERE coffee_id IN (SELECT value FROM json_each(?)) LIMIT 20',
   /**
    * Notices not sent yet, oldest first (block 8), with what the email needs:
-   * the coffee as it is now, its author and, for the daily summary, the two
+   * the coffee as it is now, its author and, for the daily summary, the three
    * counters. Names are cut here. Params: after created_at, after id, limit.
    */
   pendingNotices:
     'SELECT e.id, e.type, e.coffee_id, e.uid, e.created_at, ' +
     'substr(c.name, 1, 80) AS coffeeName, substr(r.name, 1, 80) AS roasterName, c.status AS status, m.status AS mergedIntoStatus, ' +
     "CASE WHEN e.type = 'coffee_submitted' THEN e.uid ELSE c.created_by END AS author, u.notify_by_email AS notify, " +
-    'json_array_length(c.possible_duplicates) AS duplicates, p.value AS pendingCoffees, o.value AS openReports, ' +
+    'json_array_length(c.possible_duplicates) AS duplicates, p.value AS pendingCoffees, o.value AS openReports, s.value AS openSuggestions, ' +
     'c.reject_reason AS rejectReason, substr(c.reject_note, 1, 200) AS rejectNote ' +
     'FROM events e ' +
     'LEFT JOIN coffees c ON c.id = e.coffee_id ' +
@@ -32,6 +32,7 @@ export const INTERNAL_QUERIES = {
     "LEFT JOIN users u ON u.uid = CASE WHEN e.type = 'coffee_submitted' THEN e.uid ELSE c.created_by END " +
     "LEFT JOIN stats p ON p.key = CASE WHEN e.type = 'digest.daily' THEN 'coffees.pending' END " +
     "LEFT JOIN stats o ON o.key = CASE WHEN e.type = 'digest.daily' THEN 'reports.open' END " +
+    "LEFT JOIN stats s ON s.key = CASE WHEN e.type = 'digest.daily' THEN 'suggestions.open' END " +
     'WHERE e.notified_at IS NULL AND (e.created_at, e.id) > (?, ?) ORDER BY e.created_at, e.id LIMIT ?',
   /**
    * Roasters deleted for good since the last publication: they leave no row in

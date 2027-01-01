@@ -89,6 +89,7 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       updatedAt: 1,
     },
     similar: [],
+    reports: [],
     ...extra,
   };
 }

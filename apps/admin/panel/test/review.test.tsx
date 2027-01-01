@@ -65,6 +65,7 @@ function detail(id: string, change: Partial<CoffeeDetail['coffee']> = {}, extra:
       updatedAt: 1,
     },
     similar: [],
+    reports: [],
     ...extra,
   };
 }
@@ -134,6 +135,39 @@ describe('review', () => {
     if (method === 'reject') expect(client.reject).toHaveBeenCalledWith(A, 100, { reason: 'duplicate' });
     else expect(client.approve).toHaveBeenCalledWith(A, 100);
     expect(client.queue).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the open reports, and resolving one keeps what is half written', async () => {
+    const report = { id: 'r1', reason: 'wrongData' as const, text: 'Bad origin', createdAt: 1, createdBy: 'u-9' };
+    const card = detail(A, { status: 'approved' }, { reports: [report, { ...report, id: 'r2', text: null, createdBy: null }] });
+    const client = fakeClient();
+    const stats = (reportsOpen: number) => ({ coffees: {}, roastersPending: 0, reportsOpen, submissionsToday: 0, suggestionsOpen: 0 });
+    client.stats.mockResolvedValue(stats(2));
+    open({ [A]: card }, client);
+    await screen.findByText('2 open reports');
+    const menu = screen.getByRole('link', { name: 'Reports' });
+    await waitFor(() => expect(menu.textContent).toBe('Reports2'));
+    expect(screen.getByRole('link', { name: 'u-9' }).getAttribute('href')).toBe('#/users/u-9');
+    expect(screen.getByText(/deleted account/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Edition'), 'Lot 2');
+    client.stats.mockResolvedValue(stats(1));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Resolve' })[0]!);
+    await screen.findByText('1 open report');
+    expect(client.resolveReport).toHaveBeenCalledWith('r1');
+    expect(screen.queryByText('Bad origin')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('Edition').value).toBe('Lot 2');
+    expect(client.getCoffee).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(menu.textContent).toBe('Reports1'));
+  });
+
+  it('reads the card again after resolving with nothing half written', async () => {
+    const report = { id: 'r1', reason: 'spam' as const, text: null, createdAt: 1, createdBy: null };
+    const cards = { [A]: detail(A, {}, { reports: [report] }) };
+    open(cards);
+    await screen.findByText('1 open report');
+    cards[A] = detail(A);
+    await userEvent.click(button('Resolve'));
+    await waitFor(() => expect(screen.queryByText('1 open report')).toBeNull());
   });
 
   it('asks for a note before rejecting with "Other", and sends it', async () => {

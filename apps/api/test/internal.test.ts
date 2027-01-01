@@ -277,8 +277,8 @@ describe('what a notice carries', () => {
   });
 
   it('alerts without a coffee, and the summary with its counters', async () => {
-    await sql("DELETE FROM stats WHERE key IN ('coffees.pending', 'reports.open')");
-    await sql("INSERT INTO stats (key, value, updated_at) VALUES ('coffees.pending', 4, 1), ('reports.open', 1, 1)");
+    await sql("DELETE FROM stats WHERE key IN ('coffees.pending', 'reports.open', 'suggestions.open')");
+    await sql("INSERT INTO stats (key, value, updated_at) VALUES ('coffees.pending', 4, 1), ('reports.open', 1, 1), ('suggestions.open', 3, 1)");
     expect(await of(await event('alert.quota', null))).toMatchObject({
       coffeeName: null,
       status: null,
@@ -286,7 +286,7 @@ describe('what a notice carries', () => {
       notify: null,
       pendingCoffees: null,
     });
-    expect(await of(await event('digest.daily', null))).toMatchObject({ pendingCoffees: 4, openReports: 1 });
+    expect(await of(await event('digest.daily', null))).toMatchObject({ pendingCoffees: 4, openReports: 1, openSuggestions: 3 });
   });
 
   it('pages oldest first', async () => {

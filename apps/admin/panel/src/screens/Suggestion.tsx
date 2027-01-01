@@ -9,6 +9,7 @@ import { date } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { useShortcuts } from '../keys.ts';
 import { useLoad, usePanel } from '../panel.ts';
+import { Photo } from '../photo.tsx';
 import { openItem } from '../queue-item.ts';
 import { go, href } from '../router.ts';
 import { changeRows, type Part } from '../suggestion-values.ts';
@@ -78,7 +79,9 @@ export function Suggestion({ id }: { id: string }) {
             {open && suggestion.offensiveWords !== null ? <Badge tone="red">⚠ Offensive words: {suggestion.offensiveWords.join(', ')}</Badge> : null}
           </>
         }
-        description={roaster === null ? undefined : `Roaster: ${roaster.name}`} />
+        description={roaster === null ? undefined : `Roaster: ${roaster.name}`}
+        actions={<Button onClick={() => go('coffee', coffee.id)}>Open coffee</Button>}
+      />
 
       <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur">
         <Button data-key="a" variant="success" disabled={busy || !open || chosen.length === 0} onClick={() => run(async () => void (await client.applySuggestion(id, chosen, coffee.updatedAt), done('Applied.')))}>
@@ -104,40 +107,47 @@ export function Suggestion({ id }: { id: string }) {
 
       {card.error === undefined ? null : <Notice kind="error">{card.error}</Notice>}
 
-      <section className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xs">
-        <h3 className="px-5 pt-5 pb-4 text-base font-semibold text-stone-900 max-sm:border-b max-sm:border-stone-200">Proposed changes</h3>
-        <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm max-sm:block [&_td]:align-top max-sm:[&_td]:block">
-          <thead className="max-sm:hidden">
-            <tr className="[&_th]:border-b [&_th]:border-stone-200 [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-stone-600">
-              <th className="w-16">
-                <span className="sr-only">Apply</span>
-              </th>
-              <th className="w-36 !pl-0">Field</th>
-              <th className="w-[36%]">Now</th>
-              <th>Proposed</th>
-            </tr>
-          </thead>
-          <tbody className="max-sm:block">
-            {rows.map((row) => (
-              <tr
-                key={row.key}
-                className="border-stone-100 max-sm:grid max-sm:grid-cols-[3.5rem_1fr] max-sm:border-b max-sm:py-2 max-sm:last:border-b-0 sm:[&:not(:last-child)>td]:border-b sm:[&>td]:border-stone-200 sm:[&>td]:px-4 sm:[&>td]:py-3"
-              >
-                <td className="max-sm:row-span-3 max-sm:px-4 max-sm:py-2 sm:!pl-5">
-                  <input type="checkbox" className="mt-1" aria-label={`Apply ${row.label}`} checked={!left.has(row.key)} disabled={!open} onChange={() => toggle(row.key)} />
-                </td>
-                <td className="font-semibold text-stone-900 max-sm:py-2 sm:!pl-0 sm:!pt-3.5">{row.label}</td>
-                <td className="break-words max-sm:py-1 max-sm:pr-4">
-                  <Value parts={row.now} />
-                </td>
-                <td className="break-words max-sm:py-1 max-sm:pr-4">
-                  <Value parts={row.proposed} />
-                </td>
+      <div className={coffee.hasFrontPhoto ? 'grid items-start gap-5 sm:grid-cols-[minmax(0,1fr)_11rem]' : ''}>
+        <section className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xs">
+          <h3 className="px-5 pt-5 pb-4 text-base font-semibold text-stone-900 max-sm:border-b max-sm:border-stone-200">Proposed changes</h3>
+          <table className="w-full table-fixed border-separate border-spacing-0 text-left text-sm max-sm:block [&_td]:align-top max-sm:[&_td]:block">
+            <thead className="max-sm:hidden">
+              <tr className="[&_th]:border-b [&_th]:border-stone-200 [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-stone-600">
+                <th className="w-16">
+                  <span className="sr-only">Apply</span>
+                </th>
+                <th className="w-36 !pl-0">Field</th>
+                <th className="w-[36%]">Now</th>
+                <th>Proposed</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody className="max-sm:block">
+              {rows.map((row) => (
+                <tr
+                  key={row.key}
+                  className="border-stone-100 max-sm:grid max-sm:grid-cols-[3.5rem_1fr] max-sm:border-b max-sm:py-2 max-sm:last:border-b-0 sm:[&:not(:last-child)>td]:border-b sm:[&>td]:border-stone-200 sm:[&>td]:px-4 sm:[&>td]:py-3"
+                >
+                  <td className="max-sm:row-span-3 max-sm:px-4 max-sm:py-2 sm:!pl-5">
+                    <input type="checkbox" className="mt-1" aria-label={`Apply ${row.label}`} checked={!left.has(row.key)} disabled={!open} onChange={() => toggle(row.key)} />
+                  </td>
+                  <td className="font-semibold text-stone-900 max-sm:py-2 sm:!pl-0 sm:!pt-3.5">{row.label}</td>
+                  <td className="break-words max-sm:py-1 max-sm:pr-4">
+                    <Value parts={row.now} />
+                  </td>
+                  <td className="break-words max-sm:py-1 max-sm:pr-4">
+                    <Value parts={row.proposed} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        {coffee.hasFrontPhoto ? (
+          <div className="max-sm:order-first max-sm:w-28">
+            <Photo id={coffee.id} side="front" present of={coffee.frontPhotoOf} />
+          </div>
+        ) : null}
+      </div>
 
       <dl className="grid gap-x-6 gap-y-3 rounded-xl border border-stone-200 bg-white p-5 text-sm shadow-xs grid-cols-2">
         <Fact name="Author">

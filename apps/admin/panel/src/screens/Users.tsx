@@ -1,10 +1,10 @@
-/** Everyone who sent a coffee; one of them opens beside the table: counters, ban and unban. */
+/** Everyone who sent a coffee or a proposed change; one of them opens beside the table: counters, ban and unban. */
 import type { User, UserListItem } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee-db/ui';
+import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader, StatusBadge } from '@coffee-db/ui';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useAction } from '../action.ts';
 import { LoadMoreWhenSeen } from '../coffee-rows.tsx';
-import { date, time } from '../format.ts';
+import { date, shortUid, time } from '../format.ts';
 import { emailsUntil, lookupEmails, signInForEmails, type UserEmail } from '../google-emails.ts';
 import { Icon } from '../icons.tsx';
 import { usePages } from '../pages.ts';
@@ -217,7 +217,7 @@ function UserTable({ items, open, withEmail, emails }: TableProps) {
                   <span className="flex items-center gap-2.5">
                     <UserAvatar uid={user.uid} size="size-6" />
                     <a className={`${ROW_LINK} font-mono text-[13px] ${user.banned ? '!text-stone-400' : ''}`} href={href('users', user.uid)} title={user.uid}>
-                      {user.uid.length > 12 ? `${user.uid.slice(0, 12)}…` : user.uid}
+                      {shortUid(user.uid)}
                     </a>
                   </span>
                 </td>
@@ -246,7 +246,7 @@ function UserTable({ items, open, withEmail, emails }: TableProps) {
                     <span className="text-stone-400 max-sm:hidden">0</span>
                   )}
                 </td>
-                <td className={`whitespace-nowrap max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:text-right ${SECOND_LINE} ${faded} ${last}`}>{date(user.lastSubmitAt)}</td>
+                <td className={`whitespace-nowrap max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:text-right ${SECOND_LINE} ${faded} ${last}`}>{date(user.lastSentAt)}</td>
                 <td className={`whitespace-nowrap max-sm:hidden! ${user.banned ? 'text-stone-400' : 'text-stone-500'} ${inCard}`}>{date(user.createdAt)}</td>
                 <td className="max-sm:col-start-2 max-sm:row-start-1 max-sm:text-right">{user.banned ? <Badge tone="red">Banned</Badge> : null}</td>
               </tr>
@@ -294,6 +294,49 @@ function CopyUid({ uid }: { uid: string }) {
     >
       <Icon name={copied ? 'check' : 'copy'} />
     </Button>
+  );
+}
+
+/** The state their coffees open in from the card: the first one they have. */
+const FIRST_STATE = ['pending', 'approved', 'rejected', 'deleted', 'merged'] as const;
+
+const CHANGE = {
+  open: { tone: 'amber', text: 'Open' },
+  applied: { tone: 'green', text: 'Applied' },
+  rejected: { tone: 'neutral', text: 'Rejected' },
+} as const;
+
+/** The last things they sent: coffees, and changes proposed to others. */
+function Sent({ uid }: { uid: string }) {
+  const { client } = usePanel();
+  const list = useLoad(() => client.sentBy(uid), uid);
+  if (list.data === undefined || list.data.items.length === 0) return null;
+  const { items, states } = list.data;
+  const state = FIRST_STATE.find((status) => states.includes(status));
+  return (
+    <section className="border-t border-stone-200 px-5 pt-4 pb-5">
+      <div className="mb-1.5 flex items-center justify-between gap-4 text-sm">
+        <h3 className="font-semibold">Last sent</h3>
+        {state === undefined ? null : (
+          <a className="text-stone-600 hover:underline" href={`${href('catalog')}?author=${encodeURIComponent(uid)}&status=${state}`}>
+            See in Catalog
+          </a>
+        )}
+      </div>
+      <ul className="flex flex-col divide-y divide-stone-100 text-sm">
+        {items.map((item) => (
+          <li key={`${item.kind} ${item.id}`} className="flex items-center justify-between gap-3 py-2 last:pb-0">
+            <span className="flex min-w-0 flex-col">
+              <a className={`truncate ${ROW_LINK}`} href={href(item.kind, item.id)}>
+                {item.name}
+              </a>
+              <span className="truncate text-xs text-stone-500">{item.kind === 'suggestion' ? 'Proposed changes' : item.roasterName}</span>
+            </span>
+            {item.kind === 'coffee' ? <StatusBadge status={item.status} /> : <Badge tone={CHANGE[item.status].tone}>{CHANGE[item.status].text}</Badge>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -376,7 +419,7 @@ function UserPanel({ uid, email, onBanned }: { uid: string; email: UserEmail | u
           <dl className="divide-y divide-stone-100 px-5 py-1.5 text-sm">
             {(
               [
-                ['Last submission', user.lastSubmitAt === null ? '—' : date(user.lastSubmitAt)],
+                ['Last submission', user.lastSentAt === null ? '—' : date(user.lastSentAt)],
                 ['First submission', date(user.createdAt)],
               ] as const
             ).map(([name, value]) => (
@@ -386,6 +429,7 @@ function UserPanel({ uid, email, onBanned }: { uid: string; email: UserEmail | u
               </div>
             ))}
           </dl>
+          <Sent uid={uid} />
           <div className="flex flex-col gap-3 border-t border-stone-200 p-5">
             {message === undefined ? null : <Notice>{message}</Notice>}
             {user.banned ? (

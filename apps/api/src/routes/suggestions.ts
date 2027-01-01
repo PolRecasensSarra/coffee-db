@@ -115,7 +115,7 @@ export async function postSuggestion(c: Ctx, now: number) {
   const filtered = (texts: string[]) => (isAdminUid(uid, c.env.ADMIN_UIDS) ? [] : findOffensive(texts));
   const open = sent.find((s) => s.status === 'open');
   const ensureUser: Query = { sql: CATALOG_WRITES.ensureUser, params: [uid, now] };
-  const count: Query = { sql: CATALOG_WRITES.countSuggestion, params: [utcDayKey(now), uid] };
+  const count: Query = { sql: CATALOG_WRITES.countSuggestion, params: [utcDayKey(now), uid, now] };
   const takeBack: Query[] = open === undefined ? [] : [{ sql: CATALOG_WRITES.deleteOpenSuggestion, params: [open.id] }];
   const counted = (delta: number): Query => ({ sql: CATALOG_WRITES.bumpStat, params: [STAT_KEYS.suggestionsOpen, delta, now] });
 

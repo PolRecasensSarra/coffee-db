@@ -259,6 +259,7 @@ const MATRIX: Record<AdminRouteKey, Row> = {
     bad: async () => ({ path: '/v1/admin/users/nobody-at-all' }),
     badStatus: 404,
   },
+  'GET /v1/admin/users/:uid/sent': { ok: async () => ({ path: '/v1/admin/users/matrix-user/sent' }), bad: async () => ({ path: '/v1/admin/users/bad%20uid/sent' }), badStatus: 404 },
   'POST /v1/admin/users/:uid/ban': { ok: async () => ({ path: '/v1/admin/users/matrix-ban/ban' }), bad: async () => ({ path: '/v1/admin/users/bad%20uid/ban' }), badStatus: 404 },
   'POST /v1/admin/users/:uid/unban': { ok: async () => ({ path: '/v1/admin/users/matrix-ban/unban' }), bad: async () => ({ path: '/v1/admin/users/bad%20uid/unban' }), badStatus: 404 },
   'GET /v1/admin/reports': { ok: async () => ({ path: '/v1/admin/reports' }), bad: async () => ({ path: '/v1/admin/reports?cursor=x' }), badStatus: 400 },
