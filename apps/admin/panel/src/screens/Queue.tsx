@@ -1,7 +1,7 @@
 /** Pending coffees and proposed changes, oldest first. Counters come from the API, never from counting rows. */
 import { SUGGESTION_KEYS } from '@coffee-db/core-ts';
 import type { QueueItem, QueuePage } from '@coffee-db/data';
-import { Badge, Button, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee-db/ui';
+import { Badge, Button, Checkbox, ConfirmDialog, Empty, Notice, PageHeader } from '@coffee-db/ui';
 import { useState } from 'react';
 import { date } from '../format.ts';
 import { useLoad, usePanel } from '../panel.ts';
@@ -91,6 +91,9 @@ export function Queue() {
     setSelected(next);
   };
 
+  const selectable = (data?.items ?? []).filter((item) => !offensive(item));
+  const ticked = selectable.filter((item) => selected.has(item.id)).length;
+
   return (
     <>
       <PageHeader
@@ -134,7 +137,17 @@ export function Queue() {
             <thead>
               <tr>
                 <th className="w-12">
-                  <span className="sr-only">Select</span>
+                  <Checkbox
+                    label=""
+                    // eslint-disable-next-line no-restricted-syntax -- a label that starts with "Select", not SQL.
+                    aria-label="Select all loaded"
+                    disabled={selectable.length === 0}
+                    checked={selectable.length > 0 && ticked === selectable.length}
+                    ref={(box) => {
+                      if (box !== null) box.indeterminate = ticked > 0 && ticked < selectable.length;
+                    }}
+                    onChange={() => setSelected(new Set(ticked === selectable.length ? [] : selectable.map((item) => item.id)))}
+                  />
                 </th>
                 <th>Coffee</th>
                 <th>Roaster</th>
