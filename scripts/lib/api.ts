@@ -14,6 +14,8 @@ export interface ApiState {
   publishCursor: Cursor;
   lastChangeAt: number | null;
   lastPublishAt: number | null;
+  /** Deleted for good, with all their coffees, since `lastPublishAt`. */
+  deletedRoasters: string[];
   /** Tags of the backups the last daily run left stored. */
   backups: string[];
   schemaVersion: number | null;

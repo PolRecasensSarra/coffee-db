@@ -162,7 +162,10 @@ const STATE_KEYS = ['catalog_version', 'publish_cursor', 'last_change_at', 'last
 
 /** GET /v1/internal/state: where the publication and the backups are. */
 export async function state(c: Ctx) {
-  const rows = await c.get('db').all<{ key: string; value: string }>({ sql: JOBS_QUERIES.stateKeys, params: [JSON.stringify(STATE_KEYS)] });
+  const [rows, deleted] = (await c.get('db').batch([
+    { sql: JOBS_QUERIES.stateKeys, params: [JSON.stringify(STATE_KEYS)] },
+    { sql: INTERNAL_QUERIES.deletedRoasters },
+  ])) as unknown as [{ key: string; value: string }[], { roaster_id: string }[]];
   const meta = new Map(rows.map((row) => [row.key, row.value]));
   const number = (key: string) => (meta.has(key) ? Number(meta.get(key)) : null);
   const cursor = meta.get('publish_cursor');
@@ -172,6 +175,7 @@ export async function state(c: Ctx) {
     publishCursor: cursor === undefined ? { coffees: '', roasters: '' } : (JSON.parse(cursor) as unknown),
     lastChangeAt: number('last_change_at'),
     lastPublishAt: number('last_publish_at'),
+    deletedRoasters: deleted.map((row) => row.roaster_id),
     backups: backups === undefined ? [] : (JSON.parse(backups) as unknown),
     schemaVersion: number('schema_version'),
   });

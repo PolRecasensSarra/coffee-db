@@ -189,7 +189,7 @@ export function createAdminClient(options: AdminClientOptions) {
     getRoaster: (id: string) => call<RoasterDetail>('GET', `/v1/admin/roasters/${seg(id)}`),
     updateRoaster: (id: string, fields: RoasterFields, updatedAt: number) =>
       call<{ id: string; updatedAt: number }>('PUT', `/v1/admin/roasters/${seg(id)}`, { json: fields, updatedAt }),
-    /** Only one without coffees (block A8). */
+    /** With all its coffees, for good. */
     deleteRoaster: (id: string, updatedAt: number) =>
       call<{ id: string; deleted: true }>('POST', `/v1/admin/roasters/${seg(id)}/delete`, { updatedAt }),
     mergeRoaster: (id: string, into: string, updatedAt: number) =>

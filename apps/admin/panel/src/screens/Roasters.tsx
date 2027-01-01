@@ -1,4 +1,4 @@
-/** Roasters: search, edit, merge two that are the same and delete an empty one. */
+/** Roasters: search, edit, merge two that are the same and delete one with all its coffees. */
 import { AdminApiError, type CoffeeStatus, type PhotoPermission, type RoasterDetail, type RoasterListItem } from '@coffee-db/data';
 import { Badge, Button, ConfirmDialog, countryName, Empty, Notice, PageHeader, SafeLink, safeUrl, Section, Select, TextField, Segmented } from '@coffee-db/ui';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -273,18 +273,17 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
   const [into, setInto] = useState<RoasterListItem>();
   const [twins, setTwins] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [refused, setRefused] = useState(false);
   const { busy, message, run } = useAction((error) => {
     if (!(error instanceof AdminApiError)) return;
     if (error.code === 'duplicate') setTwins(true);
-    if (error.code === 'has_coffees' || error.code === 'has_merged') setRefused(true);
     if (error.code === 'conflict' || error.code === 'wrong_status') reload();
   });
   const merged = roaster.status === 'merged';
+  const empty = roaster.coffeeCount === 0;
+  const coffees = roaster.coffeeCount === 1 ? '1 coffee' : `${roaster.coffeeCount} coffees`;
 
   const remove = () => {
     setDeleting(false);
-    setRefused(false);
     run(async () => {
       await client.deleteRoaster(roaster.id, roaster.updatedAt);
       toast('Roaster deleted.');
@@ -342,7 +341,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
           </>
         }
       />
-      {message === undefined || twins ? null : <Notice kind={refused ? 'error' : 'info'}>{message}</Notice>}
+      {message === undefined || twins ? null : <Notice kind="info">{message}</Notice>}
       {twins ? (
         <Notice kind="error">
           Both roasters have the same coffee. Merge those coffees first.{' '}
@@ -384,9 +383,11 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
               <RoasterSearch label="Roaster to keep" without={roaster.id} onPick={setInto} />
             </Section>
           )}
-          {merged || roaster.coffeeCount !== 0 ? null : (
+          {merged ? null : (
             <Section title="Delete">
-              <p className="-mt-2 text-sm text-stone-600">This roaster has no coffees. Deleting it cannot be undone.</p>
+              <p className="-mt-2 text-sm text-stone-600">
+                {empty ? 'This roaster has no coffees.' : `Deletes the roaster and its ${coffees}.`} This cannot be undone.
+              </p>
               <Button variant="dangerOutline" className="self-start" disabled={busy} onClick={() => setDeleting(true)}>
                 Delete roaster
               </Button>
@@ -405,12 +406,15 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
       />
       <ConfirmDialog
         open={deleting}
-        title={`Delete “${roaster.name}”?`}
+        title={empty ? `Delete “${roaster.name}”?` : `Delete “${roaster.name}” and its ${coffees}?`}
         confirmLabel="Delete"
         danger
+        {...(empty ? {} : { typeToConfirm: roaster.name })}
         onConfirm={remove}
         onClose={() => setDeleting(false)}
-      />
+      >
+        {empty ? null : <p className="text-sm text-stone-700">They leave the app with the next publication. This cannot be undone.</p>}
+      </ConfirmDialog>
     </>
   );
 }

@@ -33,6 +33,13 @@ export const INTERNAL_QUERIES = {
     "LEFT JOIN stats p ON p.key = CASE WHEN e.type = 'digest.daily' THEN 'coffees.pending' END " +
     "LEFT JOIN stats o ON o.key = CASE WHEN e.type = 'digest.daily' THEN 'reports.open' END " +
     'WHERE e.notified_at IS NULL AND (e.created_at, e.id) > (?, ?) ORDER BY e.created_at, e.id LIMIT ?',
+  /**
+   * Roasters deleted for good since the last publication: they leave no row in
+   * `changes`, so the audit log says so.
+   */
+  deletedRoasters:
+    "SELECT roaster_id FROM audit_log WHERE action = 'roaster_delete' " +
+    "AND created_at >= COALESCE((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'last_publish_at'), 0) LIMIT 1000",
   metaByKey: 'SELECT key, value, updated_at FROM meta WHERE key = ? LIMIT 1',
 } as const;
 
