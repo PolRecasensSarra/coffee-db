@@ -1,16 +1,24 @@
 /** Possible duplicates in the whole published catalog; nothing is read until asked for. */
-import type { AdminClient } from '@coffee-db/data';
+import type { AdminClient, CoffeePair } from '@coffee-db/data';
 import { Badge, Button, Checkbox, Empty, Notice, PageHeader } from '@coffee-db/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAction } from '../action.ts';
-import { pairKey, scanCatalog, type DuplicatePair, type ScanResult } from '../duplicates.ts';
+import { pairKey, readPublished, resultOf, type DuplicatePair, type Published, type ScanResult } from '../duplicates.ts';
 import { Icon } from '../icons.tsx';
 import { usePanel } from '../panel.ts';
 import { href } from '../router.ts';
 import { Loading, ROW_LINK, SECOND_LINE, STACKED, TABLE, TABLE_BOX } from '../ui.tsx';
 
-/** The last result, shown again on coming back to the screen. */
-const last = new WeakMap<AdminClient, ScanResult>();
+interface Scan {
+  /** The files as read: coming back to the screen does not read them again. */
+  published: Published;
+  /** Marked here as different since they were read. */
+  different: CoffeePair[];
+  result: ScanResult;
+}
+
+/** The last scan, shown again on coming back to the screen. */
+const last = new WeakMap<AdminClient, Scan>();
 
 const WHY = { name: 'similar name', components: 'same origin and process' } as const;
 
@@ -74,10 +82,28 @@ function Pairs({ pairs, saving, onDifferent }: PairsProps) {
 export function Duplicates() {
   const { client, handle } = usePanel();
   const { busy, message, run } = useAction();
-  const [result, setResult] = useState(() => last.get(client));
+  const [result, setResult] = useState(() => last.get(client)?.result);
   const [alsoComponents, setAlsoComponents] = useState(false);
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set<string>());
   const [failed, setFailed] = useState<string>();
+  // Coming back, perhaps after merging or deleting one: the same files, without what is gone now.
+  useEffect(() => {
+    const published = last.get(client)?.published;
+    if (published === undefined) return;
+    client.notDuplicates().then(
+      (left) => {
+        const scan = last.get(client);
+        // A new scan was made meanwhile.
+        if (scan?.published !== published) return;
+        const next = resultOf(published, { ...left, pairs: [...left.pairs, ...scan.different] });
+        last.set(client, { ...scan, result: next });
+        setResult(next);
+      },
+      // What was there stays.
+      () => undefined,
+    );
+  }, [client]);
+
   const different = (pair: DuplicatePair) => {
     const key = keyOf(pair);
     setFailed(undefined);
@@ -88,8 +114,8 @@ export function Duplicates() {
         () => {
           const current = last.get(client);
           if (current === undefined) return;
-          const next = { ...current, pairs: current.pairs.filter((other) => keyOf(other) !== key) };
-          last.set(client, next);
+          const next = { ...current.result, pairs: current.result.pairs.filter((other) => keyOf(other) !== key) };
+          last.set(client, { ...current, different: [...current.different, { first: pair.first.id, second: pair.second.id }], result: next });
           setResult(next);
         },
         (error: unknown) => setFailed(handle(error)),
@@ -99,8 +125,9 @@ export function Duplicates() {
   const scan = () => {
     setFailed(undefined);
     run(async () => {
-      const found = await scanCatalog(client);
-      last.set(client, found);
+      const [published, left] = await Promise.all([readPublished(client), client.notDuplicates()]);
+      const found = resultOf(published, left);
+      last.set(client, { published, different: [], result: found });
       setResult(found);
     });
   };

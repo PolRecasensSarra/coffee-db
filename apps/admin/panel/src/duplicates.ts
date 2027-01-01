@@ -10,7 +10,7 @@ import {
   type PublishedRoaster,
   type Similar,
 } from '@coffee-db/core-ts';
-import type { AdminClient } from '@coffee-db/data';
+import type { AdminClient, NotDuplicates } from '@coffee-db/data';
 import { json } from './export.ts';
 
 export interface DuplicatePair {
@@ -57,8 +57,13 @@ export function findDuplicatePairs(coffees: readonly PublishedCoffee[], roasters
   return pairs;
 }
 
+export interface Published {
+  coffees: PublishedCoffee[];
+  roasters: PublishedRoaster[];
+}
+
 /** What users see: the verified coffees of the published files, and their roasters. */
-export async function readPublished(client: AdminClient): Promise<{ coffees: PublishedCoffee[]; roasters: PublishedRoaster[] }> {
+export async function readPublished(client: AdminClient): Promise<Published> {
   const file = async (path: string) => json(await client.publishedFile(path));
   const version = versionFileSchema.parse(await file('data/version.json'));
   const { roasters } = roastersFileSchema.parse(await file(`data/${version.roasters.file}`));
@@ -69,10 +74,14 @@ export async function readPublished(client: AdminClient): Promise<{ coffees: Pub
 /** The same for both orders of the two ids. */
 export const pairKey = (first: string, second: string) => [first, second].sort().join(' ');
 
-/** Reads the published files and compares them here; from D1 only the pairs marked as different. */
-export async function scanCatalog(client: AdminClient): Promise<ScanResult> {
-  const [{ coffees, roasters }, different] = await Promise.all([readPublished(client), client.notDuplicates()]);
-  const hidden = new Set(different.pairs.map((pair) => pairKey(pair.first, pair.second)));
-  const pairs = findDuplicatePairs(coffees, roasters).filter((pair) => !hidden.has(pairKey(pair.first.id, pair.second.id)));
-  return { scanned: coffees.length, pairs };
+/** The pairs of the published catalog, without what was merged, deleted or marked as different since. */
+export function resultOf({ coffees, roasters }: Published, { pairs, gone, goneRoasters }: NotDuplicates): ScanResult {
+  const left = new Set(gone);
+  const closed = new Set(goneRoasters);
+  const hidden = new Set(pairs.map((pair) => pairKey(pair.first, pair.second)));
+  const here = coffees.filter((coffee) => !left.has(coffee.id) && !closed.has(coffee.roasterId));
+  return {
+    scanned: here.length,
+    pairs: findDuplicatePairs(here, roasters).filter((pair) => !hidden.has(pairKey(pair.first.id, pair.second.id))),
+  };
 }

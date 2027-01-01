@@ -10,20 +10,35 @@ export function publishStateOf({ meta, settings }: Health): PublishState {
   return Number(settings.publish_requested?.value ?? 0) >= change ? 'requested' : 'unpublished';
 }
 
+export const lockedDown = (health: Health) => (health.settings.lockdown?.value as { enabled?: boolean } | undefined)?.enabled === true;
+
+interface PublishInfo {
+  state: PublishState;
+  /** "Publish now" was accepted. */
+  requested: () => void;
+  /** Users cannot write; the last known value when asking fails. */
+  lockdown: boolean;
+}
+
 /** Asked on every change of screen, and after a change made without leaving it. Never in the way: a failure shows nothing. */
-export function usePublishState(client: AdminClient, page: string, signedIn: boolean, round: number): [PublishState, () => void] {
+export function usePublishState(client: AdminClient, page: string, signedIn: boolean, round: number): PublishInfo {
   const [state, setState] = useState<PublishState>();
+  const [lockdown, setLockdown] = useState(false);
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
     client
       .health()
-      .then((health) => live && setState(publishStateOf(health)))
+      .then((health) => {
+        if (!live) return;
+        setLockdown(lockedDown(health));
+        setState(publishStateOf(health));
+      })
       .catch(() => live && setState(undefined));
     return () => {
       live = false;
     };
   }, [client, page, signedIn, round]);
   const requested = useCallback(() => setState('requested'), []);
-  return [state, requested];
+  return { state, requested, lockdown };
 }

@@ -46,3 +46,5 @@ The private repository `coffee-db-assets`, one branch per environment (`dev`,
 - `data/` and `img/`: exactly what is deployed.
 - `private/state.json`: what the publisher remembers between runs.
 - `private/back/`: back photos, for the admin only. Never deployed.
+- `private/kept/`: front photos of deleted and merged coffees, in case they come
+  back. Never deployed. Deleting a roaster deletes them too.

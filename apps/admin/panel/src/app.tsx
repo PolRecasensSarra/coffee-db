@@ -149,13 +149,11 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
   /** Below lg the menu is a drawer: closed by a link, the dimmed page or Esc. */
   const [menu, setMenu] = useState(false);
   const [notice, setNotice] = useState<string>();
-  // Known once the System screen was opened: opening the panel asks for nothing else.
-  const [lockdown, setLockdown] = useState(false);
   const queue = useRef<QueuePage | null>(null);
   const [page, id] = useRoute();
   const [round, setRound] = useState(0);
   const counts = useCounts(client, page, state.is === 'ready', round);
-  const [publishState, published] = usePublishState(client, page, state.is === 'ready', round);
+  const { state: publishState, requested: published, lockdown } = usePublishState(client, page, state.is === 'ready', round);
   const [publishing, setPublishing] = useState(false);
   const toast = useToast();
 
@@ -382,7 +380,7 @@ function Shell({ auth, client, projectId, googleClientId }: Props) {
           <PublishStrip state={publishState} busy={publishing} onPublish={publish} />
         <main className="flex w-full max-w-7xl min-w-0 flex-1 flex-col gap-5 px-4 py-6 sm:px-8 lg:py-8">
           {notice === undefined ? null : <Notice kind="error">{notice}</Notice>}
-          <Screen page={page} id={id} onLockdown={setLockdown} />
+          <Screen page={page} id={id} />
         </main>
         </div>
       </div>
@@ -411,7 +409,7 @@ function EnvironmentPill({ env }: { env: 'prod' | 'dev' | 'local' }) {
   );
 }
 
-function Screen({ page, id, onLockdown }: { page: string; id: string | undefined; onLockdown: (enabled: boolean) => void }) {
+function Screen({ page, id }: { page: string; id: string | undefined }) {
   // A new coffee or roaster is a new screen: nothing of the one before stays.
   switch (page) {
     case 'home':
@@ -438,7 +436,7 @@ function Screen({ page, id, onLockdown }: { page: string; id: string | undefined
     case 'reports':
       return <Reports />;
     case 'system':
-      return <System onLockdown={onLockdown} />;
+      return <System />;
     case 'audit':
       return <Audit />;
     default:

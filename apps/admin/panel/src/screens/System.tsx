@@ -1,17 +1,16 @@
 /** Counters, publication and the emergency stop. Opening it reads `stats` and `health`. */
 import type { Health, Stats } from '@coffee-db/data';
 import { Button, ConfirmDialog, Notice, PageHeader, Section } from '@coffee-db/ui';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAction } from '../action.ts';
 import { asText, date } from '../format.ts';
 import { Icon } from '../icons.tsx';
 import { useLoad, usePanel } from '../panel.ts';
+import { lockedDown } from '../publish-state.ts';
 import { Loading } from '../ui.tsx';
 
 /** Shown even when the database has no value yet; any other key shows too. */
 const META = ['schema_version', 'catalog_version', 'last_change_at', 'last_publish_at'];
-
-export const lockedDown = (health: Health) => (health.settings.lockdown?.value as { enabled?: boolean } | undefined)?.enabled === true;
 
 /** The JSON the cron and the workflows write (block 7), in a few words; anything unexpected as it is. */
 function jsonText(key: string, value: string): string {
@@ -36,17 +35,13 @@ function metaText(key: string, value: string | undefined): string {
   return key.endsWith('_at') && /^\d+$/.test(value) ? date(Number(value)) : value;
 }
 
-export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void }) {
-  const { client, toast } = usePanel();
+export function System() {
+  const { client, toast, changed } = usePanel();
   const card = useLoad(() => Promise.all([client.stats(), client.health()]));
   const { busy, message, run } = useAction();
   const [confirming, setConfirming] = useState<'publish' | 'lockdown'>();
   const health = card.data?.[1];
   const locked = health === undefined ? undefined : lockedDown(health);
-
-  useEffect(() => {
-    if (locked !== undefined) onLockdown(locked);
-  }, [locked, onLockdown]);
 
   if (card.data === undefined) {
     return card.error === undefined ? <Loading /> : <Notice kind="error">{card.error}</Notice>;
@@ -57,6 +52,7 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
     setConfirming(undefined);
     run(async () => {
       const { requestedAt } = await client.publish();
+      changed();
       card.set([stats, { ...current, settings: { ...current.settings, publish_requested: { value: requestedAt, updatedAt: requestedAt } } }]);
       toast('Publication requested.');
     });
@@ -66,6 +62,7 @@ export function System({ onLockdown }: { onLockdown: (enabled: boolean) => void 
     setConfirming(undefined);
     run(async () => {
       await client.setLockdown(enabled);
+      changed();
       card.set([stats, { ...current, settings: { ...current.settings, lockdown: { value: { enabled }, updatedAt: current.now } } }]);
       toast(enabled ? 'Lockdown is on.' : 'Lockdown is off.');
     });

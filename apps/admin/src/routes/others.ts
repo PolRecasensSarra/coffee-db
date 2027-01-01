@@ -154,6 +154,7 @@ export async function mergeRoaster(c: AdminCtx, deps: AdminDeps) {
     { sql: ADMIN_WRITES.moveRoasterCoffees, params: [id, into, now] },
     { sql: ADMIN_WRITES.repointMergedRoasters, params: [id, into, now] },
     { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [into, source.coffee_count, now] },
+    ...(source.status === 'approved' && target.status === 'pending' ? [{ sql: ADMIN_WRITES.approveRoaster, params: [into, now] }] : []),
     ...tail(c, now, {
       audits: [{ action: 'roaster_merge', roaster: id, before: { status: source.status }, after: { into } }],
       catalogChanged: true,

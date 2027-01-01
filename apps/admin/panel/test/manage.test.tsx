@@ -361,6 +361,20 @@ describe('roasters', () => {
     expect(client.searchCoffees).toHaveBeenLastCalledWith({ status: 'pending', roaster: A });
   });
 
+  it('shows the strip about unpublished changes after saving', async () => {
+    const client = fakeClient();
+    const health = (change: string): Health => ({ env: 'dev', now: 5, meta: { last_change_at: { value: change, updatedAt: 1 }, last_publish_at: { value: '5', updatedAt: 1 } }, settings: {} });
+    client.health.mockResolvedValue(health('4'));
+    client.getRoaster.mockResolvedValue(roaster);
+    client.searchCoffees.mockResolvedValue(page([]));
+    open(`#/roasters/${A}`, client);
+    await screen.findByLabelText('Website (https)');
+    expect(screen.queryByText(/Unpublished changes/)).toBeNull();
+    client.health.mockResolvedValue(health('6'));
+    await click('Save');
+    await screen.findByText(/Unpublished changes/);
+  });
+
   it('edits with If-Match and reloads on a conflict', async () => {
     const client = fakeClient();
     client.getRoaster.mockResolvedValue(roaster);
@@ -619,6 +633,10 @@ describe('system', () => {
 
   it('turns lockdown on and off only after typing LOCKDOWN, and shows it at the top', async () => {
     const client = setup();
+    client.setLockdown.mockImplementation((enabled) => {
+      client.health.mockResolvedValue(health(enabled));
+      return Promise.resolve({ lockdown: enabled });
+    });
     await userEvent.click(await screen.findByRole('button', { name: 'Turn lockdown on' }));
     await type('Type LOCKDOWN to confirm', 'LOCKDOWN');
     await confirm('Confirm');

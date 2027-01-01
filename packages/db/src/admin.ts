@@ -120,6 +120,10 @@ export const ADMIN_QUERIES = {
     "SELECT id, name, status, dedupe_key FROM coffees WHERE dedupe_key IN (SELECT value FROM json_each(?)) AND status IN ('pending', 'approved') LIMIT 20",
   /** Pairs the admin said are different coffees (Duplicates). The range is what keeps it on the key. */
   notDuplicates: "SELECT first_id, second_id FROM not_duplicates WHERE first_id > '' LIMIT 5000",
+  /** Merged or deleted since the last publication: the published catalog may still have them (Duplicates). */
+  goneSincePublish:
+    "SELECT id FROM coffees WHERE status IN ('merged', 'deleted') " +
+    "AND updated_at >= COALESCE((SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'last_publish_at'), 0) LIMIT 5000",
   /** Those of one coffee. Param: coffee id. */
   notDuplicatesOf: 'SELECT first_id, second_id FROM not_duplicates WHERE first_id = ?1 OR second_id = ?1 LIMIT 500',
   barcodesOfCoffee: 'SELECT barcode FROM barcodes WHERE coffee_id = ? ORDER BY barcode LIMIT 20',
@@ -211,7 +215,7 @@ export const ADMIN_WRITES = {
   approveRoastersOf:
     "UPDATE roasters SET status = 'approved', updated_at = ?2 WHERE status = 'pending' " +
     'AND id IN (SELECT roaster_id FROM coffees WHERE id IN (SELECT value FROM json_each(?1)))',
-  /** Rejecting frees the barcodes. Param: JSON ids. */
+  /** Rejecting and deleting free the barcodes. Param: JSON ids. */
   deleteBarcodesOf: 'DELETE FROM barcodes WHERE coffee_id IN (SELECT value FROM json_each(?1))',
   /** Restoring takes back the codes nobody took meanwhile. Params: coffee id, JSON codes. */
   insertBarcodesIgnore: 'INSERT OR IGNORE INTO barcodes (barcode, coffee_id) SELECT j.value, ?1 FROM json_each(?2) j',
@@ -312,6 +316,8 @@ export const ADMIN_WRITES = {
   /** Params: id, into, now, expected updated_at. */
   mergeRoaster:
     "UPDATE roasters SET status = 'merged', merged_into = ?2, coffee_count = 0, updated_at = ?3 WHERE id = ?1 AND updated_at = ?4 AND status <> 'merged'",
+  /** A pending roaster that takes the coffees of an approved one. Params: id, now. */
+  approveRoaster: "UPDATE roasters SET status = 'approved', updated_at = ?2 WHERE id = ?1 AND status = 'pending'",
   /** Every coffee of a merged roaster moves (its dedupe key too). Params: from, to, now. */
   moveRoasterCoffees: "UPDATE coffees SET roaster_id = ?2, dedupe_key = ?2 || '|' || name_key, updated_at = ?3 WHERE roaster_id = ?1",
   /** Params: from, to, now. */

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { coffeesFileSchema, patchFileSchema, roastersFileSchema, versionFileSchema, type PublishedCoffee as Published } from '@coffee-db/core-ts';
 import sharp from 'sharp';
@@ -81,7 +81,6 @@ describe('publish', () => {
     api.put(coffee(1, { status: 'deleted', updated_at: clock - 100_000 }));
     await publishAll();
     expect(listFiles(join(assets, 'img'))).toEqual([]);
-    expect(listFiles(join(assets, 'private', 'back'))).toEqual([]);
   });
 
   it('drops a roaster deleted for good, its coffees and their photos, and tells the apps', async () => {
@@ -235,6 +234,78 @@ describe('publish', () => {
     await publishAll();
     expect(readVersion(assets).patches.map((p) => p.file)).toEqual(['patches/2-3.json.gz']);
     expect(existsSync(join(assets, 'data', 'patches', '1-2.json.gz'))).toBe(false);
+  });
+});
+
+describe('photos of a coffee that leaves the catalog', () => {
+  const img = () => listFiles(join(assets, 'img'));
+  const kept = () => listFiles(join(assets, 'private', 'kept'));
+  const backs = () => listFiles(join(assets, 'private', 'back'));
+  const change = (n: number, more: Record<string, unknown>) => api.put({ ...api.coffees.get(id(n))!, updated_at: clock - 100_000, ...more });
+
+  /** Coffee 1, published with both photos. */
+  async function published() {
+    api.put(coffee(1, { has_front_photo: 1, has_back_photo: 1 }), coffee(2));
+    api.photos = [
+      { id: id(1), side: 'front', webp: await webp() },
+      { id: id(1), side: 'back', webp: await webp(500, 500) },
+    ];
+    await publishAll();
+    return { img: img(), backs: backs() };
+  }
+
+  it.each([['publish'], ['rebuild']] as const)('wait in private and come back with it, with a %s in between', async (mode) => {
+    const before = await published();
+    const bytes = readFileSync(join(assets, 'img', before.img[0]!));
+    change(1, { status: 'deleted' });
+    await publishAll();
+    expect([img(), kept(), backs()]).toEqual([[], before.img, before.backs]);
+    await publishAll(mode);
+    expect([img(), kept(), backs()]).toEqual([[], before.img, before.backs]);
+
+    change(1, { status: 'approved' });
+    await publishAll();
+    expect([img(), kept(), backs()]).toEqual([before.img, [], before.backs]);
+    expect(readFileSync(join(assets, 'img', before.img[0]!))).toEqual(bytes);
+    expect(readGz(assets, readVersion(assets).full.file).coffees[0]?.photo?.front).toBe(`/img/${before.img[0]}`);
+  });
+
+  it('stay out when they were removed before deleting the coffee', async () => {
+    await published();
+    change(1, { status: 'deleted', has_front_photo: 0, has_back_photo: 0 });
+    await publishAll();
+    expect([img(), kept(), backs()]).toEqual([[], [], []]);
+  });
+
+  it('go for good with their roaster, also after the coffee moved to it', async () => {
+    const other = '0199aaaa-0000-7000-8000-000000000002';
+    api.roasters.set(other, { id: other, name: 'Other', status: 'approved', updated_at: 500 });
+    await published();
+    change(1, { status: 'deleted' });
+    await publishAll();
+    change(1, { roaster_id: other });
+    await publishAll();
+    api.state.deletedRoasters = [ROASTER];
+    await publishAll();
+    expect(kept()).toHaveLength(2);
+    api.coffees.delete(id(1));
+    api.state.deletedRoasters = [other];
+    await publishAll();
+    expect([kept(), backs()]).toEqual([[], []]);
+  });
+
+  it('work over a state saved before they were kept, and a repeated run changes no file', async () => {
+    const before = await published();
+    const path = join(assets, 'private', 'state.json');
+    const old = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    delete old.kept;
+    writeFileSync(path, JSON.stringify(old));
+    change(1, { status: 'deleted' });
+    await run();
+    expect(kept()).toEqual(before.img);
+    const files = snapshot();
+    expect((await run()).changed).toBe(false);
+    expect(snapshot()).toEqual(files);
   });
 });
 

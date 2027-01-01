@@ -176,6 +176,15 @@ describe('roasters', () => {
     expect((await h.call('PUT', `/v1/admin/roasters/${id}`, { json: { name: 'x', website: 'http://plain.example' }, ifMatch: await roasterAt(id) })).status).toBe(400);
   });
 
+  it('merging an approved roaster into a pending one approves it; a pending one does not', async () => {
+    for (const status of ['approved', 'pending'] as const) {
+      const [source, target] = [await roasterFixture({ status }), await roasterFixture({ status: 'pending' })];
+      const res = await h.call('POST', `/v1/admin/roasters/${source}/merge`, { json: { into: target }, ifMatch: await roasterAt(source) });
+      expect(res.status, await res.clone().text()).toBe(200);
+      expect(await row('SELECT status FROM roasters WHERE id = ?', target)).toEqual({ status });
+    }
+  });
+
   it('merging moves every coffee (and its dedupe key) and the merged ones that pointed at it', async () => {
     const source = await roasterFixture({ status: 'pending' });
     const target = await roasterFixture();

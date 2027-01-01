@@ -166,6 +166,27 @@ describe('review', () => {
     expect(screen.getByText('Duplicate “Same bag”', { normalizer: (text) => text.replace(/\s+/g, ' ').trim() })).toBeTruthy();
   });
 
+  it('counts again after a decision that moves on to the next coffee, and not when comparing', async () => {
+    const client = fakeClient();
+    const stats = (pending: number) => ({ coffees: { pending }, roastersPending: 0, reportsOpen: 0, submissionsToday: 0, suggestionsOpen: 0 });
+    client.stats.mockResolvedValue(stats(2));
+    client.queue.mockResolvedValue(queuePage([item(1, { id: A, name: 'First' }), item(2, { id: B })]));
+    client.getCoffee.mockImplementation((id) => Promise.resolve(detail(id, {}, { similar: [similar(C)] })));
+    start({ client });
+    await userEvent.click(await screen.findByRole('link', { name: 'First' }));
+    await ready();
+    const link = screen.getByRole('link', { name: 'Queue', current: 'page' });
+    await waitFor(() => expect(link.textContent).toBe('Queue2'));
+    const asked = client.stats.mock.calls.length;
+    await userEvent.click(button('Compare'));
+    await screen.findByRole('table');
+    expect(client.stats).toHaveBeenCalledTimes(asked);
+    client.stats.mockResolvedValue(stats(1));
+    await userEvent.click(button('Approve'));
+    await screen.findByRole('heading', { name: 'Coffee 2' });
+    await waitFor(() => expect(link.textContent).toBe('Queue1'));
+  });
+
   it('goes back to the queue after the last one, and J / K move through it', async () => {
     const client = fakeClient();
     client.queue.mockResolvedValue(queuePage([item(1, { id: A, name: 'First' }), item(2, { id: B })]));

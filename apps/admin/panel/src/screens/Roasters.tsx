@@ -269,7 +269,7 @@ export function RoasterPage({ id }: { id: string }) {
 }
 
 function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () => void }) {
-  const { client, toast } = usePanel();
+  const { client, toast, changed } = usePanel();
   const [into, setInto] = useState<RoasterListItem>();
   const [twins, setTwins] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -286,6 +286,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
     setDeleting(false);
     run(async () => {
       await client.deleteRoaster(roaster.id, roaster.updatedAt);
+      changed();
       toast('Roaster deleted.');
       go('roasters');
     });
@@ -309,6 +310,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
         },
         roaster.updatedAt,
       );
+      changed();
       reload();
       toast('Saved.');
     });
@@ -321,6 +323,7 @@ function RoasterCard({ roaster, reload }: { roaster: RoasterDetail; reload: () =
     if (target === undefined) return;
     run(async () => {
       await client.mergeRoaster(roaster.id, target.id, roaster.updatedAt);
+      changed();
       go('roasters', target.id);
     });
   };

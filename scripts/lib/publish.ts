@@ -4,6 +4,7 @@
  * happens after the deploy (publish-complete.ts), so a run that fails halfway
  * is simply done again.
  */
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   normalizeText,
@@ -15,7 +16,7 @@ import {
 import type { Api, ApiState, Cursor, Page, PendingPhoto } from './api.ts';
 import { listFiles, prune, readJson, sha256, stableJson, writeFile, writeJsonGz } from './files.ts';
 import { encodePhoto } from './photos.ts';
-import { catalogOf, difference, emptyState, isEmpty, type CoffeeEntry, type State } from './state.ts';
+import { catalogOf, difference, emptyState, isEmpty, type CoffeeEntry, type KeptPhotos, type State } from './state.ts';
 
 /** Coffees of one version; the rest go in the next turn of the same run. */
 export const BATCH_COFFEES = 1500;
@@ -84,6 +85,15 @@ async function readChanges(api: Api, kind: 'coffees' | 'roasters', from: string,
   return { items, cursor, more };
 }
 
+/** Copies a photo folder unless it is already there, so a run that is repeated does nothing. */
+function copyPhoto(from: string, to: string): void {
+  if (existsSync(join(to, 'front.webp')) || !existsSync(join(from, 'front.webp'))) return;
+  mkdirSync(to, { recursive: true });
+  for (const name of ['thumb.webp', 'front.webp']) copyFileSync(join(from, name), join(to, name));
+}
+
+const photoFiles = (folder: string | undefined) => (folder === undefined ? [] : [`${folder}/front.webp`, `${folder}/thumb.webp`]);
+
 /** `roaster-coffee-1a2b3c4d`: words for people, the end of the id so it is unique. */
 export function slugOf(roasterName: string, name: string, id: string): string {
   const words = normalizeText(`${roasterName} ${name}`)
@@ -105,7 +115,8 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
 
   const remote = await api.get<ApiState>('/v1/internal/state');
   const stored = readJson<State>(statePath(assets));
-  const old = stored ?? emptyState();
+  // A state saved before photos were kept has no `kept`.
+  const old: State = { ...emptyState(), ...stored };
   // Without the state (a new branch, or one rolled back) the cursor of the API
   // would skip everything: start again from the whole database.
   const lost = stored === null || stored.version < remote.catalogVersion;
@@ -124,7 +135,9 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
   log(`publish: ${mode}, ${coffeeRows.items.length} coffees and ${roasterRows.items.length} roasters changed`);
 
   const state: State =
-    mode === 'rebuild' ? { ...emptyState(), version: old.version, publishedAt: old.publishedAt, patches: old.patches } : structuredClone(old);
+    mode === 'rebuild'
+      ? { ...emptyState(), version: old.version, publishedAt: old.publishedAt, patches: old.patches, kept: structuredClone(old.kept) }
+      : structuredClone(old);
 
   /** Roaster names for the slugs, merged ones too. */
   const names = new Map<string, string>(Object.values(state.roasters).map((roaster) => [roaster.id, roaster.name]));
@@ -145,8 +158,21 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
   const merged = new Map<string, string>();
   for (const row of coffeeRows.items) {
     if (live.includes(row)) continue;
-    if (row.status === 'merged') merged.set(String(row.id), String(row.merged_into));
-    delete state.coffees[String(row.id)];
+    const id = String(row.id);
+    if (row.status === 'merged') merged.set(id, String(row.merged_into));
+    if (row.status === 'merged' || row.status === 'deleted') {
+      const gone = state.coffees[id] ?? old.coffees[id];
+      // No longer published: what was kept when it left stays as it is.
+      const photos: Omit<KeptPhotos, 'roasterId'> | undefined =
+        gone === undefined
+          ? state.kept[id]
+          : {
+              ...(gone.photo === undefined || row.has_front_photo !== 1 ? {} : { photo: gone.photo }),
+              ...(gone.back === undefined || row.has_back_photo !== 1 ? {} : { back: gone.back }),
+            };
+      if (photos?.photo !== undefined || photos?.back !== undefined) state.kept[id] = { ...photos, roasterId: String(row.roaster_id) };
+    }
+    delete state.coffees[id];
   }
 
   // Photos still waiting in D1; only a verified coffee publishes them.
@@ -164,8 +190,11 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     const id = String(row.id);
     // A rebuild starts clean, but the photos already published only live here.
     const before: CoffeeEntry | undefined = state.coffees[id] ?? old.coffees[id];
-    let photo = row.has_front_photo === 1 ? before?.photo : undefined;
-    let back = row.has_back_photo === 1 ? before?.back : undefined;
+    // Back in the catalog: its photos waited for it.
+    const kept = state.kept[id];
+    delete state.kept[id];
+    let photo = row.has_front_photo === 1 ? (before?.photo ?? kept?.photo) : undefined;
+    let back = row.has_back_photo === 1 ? (before?.back ?? kept?.back) : undefined;
     for (const side of ['front', 'back'] as const) {
       const base64 = pending.get(id)?.[side];
       if (base64 === undefined) continue;
@@ -196,6 +225,8 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
       ...(back === undefined ? {} : { back }),
     };
   }
+  // After the coffees: one may have moved to another roaster before its own was deleted.
+  for (const [id, { roasterId }] of Object.entries(state.kept)) if (remote.deletedRoasters.includes(roasterId)) delete state.kept[id];
   if (refused > 0) log(`publish: ${refused} photos are not valid WebP and were left out`);
 
   const catalog = catalogOf(state);
@@ -245,9 +276,15 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
   writeFile(join(data, 'version.json'), stableJson(versionFile));
   prune(data, new Set(['version.json', full.file, roasters.file, ...state.patches.map(patchName)]));
 
-  const folders = Object.values(state.coffees);
-  prune(join(assets, 'img'), new Set(folders.flatMap((entry) => (entry.photo === undefined ? [] : [`${entry.photo}/front.webp`, `${entry.photo}/thumb.webp`]))));
-  prune(join(assets, 'private', 'back'), new Set(folders.flatMap((entry) => (entry.back === undefined ? [] : [entry.back]))));
+  const published = Object.values(state.coffees);
+  const kept = Object.values(state.kept);
+  const img = join(assets, 'img');
+  const keptDir = join(assets, 'private', 'kept');
+  for (const { photo } of kept) if (photo !== undefined) copyPhoto(join(img, photo), join(keptDir, photo));
+  for (const { photo } of published) if (photo !== undefined) copyPhoto(join(keptDir, photo), join(img, photo));
+  prune(img, new Set(published.flatMap((entry) => photoFiles(entry.photo))));
+  prune(keptDir, new Set(kept.flatMap((entry) => photoFiles(entry.photo))));
+  prune(join(assets, 'private', 'back'), new Set([...published, ...kept].flatMap((entry) => (entry.back === undefined ? [] : [entry.back]))));
   writeFile(statePath(assets), stableJson(state));
 
   // `ping.json` is deployed too.

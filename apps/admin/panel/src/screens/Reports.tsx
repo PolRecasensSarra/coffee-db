@@ -10,7 +10,7 @@ import { go, href } from '../router.ts';
 import { Loading, ROW_LINK } from '../ui.tsx';
 
 export function Reports() {
-  const { client, toast } = usePanel();
+  const { client, toast, changed } = usePanel();
   const [tab, setTab] = useState<Report['status']>('open');
   const list = usePages<Report>((cursor) => client.reports({ ...(tab === 'open' ? {} : { status: tab }), ...(cursor === undefined ? {} : { cursor }) }), tab);
   /** For the number on the Open tab. */
@@ -21,6 +21,7 @@ export function Reports() {
   const resolve = (id: string) =>
     run(async () => {
       await client.resolveReport(id);
+      changed();
       list.drop((report) => report.id === id);
       if (stats.data !== undefined && open !== undefined) stats.set({ ...stats.data, reportsOpen: open - 1 });
       toast('Resolved.');

@@ -17,6 +17,7 @@ import type {
   ImportItem,
   Imported,
   Merged,
+  NotDuplicates,
   Page,
   PhotoSide,
   QueuePage,
@@ -178,7 +179,7 @@ export function createAdminClient(options: AdminClientOptions) {
     /** A published file, e.g. `data/version.json` or a photo. */
     publishedFile: async (path: string) => (await raw('GET', `/v1/admin/export/file?path=${seg(path)}`)).blob(),
     // Duplicates: pairs that are not the same coffee
-    notDuplicates: () => call<{ pairs: CoffeePair[] }>('GET', '/v1/admin/not-duplicates'),
+    notDuplicates: () => call<NotDuplicates>('GET', '/v1/admin/not-duplicates'),
     addNotDuplicate: (first: string, second: string) => call<CoffeePair>('POST', '/v1/admin/not-duplicates', { json: { first, second } }),
     // Roasters
     searchRoasters: (q: string) => call<{ items: RoasterListItem[] }>('GET', '/v1/admin/roasters', { query: { q } }),

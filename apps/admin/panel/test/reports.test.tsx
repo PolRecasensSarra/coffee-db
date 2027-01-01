@@ -1,6 +1,6 @@
 /** Block A2: what each report says about its coffee, and the Resolved tab. */
 import type { Report } from '@coffee-db/data';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeClient, start } from './fakes.tsx';
@@ -47,6 +47,17 @@ describe('reports', () => {
     expect(await screen.findByText('resolved')).toBeTruthy();
     expect(client.reports).toHaveBeenLastCalledWith({ status: 'resolved' });
     expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
+  });
+
+  it('takes the resolved one off the number in the menu', async () => {
+    const client = open();
+    const stats = (reportsOpen: number) => ({ coffees: {}, roastersPending: 0, reportsOpen, submissionsToday: 0, suggestionsOpen: 0 });
+    client.stats.mockResolvedValue(stats(1));
+    const link = await screen.findByRole('link', { name: 'Reports' });
+    await waitFor(() => expect(link.textContent).toBe('Reports1'));
+    client.stats.mockResolvedValue(stats(0));
+    await userEvent.click(await screen.findByRole('button', { name: 'Resolve' }));
+    await waitFor(() => expect(link.textContent).toBe('Reports'));
   });
 
   it('says when the coffee is gone', async () => {
