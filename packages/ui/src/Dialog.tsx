@@ -69,10 +69,13 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   );
 }
 
+/** As the screen shows it: a name with two spaces in a row is read, and typed, with one. */
+const asShown = (text: string) => text.replace(/\s+/g, ' ').trim();
+
 /** Mounted only while open, so the typed word starts empty every time. */
 function ConfirmBody({ confirmLabel, cancelLabel = 'Cancel', danger = false, typeToConfirm, disabled = false, onConfirm, onClose, children }: ConfirmDialogProps) {
   const [typed, setTyped] = useState('');
-  const ready = !disabled && (typeToConfirm === undefined || typed === typeToConfirm);
+  const ready = !disabled && (typeToConfirm === undefined || asShown(typed) === asShown(typeToConfirm));
   return (
     <form
       className="flex flex-col gap-4"

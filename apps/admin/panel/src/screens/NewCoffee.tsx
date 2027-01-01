@@ -2,7 +2,7 @@
 import { newUuidV7 } from '@coffee-db/core-ts';
 import { AdminApiError, type PhotoSide } from '@coffee-db/data';
 import { Button, CoffeeForm, Notice, PageHeader, Section } from '@coffee-db/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAction } from '../action.ts';
 import { DuplicateNotice, duplicateOf, type Duplicate } from '../duplicate.tsx';
 import { Icon } from '../icons.tsx';
@@ -29,6 +29,14 @@ export function NewCoffee() {
   const [dirty, setDirty] = useState(false);
   const guard = useLeaveGuard(dirty || Object.values(files).some((file) => file !== undefined), { text: 'This coffee has not been created yet.' });
   const findRoasters = useFindRoasters();
+  /** Left meanwhile: the coffee and its photos are still saved, but the admin stays where they went. */
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const { busy, message, run } = useAction((error) => {
     setDuplicate(duplicateOf(error));
     if (error instanceof AdminApiError) setRefused((error.extra.fields as string[] | undefined) ?? []);
@@ -88,9 +96,9 @@ export function NewCoffee() {
               setRefused([]);
               run(async () => {
                 const saved = await client.createCoffee(coffee);
-                await sendPhotos(saved.id, saved.updatedAt);
                 guard.release();
-                go('coffee', saved.id);
+                await sendPhotos(saved.id, saved.updatedAt);
+                if (open.current) go('coffee', saved.id);
               });
             }}
           />

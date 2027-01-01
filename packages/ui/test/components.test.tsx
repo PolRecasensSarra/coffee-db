@@ -137,4 +137,14 @@ describe('dialogs', () => {
     await userEvent.click(confirm);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('takes a name with double spaces typed as it is read, and no other', async () => {
+    render(<ConfirmDialog open title="Delete" confirmLabel="Delete" typeToConfirm="Kenya  AA" onConfirm={() => undefined} onClose={() => undefined} />);
+    const confirm = screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement;
+    await userEvent.type(screen.getByRole('textbox'), 'KenyaAA');
+    expect(confirm.disabled).toBe(true);
+    await userEvent.clear(screen.getByRole('textbox'));
+    await userEvent.type(screen.getByRole('textbox'), 'Kenya AA');
+    expect(confirm.disabled).toBe(false);
+  });
 });
