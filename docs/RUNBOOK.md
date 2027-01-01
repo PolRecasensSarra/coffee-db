@@ -10,7 +10,9 @@ admin panel, or start the workflow by hand:
 gh workflow run publish.yml -f environment=prod -f mode=publish
 ```
 
-A takedown is: reject or delete the coffee in the panel, then publish. The
+A takedown is: reject or delete the coffee in the panel, then publish. To take
+down a whole roaster, **Delete roaster** on its page removes it and all its
+coffees for good (only a backup brings them back). The
 coffee and its photo leave the app's files with that run. `mode=rebuild` writes
 everything again from the database; the cron also does it once a week.
 

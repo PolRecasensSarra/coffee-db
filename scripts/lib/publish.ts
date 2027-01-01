@@ -135,6 +135,12 @@ export async function publish(options: PublishOptions): Promise<PublishResult> {
     else state.roasters[id] = toPublishedRoaster(row);
   }
 
+  // Their rows are gone, so no change says it.
+  for (const id of remote.deletedRoasters) {
+    delete state.roasters[id];
+    for (const [coffee, { data }] of Object.entries(state.coffees)) if (data.roasterId === id) delete state.coffees[coffee];
+  }
+
   const live = coffeeRows.items.filter((row) => row.status === 'approved' || row.status === 'pending');
   const merged = new Map<string, string>();
   for (const row of coffeeRows.items) {

@@ -288,17 +288,17 @@ describe('roasters', () => {
     expect(site.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('deletes a roaster only without coffees, after confirming, and goes back to the list', async () => {
+  it('deletes a roaster without coffees after confirming, and goes back to the list', async () => {
     const client = fakeClient();
     client.getRoaster.mockResolvedValue({ ...roaster, coffeeCount: 0 });
     client.listRoasters.mockResolvedValue(page([]));
-    client.deleteRoaster.mockRejectedValueOnce(apiError('has_coffees', 409));
+    client.deleteRoaster.mockRejectedValueOnce(apiError('try_again', 503));
     client.deleteRoaster.mockResolvedValue({ id: A, deleted: true });
     open(`#/roasters/${A}`, client);
     await screen.findByRole('button', { name: 'Delete roaster' });
     await click('Delete roaster');
     await confirm('Delete');
-    expect((await screen.findByRole('alert')).textContent).toContain('still has coffees');
+    await screen.findByText('The database is busy. Try again.');
     await click('Delete roaster');
     await confirm('Delete');
     await screen.findByText('Roaster deleted.');
@@ -306,9 +306,25 @@ describe('roasters', () => {
     expect(client.deleteRoaster).toHaveBeenLastCalledWith(A, 40);
   });
 
-  it('offers no delete on a roaster with coffees', async () => {
+  it('deletes a roaster with its coffees only after typing its name', async () => {
     const client = fakeClient();
-    client.getRoaster.mockResolvedValue(roaster);
+    client.getRoaster.mockResolvedValue({ ...roaster, coffeeCount: 3 });
+    client.listRoasters.mockResolvedValue(page([]));
+    client.deleteRoaster.mockResolvedValue({ id: A, deleted: true });
+    open(`#/roasters/${A}`, client);
+    await screen.findByText('Deletes the roaster and its 3 coffees. This cannot be undone.');
+    await click('Delete roaster');
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete “Nomad” and its 3 coffees?' }));
+    expect((dialog.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.type(dialog.getByLabelText('Type Nomad to confirm'), 'Nomad');
+    await userEvent.click(dialog.getByRole('button', { name: 'Delete' }));
+    await screen.findByText('Roaster deleted.');
+    expect(client.deleteRoaster).toHaveBeenCalledWith(A, 40);
+  });
+
+  it('offers no delete on a merged roaster', async () => {
+    const client = fakeClient();
+    client.getRoaster.mockResolvedValue({ ...roaster, status: 'merged', mergedInto: B });
     open(`#/roasters/${A}`, client);
     await screen.findByRole('heading', { name: 'Nomad' });
     expect(screen.queryByRole('button', { name: 'Delete roaster' })).toBeNull();

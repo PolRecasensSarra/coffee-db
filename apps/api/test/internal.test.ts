@@ -407,6 +407,15 @@ describe('GET /v1/internal/state', () => {
     expect(state.schemaVersion).toBeGreaterThan(0);
   });
 
+  it('lists the roasters deleted since the last publication', async () => {
+    await sql("INSERT INTO meta (key, value, updated_at) VALUES ('last_publish_at', '100', 1) ON CONFLICT (key) DO UPDATE SET value = '100'");
+    const id = (n: number) => `0199cccc-0000-7000-8000-00000000000${n}`;
+    for (const [n, action, at] of [[1, 'roaster_delete', 99], [2, 'roaster_delete', 100], [3, 'roaster_edit', 101]] as const) {
+      await sql("INSERT INTO audit_log (id, admin_uid, action, roaster_id, created_at) VALUES (?, 'a', ?, ?, ?)", id(n), action, id(n), at);
+    }
+    expect(await ok(await as('publish.yml', 'GET', '/v1/internal/state'))).toMatchObject({ deletedRoasters: [id(2)] });
+  });
+
   it('refuses other workflows', async () => {
     expect((await as('lockdown.yml', 'GET', '/v1/internal/state')).status).toBe(401);
   });

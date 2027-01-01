@@ -59,18 +59,40 @@ describe('roasters', () => {
     expect(await row("SELECT action FROM audit_log WHERE roaster_id = ? AND action = 'roaster_delete'", id)).toEqual({ action: 'roaster_delete' });
   });
 
-  it('does not delete a roaster with a coffee in any state, or with one merged into it', async () => {
-    const used = await roasterFixture();
-    await coffeeFixture({ roaster: used, status: 'rejected' });
-    const refused = await h.call('POST', `/v1/admin/roasters/${used}/delete`, { ifMatch: await roasterAt(used) });
-    expect(refused.status).toBe(409);
-    expect(await refused.text()).toContain('has_coffees');
-    const kept = await roasterFixture();
-    const gone = await roasterFixture();
-    await sql("UPDATE roasters SET status = 'merged', merged_into = ? WHERE id = ?", kept, gone);
-    const merged = await h.call('POST', `/v1/admin/roasters/${kept}/delete`, { ifMatch: await roasterAt(kept) });
-    expect(merged.status).toBe(409);
-    expect(await merged.text()).toContain('has_merged');
+  it('deletes a roaster with all its coffees in any state, what hangs from them and the counters', async () => {
+    const keys = ['coffees.pending', 'coffees.approved', 'coffees.rejected', 'coffees.merged', 'coffees.deleted', 'reports.open', 'suggestions.open'];
+    for (const key of keys) await sql('INSERT INTO stats (key, value, updated_at) VALUES (?, 10, 1) ON CONFLICT (key) DO UPDATE SET value = 10', key);
+    const id = await roasterFixture({ name: 'Goner' });
+    const oldName = await roasterFixture();
+    await sql("UPDATE roasters SET status = 'merged', merged_into = ? WHERE id = ?", id, oldName);
+    const pending = await coffeeFixture({ roaster: id, author: 'goner-author' });
+    const approved = await coffeeFixture({ roaster: id, status: 'approved', barcode: '8437012345678' });
+    for (const status of ['rejected', 'deleted']) await coffeeFixture({ roaster: id, status });
+    const twin = await coffeeFixture({ roaster: id, status: 'deleted' });
+    const foreign = await coffeeFixture({ status: 'deleted' });
+    for (const merged of [twin, foreign]) await sql("UPDATE coffees SET status = 'merged', merged_into = ? WHERE id = ?", approved.id, merged.id);
+    const other = await coffeeFixture({ status: 'approved', author: 'goner-author' });
+    await coffeeFixture({ roaster: other.roaster, author: 'goner-author' });
+    await sql("INSERT INTO reports (id, coffee_id, reason, created_at) VALUES (?, ?, 'other', 1)", approved.id, approved.id);
+    await sql("INSERT INTO suggestions (id, coffee_id, created_by, changes, base, status, created_at, updated_at) VALUES (?, ?, 'goner-author', '{}', '{}', 'open', 1, 1)", approved.id, approved.id);
+    await sql('UPDATE roasters SET coffee_count = 5 WHERE id = ?', id);
+
+    expect((await h.call('POST', `/v1/admin/roasters/${id}/delete`, { ifMatch: 1 })).status).toBe(409);
+    expect(await rows('SELECT id FROM coffees WHERE roaster_id = ?', id)).toHaveLength(5);
+
+    const res = await h.call('POST', `/v1/admin/roasters/${id}/delete`, { ifMatch: await roasterAt(id) });
+    expect(res.status).toBe(200);
+    expect(await rows('SELECT id FROM roasters WHERE id IN (?, ?)', id, oldName)).toEqual([]);
+    expect(await rows('SELECT id FROM coffees WHERE roaster_id = ?', id)).toEqual([]);
+    for (const table of ['coffee_origins', 'coffee_packages', 'barcodes', 'reports', 'suggestions']) {
+      expect(await rows(`SELECT coffee_id FROM ${table} WHERE coffee_id IN (?, ?)`, pending.id, approved.id)).toEqual([]);
+    }
+    expect(await row('SELECT status, merged_into FROM coffees WHERE id = ?', foreign.id)).toEqual({ status: 'deleted', merged_into: null });
+    expect(await row('SELECT status FROM coffees WHERE id = ?', other.id)).toEqual({ status: 'approved' });
+    expect(await row("SELECT pending_count FROM users WHERE uid = 'goner-author'")).toEqual({ pending_count: 1 });
+    expect(await Promise.all(keys.map(stat))).toEqual([9, 9, 9, 8, 10, 9, 9]);
+    const audit = await row<{ before: string }>("SELECT before FROM audit_log WHERE roaster_id = ? AND action = 'roaster_delete'", id);
+    expect(JSON.parse(audit?.before ?? '')).toEqual({ name: 'Goner', status: 'approved', coffees: 5 });
   });
 
   it('searches by name prefix', async () => {

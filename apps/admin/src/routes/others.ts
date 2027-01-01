@@ -163,30 +163,31 @@ export async function mergeRoaster(c: AdminCtx, deps: AdminDeps) {
 }
 
 /**
- * POST /v1/admin/roasters/{id}/delete (If-Match): only a roaster with no coffee
- * in any state and no other roaster merged into it. Publication is incremental
- * and only drops `merged` roasters, so a deleted one leaves the published files
- * at the weekly rebuild (Sundays).
+ * POST /v1/admin/roasters/{id}/delete (If-Match): the roaster and all its
+ * coffees, in any state, for good. Publication is incremental and these rows
+ * are gone: it learns which roasters to drop from the audit row.
  */
 export async function deleteRoaster(c: AdminCtx, deps: AdminDeps) {
   const id = idParam(c);
   const expected = ifMatch(c);
-  const [found, coffees, merged] = (await c.get('db').batch([
-    { sql: CATALOG_QUERIES.roasterById, params: [id] },
-    { sql: ADMIN_QUERIES.roasterHasCoffees, params: [id] },
-    { sql: ADMIN_QUERIES.roasterHasMerged, params: [id] },
-  ])) as unknown as [RoasterRow[], unknown[], unknown[]];
-  const roaster = found[0];
-  if (roaster === undefined) throw notFound();
+  const roaster = await c.get('db').first<RoasterRow>({ sql: CATALOG_QUERIES.roasterById, params: [id] });
+  if (roaster === null) throw notFound();
   if (roaster.status === 'merged') throw new AdminError(409, 'wrong_status');
-  if (coffees.length > 0) throw new AdminError(409, 'has_coffees');
-  if (merged.length > 0) throw new AdminError(409, 'has_merged');
   if (roaster.updated_at !== expected) throw conflict({ updatedAt: roaster.updated_at });
   const now = deps.nowMs();
   await write(c, [
+    { sql: ADMIN_WRITES.uncountRoasterReports, params: [id, now] },
+    { sql: ADMIN_WRITES.uncountRoasterSuggestions, params: [id, now] },
+    { sql: ADMIN_WRITES.releaseRoasterPending, params: [id] },
+    { sql: ADMIN_WRITES.countOrphanedMerges, params: [id, now] },
+    { sql: ADMIN_WRITES.uncountOrphanedMerges, params: [id, now] },
+    { sql: ADMIN_WRITES.orphanMerges, params: [id, now] },
+    { sql: ADMIN_WRITES.uncountAllRoasterCoffees, params: [id, now] },
+    { sql: ADMIN_WRITES.deleteRoasterCoffees, params: [id] },
+    { sql: ADMIN_WRITES.deleteMergedRoasters, params: [id] },
     ...guarded({ sql: ADMIN_WRITES.deleteRoaster, params: [id, expected] }),
     ...tail(c, now, {
-      audits: [{ action: 'roaster_delete', roaster: id, before: { name: roaster.name, status: roaster.status } }],
+      audits: [{ action: 'roaster_delete', roaster: id, before: { name: roaster.name, status: roaster.status, coffees: roaster.coffee_count } }],
       catalogChanged: true,
     }),
   ]);

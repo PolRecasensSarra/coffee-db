@@ -84,6 +84,28 @@ describe('publish', () => {
     expect(listFiles(join(assets, 'private', 'back'))).toEqual([]);
   });
 
+  it('drops a roaster deleted for good, its coffees and their photos, and tells the apps', async () => {
+    const other = '0199aaaa-0000-7000-8000-000000000002';
+    api.roasters.set(other, { id: other, name: 'Other', status: 'approved', updated_at: 500 });
+    api.put(coffee(1, { has_front_photo: 1 }), coffee(2), coffee(3, { roaster_id: other }));
+    api.photos = [{ id: id(1), side: 'front', webp: await webp() }];
+    await publishAll();
+    expect(listFiles(join(assets, 'img'))).toHaveLength(2);
+
+    api.roasters.delete(ROASTER);
+    api.coffees.delete(id(1));
+    api.coffees.delete(id(2));
+    api.state.deletedRoasters = [ROASTER];
+    await publishAll();
+    expect(readGz(assets, readVersion(assets).full.file).coffees.map((c) => c.id)).toEqual([id(3)]);
+    expect(listFiles(join(assets, 'img'))).toEqual([]);
+    const patch = patchFileSchema.parse(readGz(assets, 'patches/1-2.json.gz'));
+    expect([patch.removals, patch.roasters.removals]).toEqual([[id(1), id(2)], [ROASTER]]);
+
+    // Told again (the last run was not confirmed): nothing changes.
+    expect((await run()).changed).toBe(false);
+  });
+
   it('leaves out a photo that is not a real WebP', async () => {
     api.put(coffee(1, { has_front_photo: 1, has_back_photo: 1 }));
     const broken = Buffer.from(await webp(), 'base64');

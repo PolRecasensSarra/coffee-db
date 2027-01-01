@@ -94,9 +94,6 @@ export const ADMIN_QUERIES = {
     "FROM coffees WHERE roaster_id = ? AND status = 'approved' LIMIT 1",
   /** The states a roaster has coffees in. Param: roaster id. */
   roasterCoffeeStates: 'SELECT DISTINCT status FROM coffees WHERE roaster_id = ? LIMIT 5',
-  /** Whether a roaster has any coffee, in any state, or another one merged into it. Param: roaster id. */
-  roasterHasCoffees: 'SELECT id FROM coffees WHERE roaster_id = ? LIMIT 1',
-  roasterHasMerged: 'SELECT id FROM roasters WHERE merged_into = ? LIMIT 1',
   /**
    * Users who sent a coffee, most recent submission first (block A6), paged by
    * (last_submit_at, uid). Params: before last_submit_at, before uid, limit.
@@ -275,7 +272,42 @@ export const ADMIN_WRITES = {
   updateRoaster:
     'UPDATE roasters SET name = ?2, name_key = ?3, country_code = ?4, website = ?5, photo_permission = ?6, photo_permission_at = ?7, ' +
     "updated_at = ?8 WHERE id = ?1 AND updated_at = ?9 AND status <> 'merged'",
-  /** A roaster without coffees (block A8), If-Match. Params: id, expected updated_at. */
+  /*
+   * Deleting a roaster with all its coffees, for good. These run in this order
+   * in one batch(), the counters first: they read the rows that are about to
+   * go. Params of each: roaster id, and now where it says ?2.
+   */
+  /** Open reports leave with their coffee. */
+  uncountRoasterReports:
+    'UPDATE stats SET value = max(value - (SELECT count(*) FROM coffees c JOIN reports r ON r.coffee_id = c.id ' +
+    "WHERE c.roaster_id = ?1 AND r.status = 'open'), 0), updated_at = ?2 WHERE key = 'reports.open'",
+  /** And the open changes proposed to them. */
+  uncountRoasterSuggestions:
+    'UPDATE stats SET value = max(value - (SELECT count(*) FROM coffees c JOIN suggestions s ON s.coffee_id = c.id ' +
+    "WHERE c.roaster_id = ?1 AND s.status = 'open'), 0), updated_at = ?2 WHERE key = 'suggestions.open'",
+  /** Its pending coffees no longer count against their authors. */
+  releaseRoasterPending:
+    'UPDATE users SET pending_count = max(pending_count - (SELECT count(*) FROM coffees c WHERE c.roaster_id = ?1 ' +
+    "AND c.status = 'pending' AND c.created_by = users.uid), 0) " +
+    "WHERE uid IN (SELECT created_by FROM coffees WHERE roaster_id = ?1 AND status = 'pending')",
+  /** Other roasters' coffees merged into one of these stay, as deleted: what they pointed at is gone. */
+  countOrphanedMerges:
+    "INSERT INTO stats (key, value, updated_at) SELECT 'coffees.deleted', count(*), ?2 FROM coffees c JOIN coffees m ON m.merged_into = c.id " +
+    'WHERE c.roaster_id = ?1 AND m.roaster_id <> ?1 ON CONFLICT (key) DO UPDATE SET value = stats.value + excluded.value, updated_at = excluded.updated_at',
+  uncountOrphanedMerges:
+    'UPDATE stats SET value = max(value - (SELECT count(*) FROM coffees c JOIN coffees m ON m.merged_into = c.id ' +
+    "WHERE c.roaster_id = ?1 AND m.roaster_id <> ?1), 0), updated_at = ?2 WHERE key = 'coffees.merged'",
+  orphanMerges:
+    "UPDATE coffees SET status = 'deleted', merged_into = NULL, updated_at = ?2 " +
+    'WHERE merged_into IN (SELECT id FROM coffees WHERE roaster_id = ?1) AND roaster_id <> ?1',
+  uncountAllRoasterCoffees:
+    'UPDATE stats SET value = max(value - (SELECT count(*) FROM coffees WHERE roaster_id = ?1 AND status = substr(stats.key, 9)), 0), updated_at = ?2 ' +
+    "WHERE key IN ('coffees.pending', 'coffees.approved', 'coffees.rejected', 'coffees.merged', 'coffees.deleted')",
+  /** Origins, packages, barcodes, photos, reports, suggestions and events go with them (cascade). */
+  deleteRoasterCoffees: 'DELETE FROM coffees WHERE roaster_id = ?1',
+  /** Roasters merged into it have no coffees: only their old name is left. */
+  deleteMergedRoasters: 'DELETE FROM roasters WHERE merged_into = ?1',
+  /** The last one, If-Match. Params: id, expected updated_at. */
   deleteRoaster: "DELETE FROM roasters WHERE id = ?1 AND updated_at = ?2 AND status <> 'merged'",
   /** Params: id, into, now, expected updated_at. */
   mergeRoaster:
