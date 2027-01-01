@@ -7,7 +7,13 @@
 import type { PublishedCoffee, PublishedRoaster } from '@coffee-db/core-ts';
 import { stableJson } from './files.ts';
 
-export interface CoffeeEntry {
+/** Whose photos these were: the coffee merged into this one that they came from. Missing = its own. */
+export interface PhotoOwners {
+  photoOf?: string;
+  backOf?: string;
+}
+
+export interface CoffeeEntry extends PhotoOwners {
   data: PublishedCoffee;
   dedupeKey: string;
   /** Codes of the catalog (valid GTINs), not every code printed on a bag. */
@@ -19,7 +25,7 @@ export interface CoffeeEntry {
 }
 
 /** The photos of a coffee that left the catalog, under `private/`. */
-export interface KeptPhotos {
+export interface KeptPhotos extends PhotoOwners {
   roasterId: string;
   /** Folder under `private/kept/`, named as it was under `img/`. */
   photo?: string;

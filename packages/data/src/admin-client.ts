@@ -76,6 +76,8 @@ export interface MergeRequest {
   intoUpdatedAt: number;
   /** The coffee that stays, field by field; without it, it stays as it is. */
   coffee?: CoffeeSubmissionInput;
+  /** Whose front photo stays when both have one: the one that stays (`into`, by default) or the one that goes. */
+  frontPhoto?: 'into' | 'from';
 }
 
 const seg = encodeURIComponent;

@@ -120,6 +120,8 @@ export interface Coffee {
   productUrl: string | null;
   hasFrontPhoto: boolean;
   hasBackPhoto: boolean;
+  /** After a merge, the coffee whose published front photo this one took; null = its own. */
+  frontPhotoOf: string | null;
   edition: string | null;
   limitedEdition: boolean;
   discontinued: boolean;

@@ -25,7 +25,7 @@ const change = {
 const detail = (changes: Record<string, unknown>): SuggestionDetail => ({
   suggestion: { id: 's1', coffeeId: 'c1', createdBy: 'u1', changes, status: 'open', createdAt: 1, offensiveWords: null },
   coffee: {
-    id: 'c1', name: 'Guji', roasterId: 'r1', description: null, productUrl: null, hasFrontPhoto: false, hasBackPhoto: false, edition: null,
+    id: 'c1', name: 'Guji', roasterId: 'r1', description: null, productUrl: null, hasFrontPhoto: false, hasBackPhoto: false, frontPhotoOf: null, edition: null,
     limitedEdition: false, discontinued: false, composition: 'singleOrigin', importer: null, roastLevel: null, bestFor: [], species: null,
     arabicaPercent: null, isDecaf: false, decafMethod: null, isSpecialty: false, scaScore: null, roasterNotes: ['Peach'], certifications: [],
     status: 'approved', createdBy: null, createdVia: 'app', createdAt: 1, updatedAt: 7, reviewedBy: null, reviewedAt: null, mergedInto: null, rejectReason: null, rejectNote: null, offensiveWords: null,

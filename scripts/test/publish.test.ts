@@ -309,6 +309,92 @@ describe('photos of a coffee that leaves the catalog', () => {
   });
 });
 
+describe('photos after a merge', () => {
+  const entry = (n: number) => readGz(assets, readVersion(assets).full.file).coffees.find((c) => c.id === id(n));
+  const change = (n: number, more: Record<string, unknown>, at = clock - 100_000) => api.put({ ...api.coffees.get(id(n))!, updated_at: at, ...more });
+  const photo = async (n: number, side: 'front' | 'back', width = 400) => api.photos.push({ id: id(n), side, webp: await webp(width, 400) });
+
+  /** Coffee 1 published with both photos, coffees 2 and 3 without. */
+  async function published() {
+    api.put(coffee(1, { has_front_photo: 1, has_back_photo: 1 }), coffee(2), coffee(3));
+    await photo(1, 'front');
+    await photo(1, 'back');
+    await publishAll();
+    return entry(1)!.photo!;
+  }
+  const taken = { has_front_photo: 1, front_photo_of: id(1), has_back_photo: 1, back_photo_of: id(1) };
+  const backs = () => listFiles(join(assets, 'private', 'back'));
+
+  it.each([['together', undefined], ['one publication each', 1]] as const)('the coffee that stays shows them: %s', async (_name, batch) => {
+    for (const goesFirst of [true, false]) {
+      api = new FakeApi();
+      assets = folder();
+      const before = await published();
+      const back = backs();
+      change(1, { status: 'merged', merged_into: id(2) }, clock - (goesFirst ? 100_000 : 90_000));
+      change(2, taken, clock - (goesFirst ? 90_000 : 100_000));
+      const more = batch === undefined ? {} : { batch };
+      await publishAll('publish', more);
+      await publishAll('publish', more);
+      expect(entry(1)).toBeUndefined();
+      expect(entry(2)?.photo).toEqual(before);
+      expect(existsSync(join(assets, before.front))).toBe(true);
+      expect(backs()).toEqual(back);
+      await publishAll('rebuild');
+      expect(entry(2)?.photo).toEqual(before);
+      expect(existsSync(join(assets, before.front))).toBe(true);
+    }
+  });
+
+  it('are its own from then on: the other one may come back with a new photo', async () => {
+    const before = await published();
+    change(1, { status: 'merged', merged_into: id(2) });
+    change(2, taken);
+    await publishAll();
+    change(1, { status: 'approved', merged_into: null });
+    await photo(1, 'front', 300);
+    change(2, { name: 'Edited' });
+    await publishAll();
+    expect(entry(1)?.photo?.front).not.toBe(before.front);
+    expect(entry(2)).toMatchObject({ name: 'Edited', photo: before });
+    // Deleted and restored, it still has it.
+    change(2, { status: 'deleted' });
+    await publishAll();
+    change(2, { status: 'approved' });
+    await publishAll();
+    expect(entry(2)?.photo).toEqual(before);
+  });
+
+  it('pass on to a third one, also when the roaster of the first is gone', async () => {
+    const other = '0199aaaa-0000-7000-8000-000000000002';
+    api.roasters.set(other, { id: other, name: 'Other', status: 'approved', updated_at: 500 });
+    const before = await published();
+    change(1, { status: 'merged', merged_into: id(2), roaster_id: other });
+    change(2, taken);
+    await publishAll();
+    api.coffees.delete(id(1));
+    api.roasters.delete(other);
+    api.state.deletedRoasters = [other];
+    await publishAll();
+    change(2, { status: 'merged', merged_into: id(3) });
+    change(3, taken);
+    await publishAll();
+    expect(entry(3)?.photo).toEqual(before);
+  });
+
+  it('a new photo of the coffee that stays replaces the one it took', async () => {
+    const before = await published();
+    change(1, { status: 'merged', merged_into: id(2) });
+    change(2, taken);
+    await publishAll();
+    change(2, { front_photo_of: null });
+    await photo(2, 'front', 300);
+    await publishAll();
+    expect(entry(2)?.photo?.front).toContain(id(2));
+    expect(existsSync(join(assets, before.front))).toBe(false);
+  });
+});
+
 describe('rebuild', () => {
   it('changes nothing over a good state', async () => {
     api.put(coffee(1), coffee(2, { status: 'rejected' }));

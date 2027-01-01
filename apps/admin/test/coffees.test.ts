@@ -784,6 +784,93 @@ describe('POST /v1/admin/coffees/{id}/merge (block 6.4)', () => {
     expect(await row('SELECT coffee_id FROM barcodes WHERE barcode = ?', ean(8))).toEqual({ coffee_id: target.id });
   });
 
+  describe('photos', () => {
+    const put = async (coffee: { id: string; updatedAt: number }, side: 'front' | 'back', bytes: number) => {
+      h.clock.now += 1;
+      const { updatedAt } = await json<{ updatedAt: number }>(
+        await h.call('PUT', `/v1/admin/coffees/${coffee.id}/photos/${side}`, { body: webp(800, 600, bytes), headers: { 'Content-Type': 'image/webp' }, ifMatch: coffee.updatedAt }),
+        200,
+      );
+      return { ...coffee, updatedAt };
+    };
+    /** What the publication leaves: the photo is no longer in D1. */
+    const publish = (id: string) => sql('DELETE FROM pending_photos WHERE coffee_id = ?', id);
+    const merge = async (from: { id: string; updatedAt: number }, into: { id: string; updatedAt: number }, more: Record<string, unknown> = {}) => {
+      h.clock.now += 1;
+      return h.call('POST', `/v1/admin/coffees/${from.id}/merge`, { ifMatch: from.updatedAt, json: { into: into.id, intoUpdatedAt: into.updatedAt, ...more } });
+    };
+    const photosOf = (id: string) => row('SELECT has_front_photo AS front, front_photo_of AS frontOf, has_back_photo AS back, back_photo_of AS backOf FROM coffees WHERE id = ?', id);
+    const pending = async (id: string) =>
+      Object.fromEntries((await rows<{ side: string; n: number }>('SELECT side, length(webp) AS n FROM pending_photos WHERE coffee_id = ?', id)).map((p) => [p.side, p.n]));
+    const approved = () => coffeeFixture({ status: 'approved' });
+
+    it('takes those of the other one when it has none: a pending one moves, a published one is noted', async () => {
+      const source = await put(await put(await approved(), 'front', 100), 'back', 110);
+      const target = await approved();
+      await json(await merge(source, target), 200);
+      expect(await photosOf(target.id)).toEqual({ front: 1, frontOf: null, back: 1, backOf: null });
+      expect(await pending(target.id)).toEqual({ front: 100, back: 110 });
+      expect(await pending(source.id)).toEqual({});
+
+      const old = await put(await put(await approved(), 'front', 100), 'back', 110);
+      await publish(old.id);
+      const other = await approved();
+      await json(await merge(old, other), 200);
+      expect(await photosOf(other.id)).toEqual({ front: 1, frontOf: old.id, back: 1, backOf: old.id });
+      const card = await json<{ coffee: { frontPhotoOf: string } }>(await h.call('GET', `/v1/admin/coffees/${other.id}`), 200);
+      expect(card.coffee.frontPhotoOf).toBe(old.id);
+    });
+
+    it('keeps its own when both have one, unless the admin picks the other front one', async () => {
+      for (const [more, expected] of [[{}, 130], [{ frontPhoto: 'into' }, 130], [{ frontPhoto: 'from' }, 100]] as const) {
+        const source = await put(await put(await approved(), 'front', 100), 'back', 110);
+        const target = await put(await put(await approved(), 'front', 130), 'back', 140);
+        await json(await merge(source, target, more), 200);
+        expect(await pending(target.id)).toEqual({ front: expected, back: 140 });
+      }
+      // The published one picked over one still pending.
+      const source = await put(await approved(), 'front', 100);
+      await publish(source.id);
+      const target = await put(await approved(), 'front', 130);
+      await json(await merge(source, target, { frontPhoto: 'from' }), 200);
+      expect(await photosOf(target.id)).toMatchObject({ front: 1, frontOf: source.id });
+      expect(await pending(target.id)).toEqual({});
+    });
+
+    it('refuses to pick a photo that is not there', async () => {
+      const body = await json<{ fields: string[] }>(await merge(await approved(), await approved(), { frontPhoto: 'from' }), 400);
+      expect(body.fields).toEqual(['frontPhoto']);
+    });
+
+    it('follows a chain of merges, and a new or removed photo ends it', async () => {
+      const a = await put(await approved(), 'front', 100);
+      await publish(a.id);
+      const [b, c] = [await approved(), await approved()];
+      await json(await merge(a, b), 200);
+      await json(await merge({ ...b, updatedAt: h.clock.now }, c), 200);
+      expect(await photosOf(c.id)).toMatchObject({ front: 1, frontOf: a.id });
+      const again = await put({ ...c, updatedAt: h.clock.now }, 'back', 100);
+      expect(await photosOf(c.id)).toMatchObject({ frontOf: a.id });
+      await put(again, 'front', 100);
+      expect(await photosOf(c.id)).toMatchObject({ front: 1, frontOf: null });
+
+      const d = await put(await approved(), 'front', 100);
+      await publish(d.id);
+      const e = await approved();
+      await json(await merge(d, e), 200);
+      await json(await h.call('DELETE', `/v1/admin/coffees/${e.id}/photos/front`, { ifMatch: h.clock.now }), 200);
+      expect(await photosOf(e.id)).toMatchObject({ front: 0, frontOf: null });
+    });
+
+    it('stays within its query limit at its largest', async () => {
+      const source = await put(await put(await coffeeFixture({ author: 'photo-merge', barcode: ean(30) }), 'front', 100), 'back', 110);
+      const target = await approved();
+      const coffee = coffeeBody({ id: target.id, roaster: { name: 'Merge Photo Roasters' }, packages: [{ form: 'wholeBean', barcode: ean(30) }] });
+      await json(await merge(source, target, { coffee }), 200);
+      expect(h.lastLog().queries).toBe(35);
+    });
+  });
+
   it('a stale target stops everything (409)', async () => {
     const source = await coffeeFixture({ status: 'approved' });
     const target = await coffeeFixture({ status: 'approved' });

@@ -2,6 +2,7 @@
 import type { CoffeeDetail, MergeRequest } from '@coffee-db/data';
 import { Button, Dialog, Notice, toValues } from '@coffee-db/ui';
 import { useState } from 'react';
+import { Photo } from '../photo.tsx';
 import { FIELDS, FIELD_KEYS, defaultsOf, mergeRequest, show, type Choice } from '../merge.ts';
 
 export function CompareTable({ source, target }: { source: CoffeeDetail; target: CoffeeDetail }) {
@@ -50,6 +51,7 @@ export function MergeDialog(props: {
 
 function MergeBody({ source, target, onMerge, onClose }: Parameters<typeof MergeDialog>[0]) {
   const [choices, setChoices] = useState<Partial<Record<(typeof FIELD_KEYS)[number], Choice>>>({});
+  const [frontPhoto, setFrontPhoto] = useState<'into' | 'from'>('into');
   const [invalid, setInvalid] = useState<string[]>([]);
   const mine = toValues(defaultsOf(source));
   const theirs = toValues(defaultsOf(target));
@@ -58,12 +60,33 @@ function MergeBody({ source, target, onMerge, onClose }: Parameters<typeof Merge
   const merge = () => {
     const request = mergeRequest(source, target, choices);
     if ('invalid' in request) setInvalid(request.invalid);
-    else onMerge(request);
+    else onMerge(frontPhoto === 'from' ? { ...request, frontPhoto } : request);
   };
 
   return (
     <div className="flex flex-col gap-4 text-sm">
       <p className="text-stone-600">The coffee under review disappears into the other one. Choose what stays.</p>
+      {source.coffee.hasFrontPhoto && target.coffee.hasFrontPhoto ? (
+        <fieldset className="rounded-lg border border-stone-200 p-3">
+          <legend className="px-1 font-semibold">Photo</legend>
+          <div className="flex gap-6">
+            {(
+              [
+                ['into', 'Other', target.coffee],
+                ['from', 'This one', source.coffee],
+              ] as const
+            ).map(([choice, text, coffee]) => (
+              <label key={choice} className="flex w-32 cursor-pointer flex-col gap-2">
+                <span className="flex gap-2">
+                  <input type="radio" name="frontPhoto" checked={frontPhoto === choice} onChange={() => setFrontPhoto(choice)} />
+                  {text}
+                </span>
+                <Photo id={coffee.id} side="front" present of={coffee.frontPhotoOf} />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
       {differing.map((key) => {
         const options: [Choice, string][] = [
           ['other', show(theirs, key)],

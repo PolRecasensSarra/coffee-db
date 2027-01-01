@@ -45,7 +45,7 @@ export const ROUTES = [
   { method: 'POST', path: '/v1/admin/coffees/:id/reject', level: 'admin', maxQueries: 10, maxBody: 900 },
   { method: 'POST', path: '/v1/admin/coffees/:id/delete', level: 'adminRecent', maxQueries: 10, maxBody: 0 },
   { method: 'POST', path: '/v1/admin/coffees/:id/restore', level: 'admin', maxQueries: 12, maxBody: 0 },
-  { method: 'POST', path: '/v1/admin/coffees/:id/merge', level: 'adminRecent', maxQueries: 30, maxBody: COFFEE_JSON },
+  { method: 'POST', path: '/v1/admin/coffees/:id/merge', level: 'adminRecent', maxQueries: 35, maxBody: COFFEE_JSON },
   { method: 'GET', path: '/v1/admin/coffees/:id/photos/:side', level: 'admin', maxQueries: 1, maxBody: 0 },
   // A WebP of ≤ 120 KB, as sent by the app.
   { method: 'PUT', path: '/v1/admin/coffees/:id/photos/:side', level: 'admin', maxQueries: 6, maxBody: 122_880 },

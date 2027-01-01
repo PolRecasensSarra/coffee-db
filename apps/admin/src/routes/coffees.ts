@@ -57,6 +57,8 @@ interface BriefRow {
   updated_at: number;
   merged_into: string | null;
   discontinued: number;
+  has_front_photo: number;
+  has_back_photo: number;
   roaster_status: string;
 }
 export interface RoasterRow {
@@ -762,13 +764,24 @@ const mergeSchema = z.strictObject({
   intoUpdatedAt: z.int().min(0),
   // The coffee that stays, field by field as the admin chose; without it, it stays as it is.
   coffee: coffeeSubmissionSchema.optional(),
+  // Whose front photo stays when both have one; without it, the one of the coffee that stays.
+  frontPhoto: z.enum(['into', 'from']).optional(),
 });
+
+/** The coffee that stays (`to`) takes a photo of the one that goes, in this order. */
+function inheritPhotoWrites(from: string, to: string, side: Side): Query[] {
+  return [
+    { sql: side === 'front' ? ADMIN_WRITES.inheritFrontPhoto : ADMIN_WRITES.inheritBackPhoto, params: [from, to] },
+    { sql: ADMIN_WRITES.deletePendingPhoto, params: [to, side] },
+    { sql: ADMIN_WRITES.movePendingPhoto, params: [from, to, side] },
+  ];
+}
 
 /**
  * POST /v1/admin/coffees/{id}/merge: this coffee (If-Match) becomes
  * `merged` into another (`intoUpdatedAt`), which may get the fields the
- * admin picked. Codes move to the one that stays; coffees merged into this
- * one follow it (plan 4.9). One batch: both versions are checked in it.
+ * admin picked. Codes move to the one that stays, and so does a photo it
+ * lacks or the admin picked; coffees merged into this one follow it (plan 4.9). One batch: both versions are checked in it.
  */
 export async function mergeCoffee(c: AdminCtx, deps: AdminDeps) {
   const id = idParam(c);
@@ -799,6 +812,8 @@ export async function mergeCoffee(c: AdminCtx, deps: AdminDeps) {
   if (source.updated_at !== expected) throw conflict({ updatedAt: source.updated_at });
   if (target.updated_at !== body.intoUpdatedAt) throw conflict({ into: true, updatedAt: target.updated_at });
 
+  if (body.frontPhoto === 'from' && source.has_front_photo !== 1) throw badRequest(['frontPhoto']);
+
   const admin = c.get('token').uid;
   const writes: Query[] = [...guarded({ sql: ADMIN_WRITES.mergeCoffee, params: [id, body.into, admin, now, expected] })];
   const audits: AuditEntry[] = [{ action: 'coffee_merge', coffee: id, roaster: source.roaster_id, before: { status: source.status }, after: { into: body.into } }];
@@ -814,6 +829,9 @@ export async function mergeCoffee(c: AdminCtx, deps: AdminDeps) {
       { sql: ADMIN_WRITES.moveBarcodes, params: [id, body.into] },
     );
   }
+  // The back photo is only for the admins: nobody is asked, the one that stays keeps its own.
+  if (source.has_front_photo === 1 && (target.has_front_photo !== 1 || body.frontPhoto === 'from')) writes.push(...inheritPhotoWrites(id, body.into, 'front'));
+  if (source.has_back_photo === 1 && target.has_back_photo !== 1) writes.push(...inheritPhotoWrites(id, body.into, 'back'));
   writes.push(
     { sql: ADMIN_WRITES.repointMergedCoffees, params: [id, body.into, now] },
     { sql: ADMIN_WRITES.roasterCoffeeDelta, params: [source.roaster_id, -1, now] },

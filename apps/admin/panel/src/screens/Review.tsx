@@ -40,7 +40,7 @@ export function Review({ id }: { id: string }) {
   const card = useLoad(() => client.getCoffee(id), id);
   const [other, setOther] = useState<CoffeeDetail>();
   const [otherId, setOtherId] = useState('');
-  const [dialog, setDialog] = useState<'reject' | 'delete' | 'merge' | 'help' | 'remove-front' | 'remove-back'>();
+  const [dialog, setDialog] = useState<'reject' | 'delete' | 'restore' | 'merge' | 'help' | 'remove-front' | 'remove-back'>();
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -175,6 +175,16 @@ export function Review({ id }: { id: string }) {
       card.reload();
     });
 
+  const restore = () =>
+    run(async () => {
+      const result = await client.restore(id, at);
+      changed();
+      const lost = result.barcodesTaken ?? [];
+      if (lost.length === 0) toast('Restored.');
+      else setMessage(`Restored. These barcodes now belong to another coffee: ${lost.join(', ')}`);
+      card.reload();
+    });
+
   const startMerge = () => {
     if (other !== undefined) setDialog('merge');
     else setMessage('Choose a coffee to compare with first.');
@@ -268,16 +278,7 @@ export function Review({ id }: { id: string }) {
           <Button
             variant="primary"
             disabled={busy}
-            onClick={() =>
-              run(async () => {
-                const result = await client.restore(id, at);
-                changed();
-                const lost = result.barcodesTaken ?? [];
-                if (lost.length === 0) toast('Restored.');
-                else setMessage(`Restored. These barcodes now belong to another coffee: ${lost.join(', ')}`);
-                card.reload();
-              })
-            }
+            onClick={() => (status === 'rejected' ? setDialog('restore') : restore())}
           >
             Restore
           </Button>
@@ -331,7 +332,7 @@ export function Review({ id }: { id: string }) {
             <div className="flex flex-wrap gap-4">
               {(['front', 'back'] as const).map((side) => (
                 <div key={side} className="flex w-48 flex-col gap-2.5">
-                  <Photo id={id} side={side} present={side === 'front' ? coffee.hasFrontPhoto : coffee.hasBackPhoto} version={photos} />
+                  <Photo id={id} side={side} present={side === 'front' ? coffee.hasFrontPhoto : coffee.hasBackPhoto} of={side === 'front' ? coffee.frontPhotoOf : null} version={photos} />
                   {status === 'approved' ? <PhotoUpload side={side} disabled={busy} onPick={(file) => replacePhoto(side, file)} /> : null}
                   {open && (side === 'front' ? coffee.hasFrontPhoto : coffee.hasBackPhoto) ? (
                     <Button variant="dangerOutline" className="py-1.5! text-xs!" disabled={busy} onClick={() => setDialog(`remove-${side}`)}>
@@ -428,6 +429,9 @@ export function Review({ id }: { id: string }) {
           })
         }
       />
+      <ConfirmDialog open={dialog === 'restore'} title={`Restore “${coffee.name}”?`} confirmLabel="Restore" onClose={() => setDialog(undefined)} onConfirm={restore}>
+        <p className="text-sm">It was rejected. Restoring it approves it and puts it in the catalog.</p>
+      </ConfirmDialog>
       {(['front', 'back'] as const).map((side) => (
         <ConfirmDialog
           key={side}

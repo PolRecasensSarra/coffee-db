@@ -26,7 +26,8 @@ No Cloudflare Access: the Zero Trust Free plan asks for a payment method
 queries and of body bytes; anything else is a 404. Coffees: queue, search,
 the card with its similar coffees recomputed, create (approved), edit,
 approve / reject / delete / restore, approve a batch of 50, merge field by
-field (block 6.4) and photos. Roasters (search, edit, merge), users (ban,
+field (block 6.4, with `frontPhoto: 'from'` to keep the front photo of the
+one that goes) and photos. Roasters (search, edit, merge), users (ban,
 unban), reports (resolve), stats, health, audit, lockdown and "Publish now".
 
 Import of a backup file (block 13): `POST /v1/admin/import/check` takes up
